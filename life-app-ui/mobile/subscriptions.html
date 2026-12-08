@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subscriptions and bills · iOS app</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/mobile.css">
+</head>
+<body class="mobile">
+<!--
+  SCREEN: Subscriptions and bills
+  ROUTE       app/(tabs)/more/subscriptions.tsx
+  MODULE      Subscriptions and bills
+  DATA        GET /api/v1/subscriptions, GET /api/v1/subscriptions/upcoming
+  COMPONENTS  StatTile, Banner, SegmentedControl, SubRow, Badge, Fab
+  NOTES       Per month = monthly items + yearly items / 12. Badges: brass = due within 3 days or trial ending, coral = amount changed. Tap a row: detail with history and Mark as paid.
+-->
+  <main class="phone" aria-label="Subscriptions and bills">
+    <div class="status-bar" aria-hidden="true"><span>9:41</span><span>●●●</span></div>
+    <div class="screen">
+      <a class="navbar__back" href="more.html"><span class="icon icon-sm icon-chevron-left" aria-hidden="true"></span>More</a>
+      <header class="screen-header"><h1 class="t-screen">Subscriptions and bills</h1></header>
+
+      <div class="stats">
+        <div class="stat"><span class="stat__label">Per month</span><span class="stat__value">1,711</span><span class="stat__unit">EGP</span></div>
+        <div class="stat"><span class="stat__label">Per year</span><span class="stat__value">20,530</span><span class="stat__unit">EGP</span></div>
+        <div class="stat"><span class="stat__label">Next 30 days</span><span class="stat__value c-brass">5</span><span class="stat__unit">items</span></div>
+      </div>
+
+      <div class="banner banner--coral" role="status">
+        <div class="stack stack-2"><span class="banner__title">Netflix charged 260 EGP, usually 240</span><span class="banner__sub">Matched from a CIB SMS on 1 Dec.</span></div>
+        <span class="banner__action">Update</span>
+      </div>
+
+      <div class="segmented" role="tablist"><span class="segmented__item segmented__item--active" role="tab" aria-selected="true">Upcoming</span><span class="segmented__item" role="tab">All</span><span class="segmented__item" role="tab">Paid</span></div>
+
+      <section class="section" aria-labelledby="next-30-days">
+        <div class="section-header"><h2 class="section-header__title" id="next-30-days">Next 30 days</h2></div>
+        <div class="panel panel--list">
+        <div class="sub-row">
+          <span class="logo-chip logo-chip--square" aria-hidden="true">WE</span>
+          <div class="sub-row__text"><span class="sub-row__name">Internet, WE</span><span class="sub-row__meta">Bill · 11 Dec · CIB ••4417</span></div>
+          <div class="sub-row__right"><span class="amount">690 EGP</span><span class="badge badge--brass">In 3 days</span></div>
+        </div><div class="sub-row">
+          <span class="logo-chip logo-chip--square" aria-hidden="true">EL</span>
+          <div class="sub-row__text"><span class="sub-row__name">Electricity</span><span class="sub-row__meta">Bill · 15 Dec · amount varies</span></div>
+          <div class="sub-row__right"><span class="amount">~540 EGP</span><span class="badge">In 7 days</span></div>
+        </div><div class="sub-row">
+          <span class="logo-chip logo-chip--square logo-chip--coral" aria-hidden="true">N</span>
+          <div class="sub-row__text"><span class="sub-row__name">Netflix</span><span class="sub-row__meta">Monthly · 18 Dec · CIB ••4417</span></div>
+          <div class="sub-row__right"><span class="amount">260 EGP</span><span class="badge badge--coral">Price up</span></div>
+        </div><div class="sub-row">
+          <span class="logo-chip logo-chip--square logo-chip--neutral" aria-hidden="true">iC</span>
+          <div class="sub-row__text"><span class="sub-row__name">iCloud+ 50 GB</span><span class="sub-row__meta">Monthly · 21 Dec · Apple balance</span></div>
+          <div class="sub-row__right"><span class="amount">50 EGP</span><span class="badge">In 13 days</span></div>
+        </div><div class="sub-row">
+          <span class="logo-chip logo-chip--square logo-chip--nile" aria-hidden="true">S</span>
+          <div class="sub-row__text"><span class="sub-row__name">Spotify Premium</span><span class="sub-row__meta">Trial ends 27 Dec, then 100 EGP monthly</span></div>
+          <div class="sub-row__right"><span class="amount">100 EGP</span><span class="badge badge--brass">Trial ends</span></div>
+        </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="later">
+        <div class="section-header"><h2 class="section-header__title" id="later">Later</h2></div>
+        <div class="panel panel--list">
+        <div class="sub-row">
+          <span class="logo-chip logo-chip--square logo-chip--neutral" aria-hidden="true">D</span>
+          <div class="sub-row__text"><span class="sub-row__name">Domain yourdomain.dev</span><span class="sub-row__meta">Yearly · 14 Mar 2027 · NBE ••0921</span></div>
+          <div class="sub-row__right"><span class="amount">850 EGP</span><span class="badge">Yearly</span></div>
+        </div>
+        </div>
+      </section>
+    </div>
+    <button class="fab" aria-label="Add subscription or bill"><span class="icon icon-plus" aria-hidden="true"></span></button>
+    <nav class="tabbar" aria-label="Main">
+      <a class="tabbar__item" href="home.html"><span class="icon icon-home" aria-hidden="true"></span>Home</a>
+      <a class="tabbar__item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span>Money</a>
+      <a class="tabbar__item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span>Tasks</a>
+      <a class="tabbar__item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span>Learning</a>
+      <a class="tabbar__item tabbar__item--active" href="more.html" aria-current="page"><span class="icon icon-more" aria-hidden="true"></span>More</a>
+    </nav>
+  </main>
+</body>
+</html>

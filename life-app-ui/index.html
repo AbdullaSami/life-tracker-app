@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Life app: UI handoff</title>
+  <link rel="stylesheet" href="shared/tokens.css">
+  <link rel="stylesheet" href="shared/base.css">
+  <style>
+    main { max-width: 1040px; margin: 0 auto; padding: 48px 24px; display: flex; flex-direction: column; gap: 32px; }
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+    @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+    .list-row:hover .t-body-m { color: var(--color-nile); }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="stack stack-8">
+      <h1 class="t-screen">Life app: UI handoff</h1>
+      <p class="t-body muted" style="max-width:68ch">Every screen of the iOS app and the web dashboard as static HTML. The visual spec for the build: same tokens, same component names. Details are in README.md.</p>
+    </header>
+    <div class="cols">
+      <section class="section"><div class="section-header"><h2 class="section-header__title">iOS app · 13 screens</h2></div><ul class="panel panel--list"><li><a class="list-row" href="mobile/home.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Home</span><span class="t-label muted">Safe to spend, month strip, today, money, tasks, learning</span></span><span class="t-label muted">mobile/home.html</span></a></li>
+<li><a class="list-row" href="mobile/money.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Money</span><span class="t-label muted">Income, spent, saved, categories, bills, recent transactions</span></span><span class="t-label muted">mobile/money.html</span></a></li>
+<li><a class="list-row" href="mobile/add-transaction.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Add transaction</span><span class="t-label muted">Modal sheet: amount, category, account</span></span><span class="t-label muted">mobile/add-transaction.html</span></a></li>
+<li><a class="list-row" href="mobile/tasks.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Tasks</span><span class="t-label muted">Overdue, today, projects</span></span><span class="t-label muted">mobile/tasks.html</span></a></li>
+<li><a class="list-row" href="mobile/learning.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Learning</span><span class="t-label muted">17 courses by phase, log study time</span></span><span class="t-label muted">mobile/learning.html</span></a></li>
+<li><a class="list-row" href="mobile/more.html"><span class="list-row__label stack stack-2"><span class="t-body-m">More</span><span class="t-label muted">Links to the screens below</span></span><span class="t-label muted">mobile/more.html</span></a></li>
+<li><a class="list-row" href="mobile/subscriptions.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Subscriptions and bills</span><span class="t-label muted">Totals, next 30 days, price changes, trials</span></span><span class="t-label muted">mobile/subscriptions.html</span></a></li>
+<li><a class="list-row" href="mobile/review-inbox.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Review inbox</span><span class="t-label muted">Bank SMS the rules could not read</span></span><span class="t-label muted">mobile/review-inbox.html</span></a></li>
+<li><a class="list-row" href="mobile/messages.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Messages</span><span class="t-label muted">Portfolio contact-form inbox</span></span><span class="t-label muted">mobile/messages.html</span></a></li>
+<li><a class="list-row" href="mobile/message-detail.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Message</span><span class="t-label muted">Reply, turn into project, spam</span></span><span class="t-label muted">mobile/message-detail.html</span></a></li>
+<li><a class="list-row" href="mobile/work-days.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Work days</span><span class="t-label muted">Month calendar per job</span></span><span class="t-label muted">mobile/work-days.html</span></a></li>
+<li><a class="list-row" href="mobile/reminders.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Reminders</span><span class="t-label muted">Today, this week, later</span></span><span class="t-label muted">mobile/reminders.html</span></a></li>
+<li><a class="list-row" href="mobile/settings.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Settings</span><span class="t-label muted">Notifications, Shortcut keys</span></span><span class="t-label muted">mobile/settings.html</span></a></li></ul></section>
+      <section class="section"><div class="section-header"><h2 class="section-header__title">Web dashboard · 12 pages</h2></div><ul class="panel panel--list"><li><a class="list-row" href="dashboard/overview.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Overview</span><span class="t-label muted">Everything at a glance</span></span><span class="t-label muted">dashboard/overview.html</span></a></li>
+<li><a class="list-row" href="dashboard/money.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Money</span><span class="t-label muted">Transactions table, budgets, top merchants</span></span><span class="t-label muted">dashboard/money.html</span></a></li>
+<li><a class="list-row" href="dashboard/subscriptions.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Subscriptions and bills</span><span class="t-label muted">Table, totals, due calendar</span></span><span class="t-label muted">dashboard/subscriptions.html</span></a></li>
+<li><a class="list-row" href="dashboard/review-inbox.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Review inbox</span><span class="t-label muted">Confirm or fix unread bank messages</span></span><span class="t-label muted">dashboard/review-inbox.html</span></a></li>
+<li><a class="list-row" href="dashboard/messages.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Messages</span><span class="t-label muted">Portfolio inbox, two-pane</span></span><span class="t-label muted">dashboard/messages.html</span></a></li>
+<li><a class="list-row" href="dashboard/tasks.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Projects and tasks</span><span class="t-label muted">Board view</span></span><span class="t-label muted">dashboard/tasks.html</span></a></li>
+<li><a class="list-row" href="dashboard/learning.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Learning</span><span class="t-label muted">Courses by phase</span></span><span class="t-label muted">dashboard/learning.html</span></a></li>
+<li><a class="list-row" href="dashboard/work-days.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Work days</span><span class="t-label muted">Calendar and schedules</span></span><span class="t-label muted">dashboard/work-days.html</span></a></li>
+<li><a class="list-row" href="dashboard/reminders.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Reminders</span><span class="t-label muted">All reminders and their links</span></span><span class="t-label muted">dashboard/reminders.html</span></a></li>
+<li><a class="list-row" href="dashboard/banks.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Banks and accounts</span><span class="t-label muted">Banks, logos, SMS senders, accounts</span></span><span class="t-label muted">dashboard/banks.html</span></a></li>
+<li><a class="list-row" href="dashboard/parser-rules.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Parser rules</span><span class="t-label muted">Patterns and a live test</span></span><span class="t-label muted">dashboard/parser-rules.html</span></a></li>
+<li><a class="list-row" href="dashboard/settings.html"><span class="list-row__label stack stack-2"><span class="t-body-m">Settings</span><span class="t-label muted">API keys, contact sites, notifications</span></span><span class="t-label muted">dashboard/settings.html</span></a></li></ul></section>
+    </div>
+  </main>
+</body>
+</html>

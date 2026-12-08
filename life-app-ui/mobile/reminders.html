@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reminders · iOS app</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/mobile.css">
+</head>
+<body class="mobile">
+<!--
+  SCREEN: Reminders
+  ROUTE       app/(tabs)/more/reminders.tsx
+  MODULE      Reminders
+  DATA        GET /api/v1/reminders, POST /api/v1/reminders
+  COMPONENTS  Section, TodayItem, Fab
+  NOTES       Dot colour = what it is linked to: brass project/trial, coral bill, lapis learning, nile work. Bill and trial reminders are created automatically from Subscriptions and bills.
+-->
+  <main class="phone" aria-label="Reminders">
+    <div class="status-bar" aria-hidden="true"><span>9:41</span><span>●●●</span></div>
+    <div class="screen">
+      <a class="navbar__back" href="more.html"><span class="icon icon-sm icon-chevron-left" aria-hidden="true"></span>More</a>
+      <header class="screen-header"><h1 class="t-screen">Reminders</h1></header>
+      <section class="section" aria-labelledby="today">
+        <div class="section-header"><h2 class="section-header__title" id="today">Today</h2></div>
+        <div class="panel">
+        <div class="today-item"><span class="dot dot--brass" aria-hidden="true"></span><div class="stack stack-2"><span class="t-body">Call with Silver Screen client</span><span class="t-label muted">15:00 · linked to project Silver Screen site</span></div></div><div class="today-item"><span class="dot dot--lapis" aria-hidden="true"></span><div class="stack stack-2"><span class="t-body">Study session</span><span class="t-label muted">20:30 · repeats Sun to Thu</span></div></div>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="this-week">
+        <div class="section-header"><h2 class="section-header__title" id="this-week">This week</h2></div>
+        <div class="panel">
+        <div class="today-item"><span class="dot dot--coral" aria-hidden="true"></span><div class="stack stack-2"><span class="t-body">Internet bill, WE</span><span class="t-label muted">Fri 11 Dec, 10:00 · 690 EGP</span></div></div><div class="today-item"><span class="dot " aria-hidden="true"></span><div class="stack stack-2"><span class="t-body">Send invoice to Out Of The Box</span><span class="t-label muted">Sun 13 Dec, 09:00 · repeats monthly</span></div></div><div class="today-item"><span class="dot dot--coral" aria-hidden="true"></span><div class="stack stack-2"><span class="t-body">Electricity bill</span><span class="t-label muted">Tue 15 Dec, 10:00 · amount varies</span></div></div>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="later">
+        <div class="section-header"><h2 class="section-header__title" id="later">Later</h2></div>
+        <div class="panel">
+        <div class="today-item"><span class="dot dot--brass" aria-hidden="true"></span><div class="stack stack-2"><span class="t-body">Spotify trial ends: cancel or keep</span><span class="t-label muted">Sun 27 Dec, 12:00</span></div></div><div class="today-item"><span class="dot " aria-hidden="true"></span><div class="stack stack-2"><span class="t-body">Renew yourdomain.dev</span><span class="t-label muted">Sun 7 Mar 2027 · one week before it expires</span></div></div>
+        </div>
+      </section>
+    </div>
+    <button class="fab" aria-label="Add reminder"><span class="icon icon-plus" aria-hidden="true"></span></button>
+    <nav class="tabbar" aria-label="Main">
+      <a class="tabbar__item" href="home.html"><span class="icon icon-home" aria-hidden="true"></span>Home</a>
+      <a class="tabbar__item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span>Money</a>
+      <a class="tabbar__item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span>Tasks</a>
+      <a class="tabbar__item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span>Learning</a>
+      <a class="tabbar__item tabbar__item--active" href="more.html" aria-current="page"><span class="icon icon-more" aria-hidden="true"></span>More</a>
+    </nav>
+  </main>
+</body>
+</html>

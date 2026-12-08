@@ -1,0 +1,25 @@
+{
+  "name": "life-app",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "dashboard",
+    "tracker-app"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w dashboard",
+    "dev:ios": "npm run ios -w tracker-app",
+    "tokens": "node scripts/build-tokens.mjs",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "db:generate": "npm run db:generate -w dashboard",
+    "db:migrate": "npm run db:migrate -w dashboard",
+    "db:seed": "npm run db:seed -w dashboard"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "overrides": {
+    "react-native-svg": "15.16.0"
+  }
+}

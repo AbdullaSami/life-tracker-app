@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Messages · Dashboard</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/dashboard.css">
+</head>
+<body class="dashboard">
+<!--
+  PAGE: Messages
+  ROUTE       app/(dashboard)/messages/page.tsx (+ ?id= for the open message)
+  MODULE      Messages (portfolio)
+  DATA        GET /api/v1/messages, PATCH /api/v1/messages/:id, POST /api/v1/messages/:id/convert
+  COMPONENTS  TwoPane, SegmentedControl, MessageRow (new, selected), StatTile, Button
+  NOTES       Contact sites (domains + Turnstile keys) are managed in Settings.
+-->
+  <div class="app">
+    <nav class="sidebar" aria-label="Main">
+      <div class="sidebar__brand">Abdulla’s life app</div>
+      <a class="nav-item" href="overview.html"><span class="icon icon-home" aria-hidden="true"></span><span class="nav-item__label">Overview</span></a>
+      <a class="nav-item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span><span class="nav-item__label">Money</span></a>
+      <a class="nav-item" href="subscriptions.html"><span class="icon icon-repeat" aria-hidden="true"></span><span class="nav-item__label">Subscriptions</span></a>
+      <a class="nav-item" href="review-inbox.html"><span class="icon icon-inbox" aria-hidden="true"></span><span class="nav-item__label">Review inbox</span><span class="badge badge--brass">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item nav-item--active" href="messages.html" aria-current="page"><span class="icon icon-mail" aria-hidden="true"></span><span class="nav-item__label">Messages</span><span class="badge badge--nile">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span><span class="nav-item__label">Projects and tasks</span></a>
+      <a class="nav-item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span><span class="nav-item__label">Learning</span></a>
+      <a class="nav-item" href="work-days.html"><span class="icon icon-calendar" aria-hidden="true"></span><span class="nav-item__label">Work days</span></a>
+      <a class="nav-item" href="reminders.html"><span class="icon icon-bell" aria-hidden="true"></span><span class="nav-item__label">Reminders</span></a>
+      <div class="sidebar__group">Setup</div>
+      <a class="nav-item" href="banks.html"><span class="icon icon-bank" aria-hidden="true"></span><span class="nav-item__label">Banks and accounts</span></a>
+      <a class="nav-item" href="parser-rules.html"><span class="icon icon-message" aria-hidden="true"></span><span class="nav-item__label">Parser rules</span></a>
+      <a class="nav-item" href="settings.html"><span class="icon icon-settings" aria-hidden="true"></span><span class="nav-item__label">Settings</span></a>
+      <div class="sidebar__foot"><span class="logo-chip logo-chip--nile" aria-hidden="true">AS</span>Abdulla Sami</div>
+    </nav>
+    <main class="main">
+      <header class="page-header"><div class="stack stack-2"><span class="page-header__kicker">From your portfolio contact form</span><h1 class="t-screen">Messages</h1></div><div class="page-actions"><input class="input input--search" type="search" placeholder="Search messages" aria-label="Search messages" style="width:260px"></div></header>
+      <div class="two-pane">
+        <section class="panel panel--list" aria-label="Inbox">
+          <div class="segmented" style="margin:10px 0"><span class="segmented__item segmented__item--active">Inbox</span><span class="segmented__item">Projects</span><span class="segmented__item">Spam (3)</span></div>
+          <a class="message-row message-row--new message-row--selected" href="#">
+          <span class="logo-chip logo-chip--nile" aria-hidden="true">SM</span>
+          <div class="message-row__text">
+            <div class="row-between"><span class="message-row__name">Sara Mansour<span class="visually-hidden">, unread</span></span><span class="message-row__time">10:24</span></div>
+            <span class="message-row__subject truncate">Website for a dental clinic · 20–40k EGP</span>
+            <span class="message-row__preview clamp-2">Hi Abdulla, I saw your portfolio and we need a booking site in Arabic and English…</span>
+          </div>
+        </a>
+          <a class="message-row message-row--new " href="#">
+          <span class="logo-chip logo-chip--nile" aria-hidden="true">OK</span>
+          <div class="message-row__text">
+            <div class="row-between"><span class="message-row__name">Omar Khaled<span class="visually-hidden">, unread</span></span><span class="message-row__time">Yesterday</span></div>
+            <span class="message-row__subject truncate">Landing page for a property launch · 5,000 SAR</span>
+            <span class="message-row__preview clamp-2">We are launching a compound in Riyadh next month and need a fast landing page…</span>
+          </div>
+        </a>
+          <a class="message-row " href="#">
+          <span class="logo-chip logo-chip--neutral" aria-hidden="true">LH</span>
+          <div class="message-row__text">
+            <div class="row-between"><span class="message-row__name">Lina Haddad</span><span class="message-row__time">Mon</span></div>
+            <span class="message-row__subject truncate">Vue dashboard, part-time contract</span>
+            <span class="message-row__preview clamp-2">Thanks for the call. Sending the scope document as discussed…</span>
+          </div>
+        </a>
+          <a class="message-row " href="#">
+          <span class="logo-chip logo-chip--neutral" aria-hidden="true">YA</span>
+          <div class="message-row__text">
+            <div class="row-between"><span class="message-row__name">Youssef Adel</span><span class="message-row__time">28 Nov</span></div>
+            <span class="message-row__subject truncate">Question about your Laravel CRM work</span>
+            <span class="message-row__preview clamp-2">Did you build the shipping CRM on your portfolio alone or with a team?…</span>
+          </div>
+        </a>
+        </section>
+        <article class="panel panel--padded" aria-labelledby="msg">
+          <div class="row-between">
+            <div class="row"><span class="logo-chip logo-chip--nile logo-chip--lg" aria-hidden="true">SM</span><div class="stack stack-2"><h2 class="t-section" id="msg">Sara Mansour</h2><span class="t-label muted">sara.mansour@example.com · today 10:24 · portfolio /contact</span></div></div>
+            <div class="row"><button class="btn btn--primary"><span class="icon icon-sm icon-mail" aria-hidden="true"></span>Reply by email</button><button class="btn "><span class="icon icon-sm icon-folder" aria-hidden="true"></span>Turn into project</button><button class="btn btn--ghost btn--danger">Spam</button></div>
+          </div>
+          <div class="stats" style="grid-template-columns:repeat(3,1fr)">
+            <div class="stat" style="background:var(--color-bg)"><span class="stat__label">Project type</span><span class="t-body-m">Website</span></div>
+            <div class="stat" style="background:var(--color-bg)"><span class="stat__label">Budget</span><span class="t-body-m">20,000–40,000 EGP</span></div>
+            <div class="stat" style="background:var(--color-bg)"><span class="stat__label">Company</span><span class="t-body-m">Smile Dental Clinics</span></div>
+          </div>
+          <p class="t-body" style="max-width:68ch">Hi Abdulla, I saw your portfolio and we need a booking site in Arabic and English for two branches in Nasr City and New Cairo. Patients should pick a doctor and a time, and we want reminders by WhatsApp. Could we talk this week?</p>
+        </article>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

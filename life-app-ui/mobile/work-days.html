@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Work days · iOS app</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/mobile.css">
+</head>
+<body class="mobile">
+<!--
+  SCREEN: Work days
+  ROUTE       app/(tabs)/more/work-days.tsx
+  MODULE      Work days
+  DATA        GET /api/v1/work/summary?month=2026-12&job=:id, PUT /api/v1/work-days/:date
+  COMPONENTS  ChipGroup, CalendarMonth, Legend, StatTile
+  NOTES       Week starts Sunday (Egypt). Fri and Sat are off by schedule. Today has an ink outline.
+-->
+  <main class="phone" aria-label="Work days">
+    <div class="status-bar" aria-hidden="true"><span>9:41</span><span>●●●</span></div>
+    <div class="screen">
+      <a class="navbar__back" href="more.html"><span class="icon icon-sm icon-chevron-left" aria-hidden="true"></span>More</a>
+      <header class="screen-header"><h1 class="t-screen">Work days</h1><button class="pill">December 2026</button></header>
+      <div class="chips" role="tablist"><span class="chip chip--active">Splendid Ads</span><span class="chip">Out Of The Box</span><span class="chip">Freelance</span></div>
+      <section class="panel">
+        <div class="cal"><span class="cal__dow">Sun</span><span class="cal__dow">Mon</span><span class="cal__dow">Tue</span><span class="cal__dow">Wed</span><span class="cal__dow">Thu</span><span class="cal__dow">Fri</span><span class="cal__dow">Sat</span><span class="cal__day cal__day--empty"></span><span class="cal__day cal__day--empty"></span><span class="cal__day cal__day--worked" title="1 Dec, worked">1</span><span class="cal__day cal__day--worked" title="2 Dec, worked">2</span><span class="cal__day cal__day--worked" title="3 Dec, worked">3</span><span class="cal__day cal__day--off" title="4 Dec, off">4</span><span class="cal__day cal__day--off" title="5 Dec, off">5</span><span class="cal__day cal__day--worked" title="6 Dec, worked">6</span><span class="cal__day cal__day--worked" title="7 Dec, worked">7</span><span class="cal__day cal__day--worked cal__day--today" title="8 Dec, worked">8</span><span class="cal__day" title="9 Dec">9</span><span class="cal__day" title="10 Dec">10</span><span class="cal__day cal__day--off" title="11 Dec, off">11</span><span class="cal__day cal__day--off" title="12 Dec, off">12</span><span class="cal__day" title="13 Dec">13</span><span class="cal__day" title="14 Dec">14</span><span class="cal__day" title="15 Dec">15</span><span class="cal__day" title="16 Dec">16</span><span class="cal__day" title="17 Dec">17</span><span class="cal__day cal__day--off" title="18 Dec, off">18</span><span class="cal__day cal__day--off" title="19 Dec, off">19</span><span class="cal__day" title="20 Dec">20</span><span class="cal__day" title="21 Dec">21</span><span class="cal__day" title="22 Dec">22</span><span class="cal__day" title="23 Dec">23</span><span class="cal__day cal__day--leave" title="24 Dec, leave">24</span><span class="cal__day cal__day--off" title="25 Dec, off">25</span><span class="cal__day cal__day--off" title="26 Dec, off">26</span><span class="cal__day" title="27 Dec">27</span><span class="cal__day" title="28 Dec">28</span><span class="cal__day" title="29 Dec">29</span><span class="cal__day" title="30 Dec">30</span><span class="cal__day" title="31 Dec">31</span></div>
+        <div class="legend"><span><i style="background:var(--color-nile-tint)"></i>Worked</span><span><i style="background:var(--color-brass-tint)"></i>Leave</span><span><i style="background:var(--color-lapis-tint)"></i>Holiday</span><span><i style="box-shadow:inset 0 0 0 1px var(--color-line)"></i>Off</span></div>
+      </section>
+      <div class="stats">
+        <div class="stat"><span class="stat__label">Worked</span><span class="stat__value">6</span><span class="stat__unit">of 22 days</span></div>
+        <div class="stat"><span class="stat__label">Leave</span><span class="stat__value">1</span><span class="stat__unit">day, 24 Dec</span></div>
+        <div class="stat"><span class="stat__label">Schedule</span><span class="stat__value">9–17</span><span class="stat__unit">Sun to Thu</span></div>
+      </div>
+      <p class="t-label muted">Tap a day to mark it worked, off, leave or holiday.</p>
+    </div>
+    
+    <nav class="tabbar" aria-label="Main">
+      <a class="tabbar__item" href="home.html"><span class="icon icon-home" aria-hidden="true"></span>Home</a>
+      <a class="tabbar__item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span>Money</a>
+      <a class="tabbar__item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span>Tasks</a>
+      <a class="tabbar__item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span>Learning</a>
+      <a class="tabbar__item tabbar__item--active" href="more.html" aria-current="page"><span class="icon icon-more" aria-hidden="true"></span>More</a>
+    </nav>
+  </main>
+</body>
+</html>

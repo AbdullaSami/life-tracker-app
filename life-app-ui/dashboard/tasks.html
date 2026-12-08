@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Projects and tasks · Dashboard</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/dashboard.css">
+</head>
+<body class="dashboard">
+<!--
+  PAGE: Projects and tasks
+  ROUTE       app/(dashboard)/tasks/page.tsx
+  MODULE      Tasks and projects
+  DATA        GET /api/v1/tasks?project=, PATCH /api/v1/tasks/:id (status, drag between columns), GET /api/v1/projects
+  COMPONENTS  SegmentedControl, ChipGroup, Board, BoardColumn, TaskCard, Badge
+  NOTES       List view re-uses TaskRow from the iOS app. Drag a card to change status.
+-->
+  <div class="app">
+    <nav class="sidebar" aria-label="Main">
+      <div class="sidebar__brand">Abdulla’s life app</div>
+      <a class="nav-item" href="overview.html"><span class="icon icon-home" aria-hidden="true"></span><span class="nav-item__label">Overview</span></a>
+      <a class="nav-item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span><span class="nav-item__label">Money</span></a>
+      <a class="nav-item" href="subscriptions.html"><span class="icon icon-repeat" aria-hidden="true"></span><span class="nav-item__label">Subscriptions</span></a>
+      <a class="nav-item" href="review-inbox.html"><span class="icon icon-inbox" aria-hidden="true"></span><span class="nav-item__label">Review inbox</span><span class="badge badge--brass">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="messages.html"><span class="icon icon-mail" aria-hidden="true"></span><span class="nav-item__label">Messages</span><span class="badge badge--nile">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item nav-item--active" href="tasks.html" aria-current="page"><span class="icon icon-tasks" aria-hidden="true"></span><span class="nav-item__label">Projects and tasks</span></a>
+      <a class="nav-item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span><span class="nav-item__label">Learning</span></a>
+      <a class="nav-item" href="work-days.html"><span class="icon icon-calendar" aria-hidden="true"></span><span class="nav-item__label">Work days</span></a>
+      <a class="nav-item" href="reminders.html"><span class="icon icon-bell" aria-hidden="true"></span><span class="nav-item__label">Reminders</span></a>
+      <div class="sidebar__group">Setup</div>
+      <a class="nav-item" href="banks.html"><span class="icon icon-bank" aria-hidden="true"></span><span class="nav-item__label">Banks and accounts</span></a>
+      <a class="nav-item" href="parser-rules.html"><span class="icon icon-message" aria-hidden="true"></span><span class="nav-item__label">Parser rules</span></a>
+      <a class="nav-item" href="settings.html"><span class="icon icon-settings" aria-hidden="true"></span><span class="nav-item__label">Settings</span></a>
+      <div class="sidebar__foot"><span class="logo-chip logo-chip--nile" aria-hidden="true">AS</span>Abdulla Sami</div>
+    </nav>
+    <main class="main">
+      <header class="page-header"><div class="stack stack-2"><h1 class="t-screen">Projects and tasks</h1></div><div class="page-actions"><div class="segmented" style="width:200px"><span class="segmented__item">List</span><span class="segmented__item segmented__item--active">Board</span></div><button class="btn btn--primary"><span class="icon icon-sm icon-plus" aria-hidden="true"></span>Add task</button></div></header>
+      <div class="chips"><span class="chip chip--active">All projects</span><span class="chip">Silver Screen site</span><span class="chip">Life app</span><span class="chip">Shipping CRM</span><span class="chip">Learning</span></div>
+      <div class="board">
+        <section class="board__col" aria-label="To do"><div class="board__head"><span>To do</span><span>5</span></div>
+          <div class="card"><span class="card__title">Reply to Sara Mansour</span><div class="row-between"><span class="t-label muted">Freelance · today</span><span class="badge badge--nile">From message</span></div></div>
+          <div class="card"><span class="card__title">Finish Big O section</span><div class="row-between"><span class="t-label muted">Learning · today</span></div></div>
+          <div class="card"><span class="card__title">Design Settings → Banks</span><div class="row-between"><span class="t-label muted">Life app · Fri</span></div></div>
+          <div class="card"><span class="card__title">Write parser rules for NBE</span><div class="row-between"><span class="t-label muted">Life app · next week</span></div></div>
+          <div class="card"><span class="card__title">Quote for Omar Khaled landing page</span><div class="row-between"><span class="t-label muted">Freelance · Thu</span></div></div>
+        </section>
+        <section class="board__col" aria-label="Doing"><div class="board__head"><span>Doing</span><span>2</span></div>
+          <div class="card"><span class="card__title">Send Silver Screen homepage draft</span><div class="row-between"><span class="t-label muted">Silver Screen site · today 15:00</span><span class="badge badge--brass">Today</span></div></div>
+          <div class="card"><span class="card__title">Fix treasury balance report</span><div class="row-between"><span class="t-label muted">Out Of The Box · Monday</span><span class="badge badge--coral">Overdue</span></div></div>
+        </section>
+        <section class="board__col" aria-label="Done"><div class="board__head"><span>Done this week</span><span>3</span></div>
+          <div class="card"><span class="card__title">Pay internet bill</span><div class="row-between"><span class="t-label muted">Bills · 7 Dec</span></div></div>
+          <div class="card"><span class="card__title">Life app design doc</span><div class="row-between"><span class="t-label muted">Life app · 8 Dec</span></div></div>
+          <div class="card"><span class="card__title">Nand to Tetris, project 6</span><div class="row-between"><span class="t-label muted">Learning · 6 Dec</span></div></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

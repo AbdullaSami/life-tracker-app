@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · iOS app</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/mobile.css">
+</head>
+<body class="mobile">
+<!--
+  SCREEN: Settings
+  ROUTE       app/(tabs)/more/settings.tsx
+  MODULE      Settings
+  DATA        GET/PATCH /api/v1/settings, GET /api/v1/api-keys, DELETE /api/v1/api-keys/:id
+  COMPONENTS  ListRow, Switch, Button
+  NOTES       New keys are created on the web dashboard (shown once). Banks and accounts are edited on the web only.
+-->
+  <main class="phone" aria-label="Settings">
+    <div class="status-bar" aria-hidden="true"><span>9:41</span><span>●●●</span></div>
+    <div class="screen">
+      <a class="navbar__back" href="more.html"><span class="icon icon-sm icon-chevron-left" aria-hidden="true"></span>More</a>
+      <header class="screen-header"><h1 class="t-screen">Settings</h1></header>
+      <div class="panel"><div class="row"><span class="logo-chip logo-chip--nile logo-chip--lg" aria-hidden="true">AS</span><div class="stack stack-2"><span class="t-body-m">Abdulla Sami</span><span class="t-label muted">Signed in with Apple</span></div></div></div>
+      <section class="section" aria-labelledby="notifications">
+        <div class="section-header"><h2 class="section-header__title" id="notifications">Notifications</h2></div>
+        <div class="panel panel--list">
+        <div class="list-row"><span class="list-row__label">Bank messages to review</span><span class="switch switch--on" role="switch" aria-checked="true" aria-label="Bank messages to review"></span></div><div class="list-row"><span class="list-row__label">Budget alerts</span><span class="switch switch--on" role="switch" aria-checked="true" aria-label="Budget alerts"></span></div><div class="list-row"><span class="list-row__label">Bills and subscriptions</span><span class="switch switch--on" role="switch" aria-checked="true" aria-label="Bills and subscriptions"></span></div><div class="list-row"><span class="list-row__label">Portfolio messages</span><span class="switch switch--on" role="switch" aria-checked="true" aria-label="Portfolio messages"></span></div><div class="list-row"><span class="list-row__label">Reminders</span><span class="switch switch--on" role="switch" aria-checked="true" aria-label="Reminders"></span></div><div class="list-row"><span class="list-row__label">Daily learning nudge</span><span class="switch " role="switch" aria-checked="false" aria-label="Daily learning nudge"></span></div>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="shortcuts">
+        <div class="section-header"><h2 class="section-header__title" id="shortcuts">Shortcuts</h2><a class="section-header__action" href="#">New key</a></div>
+        <div class="panel panel--list">
+        <div class="list-row"><span class="icon icon-sm icon-key muted" aria-hidden="true"></span><div class="list-row__label stack stack-2"><span>Bank SMS</span><span class="t-label muted">Key ••3f9a · can only send bank messages · used 13:42</span></div><button class="btn btn--ghost btn--sm btn--danger">Revoke</button></div>
+        <div class="list-row"><span class="icon icon-sm icon-key muted" aria-hidden="true"></span><div class="list-row__label stack stack-2"><span>Log cash expense</span><span class="t-label muted">Key ••81c2 · can only add transactions · used yesterday</span></div><button class="btn btn--ghost btn--sm btn--danger">Revoke</button></div>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="app">
+        <div class="section-header"><h2 class="section-header__title" id="app">App</h2></div>
+        <div class="panel panel--list">
+        <div class="list-row"><span class="list-row__label">Appearance</span><span class="muted">System</span></div><div class="list-row"><span class="list-row__label">Base currency</span><span class="muted">EGP</span></div><div class="list-row"><span class="list-row__label">Banks and accounts</span><span class="muted">Managed on the web dashboard</span></div>
+        </div>
+      </section>
+      <button class="btn btn--block btn--danger">Sign out</button>
+    </div>
+    
+    <nav class="tabbar" aria-label="Main">
+      <a class="tabbar__item" href="home.html"><span class="icon icon-home" aria-hidden="true"></span>Home</a>
+      <a class="tabbar__item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span>Money</a>
+      <a class="tabbar__item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span>Tasks</a>
+      <a class="tabbar__item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span>Learning</a>
+      <a class="tabbar__item tabbar__item--active" href="more.html" aria-current="page"><span class="icon icon-more" aria-hidden="true"></span>More</a>
+    </nav>
+  </main>
+</body>
+</html>

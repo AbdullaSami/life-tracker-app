@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subscriptions and bills · Dashboard</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/dashboard.css">
+</head>
+<body class="dashboard">
+<!--
+  PAGE: Subscriptions and bills
+  ROUTE       app/(dashboard)/subscriptions/page.tsx
+  MODULE      Subscriptions and bills
+  DATA        GET /api/v1/subscriptions, GET /api/v1/subscriptions/upcoming, POST /api/v1/subscriptions/:id/paid
+  COMPONENTS  StatTile, Banner, SegmentedControl, DataTable, CalendarMonth, Badge
+  NOTES       Calendar re-uses the work-days calendar: brass = due, nile = paid. Paid is set automatically when a bank SMS transaction matches merchant_match and amount (±10%).
+-->
+  <div class="app">
+    <nav class="sidebar" aria-label="Main">
+      <div class="sidebar__brand">Abdulla’s life app</div>
+      <a class="nav-item" href="overview.html"><span class="icon icon-home" aria-hidden="true"></span><span class="nav-item__label">Overview</span></a>
+      <a class="nav-item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span><span class="nav-item__label">Money</span></a>
+      <a class="nav-item nav-item--active" href="subscriptions.html" aria-current="page"><span class="icon icon-repeat" aria-hidden="true"></span><span class="nav-item__label">Subscriptions</span></a>
+      <a class="nav-item" href="review-inbox.html"><span class="icon icon-inbox" aria-hidden="true"></span><span class="nav-item__label">Review inbox</span><span class="badge badge--brass">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="messages.html"><span class="icon icon-mail" aria-hidden="true"></span><span class="nav-item__label">Messages</span><span class="badge badge--nile">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span><span class="nav-item__label">Projects and tasks</span></a>
+      <a class="nav-item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span><span class="nav-item__label">Learning</span></a>
+      <a class="nav-item" href="work-days.html"><span class="icon icon-calendar" aria-hidden="true"></span><span class="nav-item__label">Work days</span></a>
+      <a class="nav-item" href="reminders.html"><span class="icon icon-bell" aria-hidden="true"></span><span class="nav-item__label">Reminders</span></a>
+      <div class="sidebar__group">Setup</div>
+      <a class="nav-item" href="banks.html"><span class="icon icon-bank" aria-hidden="true"></span><span class="nav-item__label">Banks and accounts</span></a>
+      <a class="nav-item" href="parser-rules.html"><span class="icon icon-message" aria-hidden="true"></span><span class="nav-item__label">Parser rules</span></a>
+      <a class="nav-item" href="settings.html"><span class="icon icon-settings" aria-hidden="true"></span><span class="nav-item__label">Settings</span></a>
+      <div class="sidebar__foot"><span class="logo-chip logo-chip--nile" aria-hidden="true">AS</span>Abdulla Sami</div>
+    </nav>
+    <main class="main">
+      <header class="page-header"><div class="stack stack-2"><span class="page-header__kicker">6 active</span><h1 class="t-screen">Subscriptions and bills</h1></div><div class="page-actions"><button class="btn btn--primary"><span class="icon icon-sm icon-plus" aria-hidden="true"></span>Add subscription or bill</button></div></header>
+      <div class="stats" style="grid-template-columns:repeat(4,1fr)">
+        <div class="stat"><span class="stat__label">Per month</span><span class="stat__value">1,711 EGP</span><span class="stat__unit">yearly items spread over 12 months</span></div>
+        <div class="stat"><span class="stat__label">Per year</span><span class="stat__value">20,530 EGP</span><span class="stat__unit">at current prices</span></div>
+        <div class="stat"><span class="stat__label">Next 30 days</span><span class="stat__value c-brass">1,640 EGP</span><span class="stat__unit">5 payments</span></div>
+        <div class="stat"><span class="stat__label">Paid this month</span><span class="stat__value c-nile">260 EGP</span><span class="stat__unit">matched from bank SMS</span></div>
+      </div>
+      <div class="banner banner--coral" role="status"><div class="stack stack-2"><span class="banner__title">Netflix charged 260 EGP on 1 Dec, usually 240</span><span class="banner__sub">Update the amount, or keep watching for another month.</span></div><span class="banner__action">Update amount</span></div>
+      <div class="grid-main-side">
+        <section class="section" aria-labelledby="all">
+          <div class="section-header"><h2 class="section-header__title" id="all">All subscriptions and bills</h2></div>
+          <div class="toolbar"><div class="segmented" style="width:320px"><span class="segmented__item segmented__item--active">All</span><span class="segmented__item">Subscriptions</span><span class="segmented__item">Bills</span></div><select class="select" aria-label="Status"><option>Active</option><option>Paused</option><option>Cancelled</option></select></div>
+          <div class="table-wrap"><table class="table"><thead><tr><th class="">Name</th><th class="">Cycle</th><th class="">Next due</th><th class="">Paid from</th><th class="">Status</th><th class="num">Amount</th></tr></thead><tbody><tr><td class=""><div class="cell-main"><span class="logo-chip logo-chip--square" aria-hidden="true">WE</span><div class="stack stack-2"><span>Internet, WE</span><span class="t-label muted">Bill</span></div></div></td><td class="">Monthly</td><td class="">11 Dec</td><td class="">CIB ••4417</td><td class=""><span class="badge badge--brass">Due in 3 days</span></td><td class="num"><span class="amount">690 EGP</span></td></tr><tr><td class=""><div class="cell-main"><span class="logo-chip logo-chip--square" aria-hidden="true">EL</span><div class="stack stack-2"><span>Electricity</span><span class="t-label muted">Bill · amount varies</span></div></div></td><td class="">Monthly</td><td class="">15 Dec</td><td class="">Cash</td><td class=""><span class="badge">Upcoming</span></td><td class="num"><span class="amount">~540 EGP</span></td></tr><tr><td class=""><div class="cell-main"><span class="logo-chip logo-chip--square logo-chip--coral" aria-hidden="true">N</span><div class="stack stack-2"><span>Netflix</span><span class="t-label muted">Subscription</span></div></div></td><td class="">Monthly</td><td class="">18 Dec</td><td class="">CIB ••4417</td><td class=""><span class="badge badge--coral">Price up from 240</span></td><td class="num"><span class="amount">260 EGP</span></td></tr><tr><td class=""><div class="cell-main"><span class="logo-chip logo-chip--square logo-chip--neutral" aria-hidden="true">iC</span><div class="stack stack-2"><span>iCloud+ 50 GB</span><span class="t-label muted">Subscription</span></div></div></td><td class="">Monthly</td><td class="">21 Dec</td><td class="">Apple balance</td><td class=""><span class="badge">Upcoming</span></td><td class="num"><span class="amount">50 EGP</span></td></tr><tr><td class=""><div class="cell-main"><span class="logo-chip logo-chip--square logo-chip--nile" aria-hidden="true">S</span><div class="stack stack-2"><span>Spotify Premium</span><span class="t-label muted">Subscription · free trial</span></div></div></td><td class="">Monthly</td><td class="">27 Dec</td><td class="">CIB ••4417</td><td class=""><span class="badge badge--brass">Trial ends 27 Dec</span></td><td class="num"><span class="amount">100 EGP</span></td></tr><tr><td class=""><div class="cell-main"><span class="logo-chip logo-chip--square logo-chip--neutral" aria-hidden="true">D</span><div class="stack stack-2"><span>Domain yourdomain.dev</span><span class="t-label muted">Subscription</span></div></div></td><td class="">Yearly</td><td class="">14 Mar 2027</td><td class="">NBE ••0921</td><td class=""><span class="badge badge--nile">Paid 14 Mar 2026</span></td><td class="num"><span class="amount">850 EGP</span></td></tr></tbody></table></div>
+        </section>
+        <section class="section" aria-labelledby="december">
+        <div class="section-header"><h2 class="section-header__title" id="december">December</h2></div>
+        <div class="panel panel--padded">
+        <div class="cal"><span class="cal__dow">Sun</span><span class="cal__dow">Mon</span><span class="cal__dow">Tue</span><span class="cal__dow">Wed</span><span class="cal__dow">Thu</span><span class="cal__dow">Fri</span><span class="cal__dow">Sat</span><span class="cal__day cal__day--empty"></span><span class="cal__day cal__day--empty"></span><span class="cal__day cal__day--paid" title="1 Dec, paid">1</span><span class="cal__day" title="2 Dec">2</span><span class="cal__day" title="3 Dec">3</span><span class="cal__day" title="4 Dec">4</span><span class="cal__day" title="5 Dec">5</span><span class="cal__day" title="6 Dec">6</span><span class="cal__day" title="7 Dec">7</span><span class="cal__day cal__day--today" title="8 Dec">8</span><span class="cal__day" title="9 Dec">9</span><span class="cal__day" title="10 Dec">10</span><span class="cal__day cal__day--due" title="11 Dec, due">11</span><span class="cal__day" title="12 Dec">12</span><span class="cal__day" title="13 Dec">13</span><span class="cal__day" title="14 Dec">14</span><span class="cal__day cal__day--due" title="15 Dec, due">15</span><span class="cal__day" title="16 Dec">16</span><span class="cal__day" title="17 Dec">17</span><span class="cal__day cal__day--due" title="18 Dec, due">18</span><span class="cal__day" title="19 Dec">19</span><span class="cal__day" title="20 Dec">20</span><span class="cal__day cal__day--due" title="21 Dec, due">21</span><span class="cal__day" title="22 Dec">22</span><span class="cal__day" title="23 Dec">23</span><span class="cal__day" title="24 Dec">24</span><span class="cal__day" title="25 Dec">25</span><span class="cal__day" title="26 Dec">26</span><span class="cal__day cal__day--due" title="27 Dec, due">27</span><span class="cal__day" title="28 Dec">28</span><span class="cal__day" title="29 Dec">29</span><span class="cal__day" title="30 Dec">30</span><span class="cal__day" title="31 Dec">31</span></div><div class="legend"><span><i style="background:var(--color-brass-tint)"></i>Due</span><span><i style="background:var(--color-nile-tint)"></i>Paid</span></div><span class="t-label muted">Bill reminders are sent 3 days before each due date.</span>
+        </div>
+      </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

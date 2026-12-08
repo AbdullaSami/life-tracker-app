@@ -1,0 +1,81 @@
+/**
+ * Enum values shared by the database (Drizzle pgEnum), the API (Zod) and both apps.
+ * Change them here only.
+ */
+
+export const accountKinds = ["bank", "card", "cash", "wallet"] as const;
+export type AccountKind = (typeof accountKinds)[number];
+
+/** out = money spent, in = money received, transfer = between your own accounts */
+export const directions = ["out", "in", "transfer"] as const;
+export type Direction = (typeof directions)[number];
+
+export const transactionSources = ["manual", "sms", "shortcut", "import"] as const;
+export type TransactionSource = (typeof transactionSources)[number];
+
+export const categoryKinds = ["expense", "income"] as const;
+export type CategoryKind = (typeof categoryKinds)[number];
+
+export const subscriptionKinds = ["subscription", "bill"] as const;
+export type SubscriptionKind = (typeof subscriptionKinds)[number];
+
+export const billingCycles = ["monthly", "yearly"] as const;
+export type BillingCycle = (typeof billingCycles)[number];
+
+export const subscriptionStatuses = ["active", "paused", "cancelled"] as const;
+export type SubscriptionStatus = (typeof subscriptionStatuses)[number];
+
+/** What a parser rule does with a matching SMS: make a transaction (out, in, transfer) or drop it unstored (ignore). */
+export const parserRuleActions = ["out", "in", "transfer", "ignore"] as const;
+export type ParserRuleAction = (typeof parserRuleActions)[number];
+
+/** parsed = a rule read it and made a transaction; needs_review = no rule could read it */
+export const smsStatuses = ["parsed", "needs_review", "confirmed", "ignored", "duplicate"] as const;
+export type SmsStatus = (typeof smsStatuses)[number];
+
+export const messageStatuses = ["new", "read", "replied", "spam", "archived"] as const;
+export type MessageStatus = (typeof messageStatuses)[number];
+
+export const projectAreas = ["work", "freelance", "personal", "learning"] as const;
+export type ProjectArea = (typeof projectAreas)[number];
+
+export const projectStatuses = ["active", "on_hold", "done", "archived"] as const;
+export type ProjectStatus = (typeof projectStatuses)[number];
+
+export const taskStatuses = ["todo", "doing", "done"] as const;
+export type TaskStatus = (typeof taskStatuses)[number];
+
+export const taskPriorities = ["low", "normal", "high"] as const;
+export type TaskPriority = (typeof taskPriorities)[number];
+
+export const courseStatuses = ["not_started", "in_progress", "done"] as const;
+export type CourseStatus = (typeof courseStatuses)[number];
+
+export const workDayStatuses = ["worked", "off", "leave", "holiday"] as const;
+export type WorkDayStatus = (typeof workDayStatuses)[number];
+
+export const jobKinds = ["employment", "freelance"] as const;
+export type JobKind = (typeof jobKinds)[number];
+
+export const reminderRepeats = ["none", "daily", "weekly", "monthly", "yearly"] as const;
+export type ReminderRepeat = (typeof reminderRepeats)[number];
+
+export const pushPlatforms = ["ios", "android", "web"] as const;
+export type PushPlatform = (typeof pushPlatforms)[number];
+
+/** Scopes an API key (used by Apple Shortcuts) can hold. */
+export const apiKeyScopes = ["ingest:sms", "transactions:write", "read"] as const;
+export type ApiKeyScope = (typeof apiKeyScopes)[number];
+
+/** Modules that can send notifications; used for per-module notification settings. */
+export const notificationModules = [
+  "money",
+  "subscriptions",
+  "review",
+  "messages",
+  "tasks",
+  "learning",
+  "work",
+  "reminders",
+] as const;
+export type NotificationModule = (typeof notificationModules)[number];

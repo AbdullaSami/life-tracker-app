@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Messages · iOS app</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/mobile.css">
+</head>
+<body class="mobile">
+<!--
+  SCREEN: Messages
+  ROUTE       app/(tabs)/more/messages/index.tsx
+  MODULE      Messages (portfolio)
+  DATA        GET /api/v1/messages?status=new,read
+  COMPONENTS  SearchInput, SegmentedControl, MessageRow
+  NOTES       New = bold name + nile time. Projects tab = messages turned into projects. Push: 'New message from Sara via portfolio'.
+-->
+  <main class="phone" aria-label="Messages">
+    <div class="status-bar" aria-hidden="true"><span>9:41</span><span>●●●</span></div>
+    <div class="screen">
+      <a class="navbar__back" href="more.html"><span class="icon icon-sm icon-chevron-left" aria-hidden="true"></span>More</a>
+      <header class="screen-header"><h1 class="t-screen">Messages</h1><span class="badge badge--nile">2 new</span></header>
+      <input class="input input--search" type="search" placeholder="Search messages" aria-label="Search messages">
+      <div class="segmented" role="tablist"><span class="segmented__item segmented__item--active" role="tab" aria-selected="true">Inbox</span><span class="segmented__item" role="tab">Projects</span><span class="segmented__item" role="tab">Spam</span></div>
+      <div class="panel panel--list">
+        <a class="message-row message-row--new " href="message-detail.html">
+          <span class="logo-chip logo-chip--nile" aria-hidden="true">SM</span>
+          <div class="message-row__text">
+            <div class="row-between"><span class="message-row__name">Sara Mansour<span class="visually-hidden">, unread</span></span><span class="message-row__time">10:24</span></div>
+            <span class="message-row__subject truncate">Website for a dental clinic · 20–40k EGP</span>
+            <span class="message-row__preview clamp-2">Hi Abdulla, I saw your portfolio and we need a booking site in Arabic and English for two branches…</span>
+          </div>
+        </a>
+        <a class="message-row message-row--new " href="message-detail.html">
+          <span class="logo-chip logo-chip--nile" aria-hidden="true">OK</span>
+          <div class="message-row__text">
+            <div class="row-between"><span class="message-row__name">Omar Khaled<span class="visually-hidden">, unread</span></span><span class="message-row__time">Yesterday</span></div>
+            <span class="message-row__subject truncate">Landing page for a property launch · 5,000 SAR</span>
+            <span class="message-row__preview clamp-2">We are launching a compound in Riyadh next month and need a fast landing page with a lead form…</span>
+          </div>
+        </a>
+        <a class="message-row " href="message-detail.html">
+          <span class="logo-chip logo-chip--neutral" aria-hidden="true">LH</span>
+          <div class="message-row__text">
+            <div class="row-between"><span class="message-row__name">Lina Haddad</span><span class="message-row__time">Mon</span></div>
+            <span class="message-row__subject truncate">Vue dashboard, part-time contract</span>
+            <span class="message-row__preview clamp-2">Thanks for the call. Sending the scope document as discussed, with the three modules we need first…</span>
+          </div>
+        </a>
+        <a class="message-row " href="message-detail.html">
+          <span class="logo-chip logo-chip--neutral" aria-hidden="true">YA</span>
+          <div class="message-row__text">
+            <div class="row-between"><span class="message-row__name">Youssef Adel</span><span class="message-row__time">28 Nov</span></div>
+            <span class="message-row__subject truncate">Question about your Laravel CRM work</span>
+            <span class="message-row__preview clamp-2">Did you build the shipping CRM on your portfolio alone or with a team? We have something similar…</span>
+          </div>
+        </a>
+      </div>
+      <p class="t-caption muted">From the contact form on your portfolio. 3 spam messages were filtered this month.</p>
+    </div>
+    
+    <nav class="tabbar" aria-label="Main">
+      <a class="tabbar__item" href="home.html"><span class="icon icon-home" aria-hidden="true"></span>Home</a>
+      <a class="tabbar__item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span>Money</a>
+      <a class="tabbar__item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span>Tasks</a>
+      <a class="tabbar__item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span>Learning</a>
+      <a class="tabbar__item tabbar__item--active" href="more.html" aria-current="page"><span class="icon icon-more" aria-hidden="true"></span>More</a>
+    </nav>
+  </main>
+</body>
+</html>

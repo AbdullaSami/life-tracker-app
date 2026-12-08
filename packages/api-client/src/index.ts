@@ -1,0 +1,167 @@
+/**
+ * Typed client for the Life app REST API (/api/v1).
+ * Used by the iOS app. Every method returns the response types from @life/domain.
+ */
+import type * as T from "@life/domain";
+
+export interface ApiClientOptions {
+  /** e.g. https://life.yourdomain.dev */
+  baseUrl: string;
+  /** Returns a Clerk session token (iOS app) or null. */
+  getToken?: () => Promise<string | null>;
+  /** API key for Apple Shortcuts or scripts. Used when getToken is absent or returns null. */
+  apiKey?: string;
+  fetch?: typeof fetch;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly issues?: { path: string; message: string }[],
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+type Query = Record<string, string | number | boolean | null | undefined>;
+
+function queryString(q?: Query): string {
+  if (!q) return "";
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== null && v !== "") p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
+export function createApiClient(opts: ApiClientOptions) {
+  const doFetch = opts.fetch ?? fetch;
+  const base = opts.baseUrl.replace(/\/$/, "") + "/api/v1";
+
+  async function request<R>(method: string, path: string, body?: unknown, query?: Query): Promise<R> {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    const token = opts.getToken ? await opts.getToken() : null;
+    if (token) headers.Authorization = `Bearer ${token}`;
+    else if (opts.apiKey) headers["X-Api-Key"] = opts.apiKey;
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+
+    const res = await doFetch(`${base}${path}${queryString(query)}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (res.status === 204) return undefined as R;
+    const json = (await res.json().catch(() => null)) as unknown;
+    if (!res.ok) {
+      const err = (json as T.ApiError | null)?.error;
+      throw new ApiError(res.status, err?.code ?? "http_error", err?.message ?? res.statusText, err?.issues);
+    }
+    return json as R;
+  }
+
+  const get = <R>(path: string, query?: Query) => request<R>("GET", path, undefined, query);
+  const post = <R>(path: string, body?: unknown) => request<R>("POST", path, body ?? {});
+  const patch = <R>(path: string, body: unknown) => request<R>("PATCH", path, body);
+  const del = (path: string) => request<void>("DELETE", path);
+
+  const crud = <Item, Input, Patch = Partial<Input>>(path: string) => ({
+    list: (query?: Query) => get<T.List<Item>>(path, query),
+    get: (id: string) => get<Item>(`${path}/${id}`),
+    create: (input: Input) => post<Item>(path, input),
+    update: (id: string, input: Patch) => patch<Item>(`${path}/${id}`, input),
+    remove: (id: string) => del(`${path}/${id}`),
+  });
+
+  return {
+    request,
+    dashboard: () => get<T.Dashboard>("/dashboard"),
+
+    transactions: {
+      ...crud<T.Transaction, T.TransactionInput, T.TransactionPatch>("/transactions"),
+      list: (query?: T.TransactionQuery) => get<T.List<T.Transaction>>("/transactions", query as Query),
+      /** Dictated cash expense: { amount: "65", note } */
+      quick: (input: T.QuickExpenseInput) => post<T.Transaction>("/transactions/quick", input),
+    },
+    accounts: {
+      ...crud<T.Account, T.AccountInput, T.AccountPatch>("/accounts"),
+      /** Deletes an unused account, archives one with transactions */
+      remove: (id: string) => request<{ archived: boolean }>("DELETE", `/accounts/${id}`),
+    },
+    categories: {
+      ...crud<T.Category, T.CategoryInput, T.CategoryPatch>("/categories"),
+      remove: (id: string) => request<{ archived: boolean }>("DELETE", `/categories/${id}`),
+    },
+    budgets: {
+      /** Budgets in force for a month ("2026-12") */
+      list: (month?: string) => get<T.List<T.Budget>>("/budgets", { month }),
+      /** Set from that month onward; 0 removes it */
+      set: (input: T.BudgetInput) => post<T.Budget>("/budgets", input),
+      remove: (id: string) => del(`/budgets/${id}`),
+    },
+    savingsGoals: crud<T.SavingsGoal, T.SavingsGoalInput, T.SavingsGoalPatch>("/savings-goals"),
+    /** Monthly report; month "2026-12", default this month */
+    moneySummary: (month?: string) => get<T.MoneySummary>("/money/summary", { month }),
+    safeToSpend: () => get<T.SafeToSpend>("/money/safe-to-spend"),
+
+    subscriptions: {
+      ...crud<T.Subscription, T.SubscriptionInput, T.SubscriptionPatch>("/subscriptions"),
+      markPaid: (id: string, input: T.MarkPaidInput = {}) => post<T.SubscriptionPayment>(`/subscriptions/${id}/paid`, input),
+      upcoming: (days = 30) => get<{ items: T.Subscription[]; monthlyTotalMinor: number; yearlyTotalMinor: number }>("/subscriptions/upcoming", { days }),
+    },
+
+    reviewInbox: {
+      list: (query?: Query) => get<T.List<T.SmsMessage>>("/review-inbox", query),
+      resolve: (id: string, action: T.ReviewAction) => post<T.SmsMessage>(`/review-inbox/${id}`, action),
+    },
+    ingestSms: (input: T.SmsIngestInput) => post<T.SmsIngestResult>("/ingest/sms", input),
+
+    banks: crud<T.Bank, T.BankInput, T.BankPatch>("/banks"),
+    parserRules: {
+      ...crud<T.ParserRule, T.ParserRuleInput, T.ParserRulePatch>("/parser-rules"),
+      /** Run the rules again over messages waiting in the review inbox */
+      reparse: () => post<{ checked: number; parsed: number; ignored: number; waiting: number }>("/parser-rules/reparse"),
+    },
+
+    messages: {
+      list: (query?: Query) => get<T.List<T.ContactMessage>>("/messages", query),
+      get: (id: string) => get<T.ContactMessage>(`/messages/${id}`),
+      update: (id: string, input: T.MessagePatch) => patch<T.ContactMessage>(`/messages/${id}`, input),
+      convert: (id: string, input: T.ConvertMessageInput) => post<{ project: T.Project; task: T.Task }>(`/messages/${id}/convert`, input),
+    },
+
+    projects: crud<T.Project, T.ProjectInput>("/projects"),
+    tasks: crud<T.Task, T.TaskInput, T.TaskPatch>("/tasks"),
+
+    courses: {
+      list: () => get<T.List<T.Course>>("/courses"),
+      update: (id: string, input: T.CoursePatch) => patch<T.Course>(`/courses/${id}`, input),
+    },
+    studySessions: crud<T.StudySession, T.StudySessionInput>("/study-sessions"),
+
+    jobs: crud<T.Job, T.JobInput>("/jobs"),
+    workDays: {
+      list: (month: string) => get<T.List<T.WorkDay>>("/work-days", { month }),
+      set: (input: T.WorkDayInput) => post<T.WorkDay>("/work-days", input),
+    },
+
+    reminders: crud<T.Reminder, T.ReminderInput>("/reminders"),
+    pushTokens: {
+      register: (input: T.PushTokenInput) => post<{ ok: true }>("/push-tokens", input),
+      unregister: (token: string) => del(`/push-tokens/${encodeURIComponent(token)}`),
+    },
+
+    apiKeys: {
+      list: () => get<T.List<T.ApiKey>>("/api-keys"),
+      create: (input: T.ApiKeyInput) => post<T.ApiKeyCreated>("/api-keys", input),
+      revoke: (id: string) => del(`/api-keys/${id}`),
+    },
+    settings: {
+      get: () => get<T.Settings>("/settings"),
+      update: (input: T.SettingsPatch) => patch<T.Settings>("/settings", input),
+    },
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Learning · iOS app</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/mobile.css">
+</head>
+<body class="mobile">
+<!--
+  SCREEN: Learning
+  ROUTE       app/(tabs)/learning.tsx
+  MODULE      Learning
+  DATA        GET /api/v1/courses, POST /api/v1/study-sessions
+  COMPONENTS  ProgressBar, CourseRow, Badge, Button
+  NOTES       Courses are seeded from the Google Sheet 'Software Engineering Skills Comeback Plan'. Tap a course: status picker, notes, link to the course page.
+-->
+  <main class="phone" aria-label="Learning">
+    <div class="status-bar" aria-hidden="true"><span>9:41</span><span>●●●</span></div>
+    <div class="screen">
+      <header class="screen-header"><h1 class="t-screen">Learning</h1></header>
+      <section class="panel">
+        <div class="row-between"><span class="t-body-m">3 of 17 courses done</span><span class="t-figure c-lapis">4.5 h this week</span></div>
+        <div class="bar bar--lapis" role="progressbar" aria-valuenow="18" aria-valuemin="0" aria-valuemax="100"><div class="bar__fill" style="--share:18%"></div></div>
+        <div class="row-between"><div class="stack stack-2"><span class="t-label muted">Studying now</span><span class="t-body">Master the Coding Interview, section 7 of 18</span></div><button class="btn btn--primary btn--sm">Log 30 min</button></div>
+      </section>
+      <section class="section" aria-labelledby="phase-1---cs-foundations---3-of-7">
+        <div class="section-header"><h2 class="section-header__title" id="phase-1---cs-foundations---3-of-7">Phase 1 · CS foundations · 3 of 7</h2></div>
+        <div class="panel panel--list">
+        <div class="stack stack-8" style="padding-block:10px"><div class="row-between"><div class="stack stack-2"><span class="t-body">Master the Coding Interview: DS + Algorithms</span><span class="t-label muted">Udemy · Andrei Neagoie</span></div><span class="badge badge--lapis">In progress</span></div><div class="bar bar--lapis"><div class="bar__fill" style="--share:39%"></div></div></div><div class="stack stack-8" style="padding-block:10px"><div class="row-between"><div class="stack stack-2"><span class="t-body">Operating Systems and You</span><span class="t-label muted">Coursera · Google</span></div><span class="badge badge--nile">Done</span></div></div><div class="stack stack-8" style="padding-block:10px"><div class="row-between"><div class="stack stack-2"><span class="t-body">The Bits and Bytes of Computer Networking</span><span class="t-label muted">Coursera · Google</span></div><span class="badge badge--nile">Done</span></div></div><div class="stack stack-8" style="padding-block:10px"><div class="row-between"><div class="stack stack-2"><span class="t-body">Nand to Tetris, Part I</span><span class="t-label muted">Coursera · Hebrew University</span></div><span class="badge badge--nile">Done</span></div></div><div class="stack stack-8" style="padding-block:10px"><div class="row-between"><div class="stack stack-2"><span class="t-body">Discrete Mathematics for Computer Science</span><span class="t-label muted">Coursera · UC San Diego</span></div><span class="badge">Not started</span></div></div><div class="stack stack-8" style="padding-block:10px"><div class="row-between"><div class="stack stack-2"><span class="t-body">Algorithms Specialization</span><span class="t-label muted">Coursera · Stanford</span></div><span class="badge">Not started</span></div></div><div class="stack stack-8" style="padding-block:10px"><div class="row-between"><div class="stack stack-2"><span class="t-body">Nand to Tetris, Part II (optional)</span><span class="t-label muted">Coursera · Hebrew University</span></div><span class="badge">Not started</span></div></div>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="phase-2---engineering-craft---0-of-4">
+        <div class="section-header"><h2 class="section-header__title" id="phase-2---engineering-craft---0-of-4">Phase 2 · Engineering craft · 0 of 4</h2></div>
+        <div class="panel panel--list">
+        <div class="stack stack-8" style="padding-block:10px"><div class="row-between"><div class="stack stack-2"><span class="t-body">Clean Code</span><span class="t-label muted">Udemy · Maximilian Schwarzmüller</span></div><span class="badge">Not started</span></div></div><div class="stack stack-8" style="padding-block:10px"><div class="row-between"><div class="stack stack-2"><span class="t-body">Software Design and Architecture</span><span class="t-label muted">Coursera · University of Alberta</span></div><span class="badge">Not started</span></div></div><div class="stack stack-8" style="padding-block:10px"><div class="row-between"><div class="stack stack-2"><span class="t-body">The Git & Github Bootcamp</span><span class="t-label muted">Udemy · Colt Steele</span></div><span class="badge">Not started</span></div></div><div class="stack stack-8" style="padding-block:10px"><div class="row-between"><div class="stack stack-2"><span class="t-body">Understanding TypeScript</span><span class="t-label muted">Udemy · Maximilian Schwarzmüller</span></div><span class="badge">Not started</span></div></div>
+        </div>
+      </section>
+      <p class="t-label muted">Phase 3 (2 courses) and Phase 4 (4 courses) follow below the fold.</p>
+    </div>
+    
+    <nav class="tabbar" aria-label="Main">
+      <a class="tabbar__item" href="home.html"><span class="icon icon-home" aria-hidden="true"></span>Home</a>
+      <a class="tabbar__item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span>Money</a>
+      <a class="tabbar__item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span>Tasks</a>
+      <a class="tabbar__item tabbar__item--active" href="learning.html" aria-current="page"><span class="icon icon-book" aria-hidden="true"></span>Learning</a>
+      <a class="tabbar__item" href="more.html"><span class="icon icon-more" aria-hidden="true"></span>More</a>
+    </nav>
+  </main>
+</body>
+</html>

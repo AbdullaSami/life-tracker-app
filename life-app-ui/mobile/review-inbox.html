@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review inbox · iOS app</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/mobile.css">
+</head>
+<body class="mobile">
+<!--
+  SCREEN: Review inbox
+  ROUTE       app/(tabs)/more/review-inbox.tsx
+  MODULE      Bank SMS
+  DATA        GET /api/v1/review-inbox, POST /api/v1/review-inbox/:id/confirm
+  COMPONENTS  ReviewCard, Badge, Button
+  NOTES       Best guess comes from the AI pre-fill and is only saved on Confirm. Edit opens add-transaction pre-filled. Empty state: 'All bank messages are recorded.'
+-->
+  <main class="phone" aria-label="Review inbox">
+    <div class="status-bar" aria-hidden="true"><span>9:41</span><span>●●●</span></div>
+    <div class="screen">
+      <a class="navbar__back" href="home.html"><span class="icon icon-sm icon-chevron-left" aria-hidden="true"></span>Home</a>
+      <header class="stack stack-4"><h1 class="t-screen">Review inbox</h1><p class="t-label muted">Bank messages the rules could not read. Nothing is saved until you confirm.</p></header>
+      <article class="panel">
+        <div class="row-between"><div class="row"><span class="logo-chip " aria-hidden="true">CIB</span><span class="t-body-m">CIB</span></div><span class="badge badge--brass">No rule matched</span></div>
+        <p class="t-label muted">“Purchase of EGP 1,250.00 at AMAZON EG on card ending 4417 on 08/12 12:31”</p>
+        <div class="row-between"><span class="t-body">Best guess: Shopping, Amazon</span><span class="amount">−1,250 EGP</span></div>
+        <div class="row"><button class="btn btn--primary btn--sm">Confirm</button><button class="btn btn--sm">Edit</button><button class="btn btn--ghost btn--sm btn--danger">Ignore</button></div>
+      </article>
+      <article class="panel">
+        <div class="row-between"><div class="row"><span class="logo-chip logo-chip--nile" aria-hidden="true">NBE</span><span class="t-body-m">NBE</span></div><span class="badge badge--brass">No rule matched</span></div>
+        <p class="t-label muted">“Your a/c **0921 was credited with USD 300.00 Ref 88213”</p>
+        <div class="row-between"><span class="t-body">Best guess: Freelance income</span><span class="amount">+300 USD</span></div>
+        <div class="row"><button class="btn btn--primary btn--sm">Confirm</button><button class="btn btn--sm">Edit</button><button class="btn btn--ghost btn--sm btn--danger">Ignore</button></div>
+      </article>
+    </div>
+    
+    <nav class="tabbar" aria-label="Main">
+      <a class="tabbar__item tabbar__item--active" href="home.html" aria-current="page"><span class="icon icon-home" aria-hidden="true"></span>Home</a>
+      <a class="tabbar__item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span>Money</a>
+      <a class="tabbar__item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span>Tasks</a>
+      <a class="tabbar__item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span>Learning</a>
+      <a class="tabbar__item" href="more.html"><span class="icon icon-more" aria-hidden="true"></span>More</a>
+    </nav>
+  </main>
+</body>
+</html>

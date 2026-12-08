@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home · iOS app</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/mobile.css">
+</head>
+<body class="mobile">
+<!--
+  SCREEN: Home
+  ROUTE       app/(tabs)/index.tsx
+  MODULE      Home
+  DATA        GET /api/v1/dashboard
+  COMPONENTS  Allowance, MonthStrip, Banner, Section, TodayItem, CategoryRow, TaskRow, ProgressBar, TabBar
+  NOTES       Banners only show when their count > 0. Day bars: under = nile, over = coral, today = brass outline.
+-->
+  <main class="phone" aria-label="Home">
+    <div class="status-bar" aria-hidden="true"><span>9:41</span><span>●●●</span></div>
+    <div class="screen">
+      <header class="stack stack-2">
+        <span class="screen-header__kicker">Tuesday, 8 December</span>
+        <h1 class="t-screen">Good morning, Abdulla</h1>
+      </header>
+
+      <section class="allowance" aria-labelledby="allow">
+        <span class="allowance__label" id="allow">Safe to spend today</span>
+        <div class="allowance__figure"><span class="allowance__amount">308</span><span class="allowance__currency">EGP</span></div>
+        <p class="allowance__note">7,400 EGP left for 24 days, after bills and 2,000 EGP for savings.</p>
+        <div class="month-strip" role="img" aria-label="December so far: under allowance on 5 days, over on 2 days">
+        <span class="day day--under" title="1 Dec, under allowance"></span>
+        <span class="day day--under" title="2 Dec, under allowance"></span>
+        <span class="day day--over" title="3 Dec, over allowance"></span>
+        <span class="day day--under" title="4 Dec, under allowance"></span>
+        <span class="day day--under" title="5 Dec, under allowance"></span>
+        <span class="day day--over" title="6 Dec, over allowance"></span>
+        <span class="day day--under" title="7 Dec, under allowance"></span>
+        <span class="day day--today" title="8 Dec, today"></span>
+        <span class="day " title="9 Dec"></span>
+        <span class="day " title="10 Dec"></span>
+        <span class="day " title="11 Dec"></span>
+        <span class="day " title="12 Dec"></span>
+        <span class="day " title="13 Dec"></span>
+        <span class="day " title="14 Dec"></span>
+        <span class="day " title="15 Dec"></span>
+        <span class="day " title="16 Dec"></span>
+        <span class="day " title="17 Dec"></span>
+        <span class="day " title="18 Dec"></span>
+        <span class="day " title="19 Dec"></span>
+        <span class="day " title="20 Dec"></span>
+        <span class="day " title="21 Dec"></span>
+        <span class="day " title="22 Dec"></span>
+        <span class="day " title="23 Dec"></span>
+        <span class="day " title="24 Dec"></span>
+        <span class="day " title="25 Dec"></span>
+        <span class="day " title="26 Dec"></span>
+        <span class="day " title="27 Dec"></span>
+        <span class="day " title="28 Dec"></span>
+        <span class="day " title="29 Dec"></span>
+        <span class="day " title="30 Dec"></span>
+        <span class="day " title="31 Dec"></span>
+        </div>
+        <div class="month-strip__labels"><span>1 Dec</span><span>2 days over, 5 under</span><span>31 Dec</span></div>
+      </section>
+
+      <a class="banner" href="review-inbox.html">
+        <span class="banner__title">2 bank messages need checking</span><span class="banner__action">Review</span>
+      </a>
+      <a class="banner banner--nile" href="messages.html">
+        <span class="banner__title">2 new messages from your portfolio</span><span class="banner__action">Open</span>
+      </a>
+
+      <section class="section" aria-labelledby="today">
+        <div class="section-header"><h2 class="section-header__title" id="today">Today</h2></div>
+        <div class="panel">
+        <div class="today-item"><span class="dot " aria-hidden="true"></span><div class="stack stack-2"><span class="t-body">Work at Splendid Ads</span><span class="t-label muted">9:00 to 17:00, day 6 of 22 this month</span></div></div><div class="today-item"><span class="dot dot--brass" aria-hidden="true"></span><div class="stack stack-2"><span class="t-body">Call with Silver Screen client</span><span class="t-label muted">Reminder at 15:00</span></div></div><div class="today-item"><span class="dot dot--coral" aria-hidden="true"></span><div class="stack stack-2"><span class="t-body">Internet bill due in 3 days</span><span class="t-label muted">690 EGP from CIB ••4417</span></div></div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="money-this-month">
+        <div class="section-header"><h2 class="section-header__title" id="money-this-month">Money this month</h2><a class="section-header__action" href="money.html">Details</a></div>
+        <div class="panel">
+        <div class="row-between"><span class="t-body-m">4,600 of 12,000 EGP spent</span><span class="t-figure c-nile">Saving 17%</span></div><div class="category-row">
+          <div class="category-row__top"><span class="category-row__name">Food & groceries</span><span class="category-row__amount">1,560 EGP · 34%</span></div>
+          <div class="bar " role="progressbar" aria-label="Food & groceries" aria-valuenow="34" aria-valuemin="0" aria-valuemax="100"><div class="bar__fill" style="--share:34%"></div></div>
+        </div><div class="category-row">
+          <div class="category-row__top"><span class="category-row__name">Eating out</span><span class="category-row__amount">1,100 EGP · 24%</span></div>
+          <div class="bar " role="progressbar" aria-label="Eating out" aria-valuenow="24" aria-valuemin="0" aria-valuemax="100"><div class="bar__fill" style="--share:24%"></div></div>
+        </div><div class="category-row">
+          <div class="category-row__top"><span class="category-row__name">Transport</span><span class="category-row__amount">830 EGP · 18%</span></div>
+          <div class="bar " role="progressbar" aria-label="Transport" aria-valuenow="18" aria-valuemin="0" aria-valuemax="100"><div class="bar__fill" style="--share:18%"></div></div>
+        </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="tasks-today">
+        <div class="section-header"><h2 class="section-header__title" id="tasks-today">Tasks today</h2><a class="section-header__action" href="tasks.html">All tasks</a></div>
+        <div class="panel panel--list">
+        <div class="task-row">
+          <button class="check" aria-label="Complete: Send Silver Screen homepage draft" aria-pressed="false"></button>
+          <div class="task-row__text"><span class="task-row__title">Send Silver Screen homepage draft</span><span class="task-row__meta">Freelance · due 15:00</span></div>
+        </div><div class="task-row task-row--overdue">
+          <button class="check" aria-label="Complete: Fix treasury balance report" aria-pressed="false"></button>
+          <div class="task-row__text"><span class="task-row__title">Fix treasury balance report</span><span class="task-row__meta">Out Of The Box · overdue since Monday</span></div>
+        </div><div class="task-row">
+          <button class="check" aria-label="Complete: Finish Big O section" aria-pressed="false"></button>
+          <div class="task-row__text"><span class="task-row__title">Finish Big O section</span><span class="task-row__meta">Learning · 45 min</span></div>
+        </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="learning">
+        <div class="section-header"><h2 class="section-header__title" id="learning">Learning</h2><a class="section-header__action" href="learning.html">Courses</a></div>
+        <div class="panel">
+        <div class="row-between"><span class="t-body-m">3 of 17 courses done</span><span class="t-figure c-lapis">4.5 h this week</span></div><div class="bar bar--lapis"><div class="bar__fill" style="--share:18%"></div></div><span class="t-label muted">Now: Master the Coding Interview, section 7 of 18</span>
+        </div>
+      </section>
+    </div>
+    
+    <nav class="tabbar" aria-label="Main">
+      <a class="tabbar__item tabbar__item--active" href="home.html" aria-current="page"><span class="icon icon-home" aria-hidden="true"></span>Home</a>
+      <a class="tabbar__item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span>Money</a>
+      <a class="tabbar__item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span>Tasks</a>
+      <a class="tabbar__item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span>Learning</a>
+      <a class="tabbar__item" href="more.html"><span class="icon icon-more" aria-hidden="true"></span>More</a>
+    </nav>
+  </main>
+</body>
+</html>

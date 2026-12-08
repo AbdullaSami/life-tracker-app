@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · Dashboard</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/dashboard.css">
+</head>
+<body class="dashboard">
+<!--
+  PAGE: Settings
+  ROUTE       app/(dashboard)/settings/page.tsx
+  MODULE      Settings
+  DATA        GET/POST/DELETE /api/v1/api-keys, GET/POST /api/v1/contact-sites, GET/PATCH /api/v1/settings
+  COMPONENTS  DataTable, Switch, ListRow, Button
+  NOTES       Exchange rate numbers here are placeholders; the daily cron fills the real ones.
+-->
+  <div class="app">
+    <nav class="sidebar" aria-label="Main">
+      <div class="sidebar__brand">Abdulla’s life app</div>
+      <a class="nav-item" href="overview.html"><span class="icon icon-home" aria-hidden="true"></span><span class="nav-item__label">Overview</span></a>
+      <a class="nav-item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span><span class="nav-item__label">Money</span></a>
+      <a class="nav-item" href="subscriptions.html"><span class="icon icon-repeat" aria-hidden="true"></span><span class="nav-item__label">Subscriptions</span></a>
+      <a class="nav-item" href="review-inbox.html"><span class="icon icon-inbox" aria-hidden="true"></span><span class="nav-item__label">Review inbox</span><span class="badge badge--brass">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="messages.html"><span class="icon icon-mail" aria-hidden="true"></span><span class="nav-item__label">Messages</span><span class="badge badge--nile">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span><span class="nav-item__label">Projects and tasks</span></a>
+      <a class="nav-item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span><span class="nav-item__label">Learning</span></a>
+      <a class="nav-item" href="work-days.html"><span class="icon icon-calendar" aria-hidden="true"></span><span class="nav-item__label">Work days</span></a>
+      <a class="nav-item" href="reminders.html"><span class="icon icon-bell" aria-hidden="true"></span><span class="nav-item__label">Reminders</span></a>
+      <div class="sidebar__group">Setup</div>
+      <a class="nav-item" href="banks.html"><span class="icon icon-bank" aria-hidden="true"></span><span class="nav-item__label">Banks and accounts</span></a>
+      <a class="nav-item" href="parser-rules.html"><span class="icon icon-message" aria-hidden="true"></span><span class="nav-item__label">Parser rules</span></a>
+      <a class="nav-item nav-item--active" href="settings.html" aria-current="page"><span class="icon icon-settings" aria-hidden="true"></span><span class="nav-item__label">Settings</span></a>
+      <div class="sidebar__foot"><span class="logo-chip logo-chip--nile" aria-hidden="true">AS</span>Abdulla Sami</div>
+    </nav>
+    <main class="main">
+      <header class="page-header"><div class="stack stack-2"><h1 class="t-screen">Settings</h1></div><div class="page-actions"></div></header>
+      <section class="section"><div class="section-header"><h2 class="section-header__title">API keys for Shortcuts</h2><button class="btn btn--sm btn--primary">Create key</button></div>
+        <div class="table-wrap"><table class="table"><thead><tr><th class=""></th><th class="">Name</th><th class="">Can</th><th class="">Key</th><th class="">Last used</th><th class=""></th></tr></thead><tbody><tr><td class=""><span class="icon icon-sm icon-key muted" aria-hidden="true"></span></td><td class="">Bank SMS Shortcut</td><td class=""><code>ingest:sms</code></td><td class="">••3f9a</td><td class="">Today, 13:42</td><td class=""><button class="btn btn--ghost btn--sm btn--danger">Revoke</button></td></tr><tr><td class=""><span class="icon icon-sm icon-key muted" aria-hidden="true"></span></td><td class="">Log cash expense</td><td class=""><code>transactions:create</code></td><td class="">••81c2</td><td class="">Yesterday</td><td class=""><button class="btn btn--ghost btn--sm btn--danger">Revoke</button></td></tr></tbody></table></div>
+        <span class="t-label muted">A new key is shown once. Copy it into the Shortcut's Authorization header.</span></section>
+      <section class="section"><div class="section-header"><h2 class="section-header__title">Contact form sites</h2><button class="btn btn--sm">Add site</button></div>
+        <div class="table-wrap"><table class="table"><thead><tr><th class="">Domain</th><th class="">Name</th><th class="">Spam check</th><th class="">Messages</th><th class=""></th></tr></thead><tbody><tr><td class="">yourdomain.dev</td><td class="">Portfolio</td><td class=""><span class="badge badge--nile">Turnstile on</span></td><td class="">4 this month · 3 spam blocked</td><td class=""><button class="btn btn--ghost btn--sm">Edit</button></td></tr></tbody></table></div></section>
+      <div class="grid-2">
+        <section class="section" aria-labelledby="notifications">
+        <div class="section-header"><h2 class="section-header__title" id="notifications">Notifications</h2></div>
+        <div class="panel panel--list">
+        <div class="list-row"><span class="list-row__label">Bank messages to review</span><span class="switch switch--on" role="switch" aria-checked="true" aria-label="Bank messages to review"></span></div><div class="list-row"><span class="list-row__label">Budget alerts at 80% and 100%</span><span class="switch switch--on" role="switch" aria-checked="true" aria-label="Budget alerts at 80% and 100%"></span></div><div class="list-row"><span class="list-row__label">Bills 3 days before due</span><span class="switch switch--on" role="switch" aria-checked="true" aria-label="Bills 3 days before due"></span></div><div class="list-row"><span class="list-row__label">Portfolio messages</span><span class="switch switch--on" role="switch" aria-checked="true" aria-label="Portfolio messages"></span></div><div class="list-row"><span class="list-row__label">Reminders</span><span class="switch switch--on" role="switch" aria-checked="true" aria-label="Reminders"></span></div><div class="list-row"><span class="list-row__label">Daily learning nudge</span><span class="switch " role="switch" aria-checked="false" aria-label="Daily learning nudge"></span></div>
+        </div>
+      </section>
+        <section class="section" aria-labelledby="money">
+        <div class="section-header"><h2 class="section-header__title" id="money">Money</h2></div>
+        <div class="panel panel--list">
+        <div class="list-row"><span class="list-row__label">Base currency</span><span class="muted">EGP</span></div><div class="list-row"><span class="list-row__label">Exchange rates</span><span class="t-label muted">Updated daily · USD 49.30 · SAR 13.14 (sample)</span></div><div class="list-row"><span class="list-row__label">Month starts on</span><span class="muted">1st</span></div><div class="list-row"><span class="list-row__label">Export all data</span><button class="btn btn--sm"><span class="icon icon-xs icon-download" aria-hidden="true"></span>Download JSON</button></div>
+        </div>
+      </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

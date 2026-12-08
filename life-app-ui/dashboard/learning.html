@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Learning · Dashboard</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/dashboard.css">
+</head>
+<body class="dashboard">
+<!--
+  PAGE: Learning
+  ROUTE       app/(dashboard)/learning/page.tsx
+  MODULE      Learning
+  DATA        GET /api/v1/courses, PATCH /api/v1/courses/:id/progress, POST /api/v1/study-sessions
+  COMPONENTS  StatTile, ProgressBar, DataTable, Badge
+  NOTES       Seed data: Google Sheet 'Software Engineering Skills Comeback Plan' (17 courses). Click the status badge to change it.
+-->
+  <div class="app">
+    <nav class="sidebar" aria-label="Main">
+      <div class="sidebar__brand">Abdulla’s life app</div>
+      <a class="nav-item" href="overview.html"><span class="icon icon-home" aria-hidden="true"></span><span class="nav-item__label">Overview</span></a>
+      <a class="nav-item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span><span class="nav-item__label">Money</span></a>
+      <a class="nav-item" href="subscriptions.html"><span class="icon icon-repeat" aria-hidden="true"></span><span class="nav-item__label">Subscriptions</span></a>
+      <a class="nav-item" href="review-inbox.html"><span class="icon icon-inbox" aria-hidden="true"></span><span class="nav-item__label">Review inbox</span><span class="badge badge--brass">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="messages.html"><span class="icon icon-mail" aria-hidden="true"></span><span class="nav-item__label">Messages</span><span class="badge badge--nile">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span><span class="nav-item__label">Projects and tasks</span></a>
+      <a class="nav-item nav-item--active" href="learning.html" aria-current="page"><span class="icon icon-book" aria-hidden="true"></span><span class="nav-item__label">Learning</span></a>
+      <a class="nav-item" href="work-days.html"><span class="icon icon-calendar" aria-hidden="true"></span><span class="nav-item__label">Work days</span></a>
+      <a class="nav-item" href="reminders.html"><span class="icon icon-bell" aria-hidden="true"></span><span class="nav-item__label">Reminders</span></a>
+      <div class="sidebar__group">Setup</div>
+      <a class="nav-item" href="banks.html"><span class="icon icon-bank" aria-hidden="true"></span><span class="nav-item__label">Banks and accounts</span></a>
+      <a class="nav-item" href="parser-rules.html"><span class="icon icon-message" aria-hidden="true"></span><span class="nav-item__label">Parser rules</span></a>
+      <a class="nav-item" href="settings.html"><span class="icon icon-settings" aria-hidden="true"></span><span class="nav-item__label">Settings</span></a>
+      <div class="sidebar__foot"><span class="logo-chip logo-chip--nile" aria-hidden="true">AS</span>Abdulla Sami</div>
+    </nav>
+    <main class="main">
+      <header class="page-header"><div class="stack stack-2"><span class="page-header__kicker">Software engineering skills comeback plan</span><h1 class="t-screen">Learning</h1></div><div class="page-actions"><button class="btn btn--primary"><span class="icon icon-sm icon-plus" aria-hidden="true"></span>Log study time</button></div></header>
+      <div class="stats" style="grid-template-columns:repeat(4,1fr)">
+        <div class="stat"><span class="stat__label">Courses done</span><span class="stat__value c-lapis">3 of 17</span><div class="bar bar--lapis"><div class="bar__fill" style="--share:18%"></div></div></div>
+        <div class="stat"><span class="stat__label">This week</span><span class="stat__value">4.5 h</span><span class="stat__unit">goal 6 h</span></div>
+        <div class="stat"><span class="stat__label">Known hours left</span><span class="stat__value">481 h</span><span class="stat__unit">4 courses have no estimate</span></div>
+        <div class="stat"><span class="stat__label">Studying now</span><span class="t-body-m">Master the Coding Interview</span><span class="stat__unit">section 7 of 18</span></div>
+      </div>
+      <section class="section"><div class="section-header"><h2 class="section-header__title">Phase 1 · CS foundations · 3 of 7 done</h2></div><div class="table-wrap"><table class="table"><thead><tr><th class="">Course</th><th class="">Platform</th><th class="">Hours</th><th class="">Status</th></tr></thead><tbody><tr><td class=""><div class="stack stack-2"><span>Discrete Mathematics for Computer Science</span><span class="t-label muted">UC San Diego</span></div></td><td class="">Coursera</td><td class="">116 h</td><td class=""><span class="badge">Not started</span></td></tr><tr><td class=""><div class="stack stack-2"><span>Master the Coding Interview: DS + Algorithms</span><span class="t-label muted">Andrei Neagoie</span></div></td><td class="">Udemy</td><td class="">20 h · 7.8 logged</td><td class=""><span class="badge badge--lapis">In progress</span></td></tr><tr><td class=""><div class="stack stack-2"><span>Algorithms Specialization</span><span class="t-label muted">Stanford · Tim Roughgarden</span></div></td><td class="">Coursera</td><td class="">—</td><td class=""><span class="badge">Not started</span></td></tr><tr><td class=""><div class="stack stack-2"><span>Nand to Tetris, Part I</span><span class="t-label muted">Hebrew University</span></div></td><td class="">Coursera</td><td class="">40 h</td><td class=""><span class="badge badge--nile">Done</span></td></tr><tr><td class=""><div class="stack stack-2"><span>Nand to Tetris, Part II (optional)</span><span class="t-label muted">Hebrew University</span></div></td><td class="">Coursera</td><td class="">100 h</td><td class=""><span class="badge">Not started</span></td></tr><tr><td class=""><div class="stack stack-2"><span>Operating Systems and You</span><span class="t-label muted">Google</span></div></td><td class="">Coursera</td><td class="">30 h</td><td class=""><span class="badge badge--nile">Done</span></td></tr><tr><td class=""><div class="stack stack-2"><span>The Bits and Bytes of Computer Networking</span><span class="t-label muted">Google</span></div></td><td class="">Coursera</td><td class="">22 h</td><td class=""><span class="badge badge--nile">Done</span></td></tr></tbody></table></div></section><section class="section"><div class="section-header"><h2 class="section-header__title">Phase 2 · Engineering craft · 0 of 4</h2></div><div class="table-wrap"><table class="table"><thead><tr><th class="">Course</th><th class="">Platform</th><th class="">Hours</th><th class="">Status</th></tr></thead><tbody><tr><td class=""><div class="stack stack-2"><span>Clean Code</span><span class="t-label muted">Maximilian Schwarzmüller</span></div></td><td class="">Udemy</td><td class="">7 h</td><td class=""><span class="badge">Not started</span></td></tr><tr><td class=""><div class="stack stack-2"><span>Software Design and Architecture</span><span class="t-label muted">University of Alberta</span></div></td><td class="">Coursera</td><td class="">52 h</td><td class=""><span class="badge">Not started</span></td></tr><tr><td class=""><div class="stack stack-2"><span>The Git & Github Bootcamp</span><span class="t-label muted">Colt Steele</span></div></td><td class="">Udemy</td><td class="">17 h</td><td class=""><span class="badge">Not started</span></td></tr><tr><td class=""><div class="stack stack-2"><span>Understanding TypeScript</span><span class="t-label muted">Maximilian Schwarzmüller</span></div></td><td class="">Udemy</td><td class="">23 h</td><td class=""><span class="badge">Not started</span></td></tr></tbody></table></div></section><section class="section"><div class="section-header"><h2 class="section-header__title">Phase 3 · Data and security · 0 of 2</h2></div><div class="table-wrap"><table class="table"><thead><tr><th class="">Course</th><th class="">Platform</th><th class="">Hours</th><th class="">Status</th></tr></thead><tbody><tr><td class=""><div class="stack stack-2"><span>SQL and PostgreSQL: The Complete Developer's Guide</span><span class="t-label muted">Stephen Grider</span></div></td><td class="">Udemy</td><td class="">22 h</td><td class=""><span class="badge">Not started</span></td></tr><tr><td class=""><div class="stack stack-2"><span>Secure Coding Practices</span><span class="t-label muted">UC Davis</span></div></td><td class="">Coursera</td><td class="">—</td><td class=""><span class="badge">Not started</span></td></tr></tbody></table></div></section><section class="section"><div class="section-header"><h2 class="section-header__title">Phase 4 · Systems and infrastructure · 0 of 4</h2></div><div class="table-wrap"><table class="table"><thead><tr><th class="">Course</th><th class="">Platform</th><th class="">Hours</th><th class="">Status</th></tr></thead><tbody><tr><td class=""><div class="stack stack-2"><span>Docker & Kubernetes: The Practical Guide</span><span class="t-label muted">Maximilian Schwarzmüller</span></div></td><td class="">Udemy</td><td class="">24 h</td><td class=""><span class="badge">Not started</span></td></tr><tr><td class=""><div class="stack stack-2"><span>Software Architecture & Design of Large Scale Systems</span><span class="t-label muted">Michael Pogrebinsky</span></div></td><td class="">Udemy</td><td class="">8 h</td><td class=""><span class="badge">Not started</span></td></tr><tr><td class=""><div class="stack stack-2"><span>Mastering the System Design Interview</span><span class="t-label muted">Frank Kane</span></div></td><td class="">Udemy</td><td class="">—</td><td class=""><span class="badge">Not started</span></td></tr><tr><td class=""><div class="stack stack-2"><span>Ultimate AWS Certified Solutions Architect Associate</span><span class="t-label muted">Stephane Maarek</span></div></td><td class="">Udemy</td><td class="">—</td><td class=""><span class="badge">Not started</span></td></tr></tbody></table></div></section>
+    </main>
+  </div>
+</body>
+</html>

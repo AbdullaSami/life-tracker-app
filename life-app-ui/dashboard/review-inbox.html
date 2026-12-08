@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review inbox · Dashboard</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/dashboard.css">
+</head>
+<body class="dashboard">
+<!--
+  PAGE: Review inbox
+  ROUTE       app/(dashboard)/review-inbox/page.tsx
+  MODULE      Bank SMS
+  DATA        GET /api/v1/review-inbox, POST /api/v1/review-inbox/:id/confirm
+  COMPONENTS  TwoPane, MessageRow (selected), Field, Select, Button
+  NOTES       'Create a rule' opens parser-rules.html with this message as the test sample.
+-->
+  <div class="app">
+    <nav class="sidebar" aria-label="Main">
+      <div class="sidebar__brand">Abdulla’s life app</div>
+      <a class="nav-item" href="overview.html"><span class="icon icon-home" aria-hidden="true"></span><span class="nav-item__label">Overview</span></a>
+      <a class="nav-item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span><span class="nav-item__label">Money</span></a>
+      <a class="nav-item" href="subscriptions.html"><span class="icon icon-repeat" aria-hidden="true"></span><span class="nav-item__label">Subscriptions</span></a>
+      <a class="nav-item nav-item--active" href="review-inbox.html" aria-current="page"><span class="icon icon-inbox" aria-hidden="true"></span><span class="nav-item__label">Review inbox</span><span class="badge badge--brass">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="messages.html"><span class="icon icon-mail" aria-hidden="true"></span><span class="nav-item__label">Messages</span><span class="badge badge--nile">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span><span class="nav-item__label">Projects and tasks</span></a>
+      <a class="nav-item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span><span class="nav-item__label">Learning</span></a>
+      <a class="nav-item" href="work-days.html"><span class="icon icon-calendar" aria-hidden="true"></span><span class="nav-item__label">Work days</span></a>
+      <a class="nav-item" href="reminders.html"><span class="icon icon-bell" aria-hidden="true"></span><span class="nav-item__label">Reminders</span></a>
+      <div class="sidebar__group">Setup</div>
+      <a class="nav-item" href="banks.html"><span class="icon icon-bank" aria-hidden="true"></span><span class="nav-item__label">Banks and accounts</span></a>
+      <a class="nav-item" href="parser-rules.html"><span class="icon icon-message" aria-hidden="true"></span><span class="nav-item__label">Parser rules</span></a>
+      <a class="nav-item" href="settings.html"><span class="icon icon-settings" aria-hidden="true"></span><span class="nav-item__label">Settings</span></a>
+      <div class="sidebar__foot"><span class="logo-chip logo-chip--nile" aria-hidden="true">AS</span>Abdulla Sami</div>
+    </nav>
+    <main class="main">
+      <header class="page-header"><div class="stack stack-2"><span class="page-header__kicker">Bank messages no rule could read</span><h1 class="t-screen">Review inbox</h1></div><div class="page-actions"><button class="btn "><span class="icon icon-sm icon-message" aria-hidden="true"></span>Parser rules</button></div></header>
+      <div class="two-pane">
+        <section class="panel panel--list" aria-label="Messages to review">
+          <a class="message-row message-row--new message-row--selected" href="#"><span class="logo-chip" aria-hidden="true">CIB</span><div class="message-row__text"><div class="row-between"><span class="message-row__name">CIB</span><span class="message-row__time">12:31</span></div><span class="message-row__preview clamp-2">Purchase of EGP 1,250.00 at AMAZON EG on card ending 4417</span></div></a>
+          <a class="message-row message-row--new" href="#"><span class="logo-chip logo-chip--nile" aria-hidden="true">NBE</span><div class="message-row__text"><div class="row-between"><span class="message-row__name">NBE</span><span class="message-row__time">Yesterday</span></div><span class="message-row__preview clamp-2">Your a/c **0921 was credited with USD 300.00 Ref 88213</span></div></a>
+        </section>
+        <section class="panel panel--padded" aria-labelledby="rv">
+          <div class="row-between"><h2 class="t-section" id="rv">CIB · 8 Dec, 12:31</h2><span class="badge badge--brass">No rule matched</span></div>
+          <p class="t-body muted">“Purchase of EGP 1,250.00 at AMAZON EG on card ending 4417 on 08/12 12:31. Available balance EGP 18,402.55”</p>
+          <div class="grid-2" style="gap:16px">
+            <label class="field"><span class="field__label">Amount</span><input class="input" value="1,250.00"></label>
+            <label class="field"><span class="field__label">Currency</span><select class="select"><option>EGP</option></select></label>
+            <label class="field"><span class="field__label">Direction</span><select class="select"><option>Out</option></select></label>
+            <label class="field"><span class="field__label">Account</span><select class="select"><option>CIB ••4417 (EGP)</option></select></label>
+            <label class="field"><span class="field__label">Merchant</span><input class="input" value="Amazon EG"></label>
+            <label class="field"><span class="field__label">Category</span><select class="select"><option>Shopping</option></select></label>
+          </div>
+          <p class="t-label muted">Pre-filled by AI. The balance in the message (18,402.55 EGP) matches the computed balance.</p>
+          <div class="row"><button class="btn btn--primary">Confirm and save</button><button class="btn">Create a rule from this message</button><button class="btn btn--ghost btn--danger">Ignore</button></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

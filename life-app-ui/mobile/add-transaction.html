@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add transaction · iOS app</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/mobile.css">
+</head>
+<body class="mobile">
+<!--
+  SCREEN: Add transaction
+  ROUTE       app/transaction/new.tsx (presentation: modal)
+  MODULE      Money
+  DATA        POST /api/v1/transactions
+  COMPONENTS  Sheet, SegmentedControl, AmountInput, ChipGroup, ListRow, Button
+  NOTES       Three taps for a cash expense: amount, category, Save. Amount uses the numeric keypad and auto-focuses.
+-->
+  <main class="phone sheet-backdrop" aria-label="Add transaction">
+    <div class="status-bar" aria-hidden="true"><span>9:41</span><span>●●●</span></div>
+    <div class="sheet" role="dialog" aria-labelledby="add-title">
+      <span class="sheet__grabber" aria-hidden="true"></span>
+      <div class="row-between"><button class="btn btn--ghost">Cancel</button><h1 class="t-section" id="add-title">Add transaction</h1><button class="btn btn--ghost"><strong>Save</strong></button></div>
+      <div class="segmented" role="tablist"><span class="segmented__item segmented__item--active" role="tab" aria-selected="true">Expense</span><span class="segmented__item" role="tab">Income</span><span class="segmented__item" role="tab">Transfer</span></div>
+      <div class="amount-input"><span class="amount-input__value">65</span><span class="amount-input__currency">EGP</span></div>
+      <div class="field"><span class="field__label">Category</span>
+        <div class="chips"><span class="chip chip--active">Eating out</span><span class="chip">Food & groceries</span><span class="chip">Transport</span><span class="chip">Health</span><span class="chip">Shopping</span><span class="chip">+ New</span></div></div>
+      <div class="panel panel--list">
+        <div class="list-row"><span class="list-row__label">Account</span><span class="muted">Cash</span><span class="icon icon-sm icon-chevron-right muted" aria-hidden="true"></span></div>
+        <div class="list-row"><span class="list-row__label">Date</span><span class="muted">Today, 14:05</span><span class="icon icon-sm icon-chevron-right muted" aria-hidden="true"></span></div>
+        <div class="list-row"><span class="list-row__label">Merchant</span><span class="muted">Koshary El Tahrir</span></div>
+        <div class="list-row"><span class="list-row__label">Note</span><span class="muted">Lunch</span></div>
+      </div>
+      <button class="btn btn--primary btn--block">Save expense</button>
+    </div>
+    
+    
+  </main>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Money · iOS app</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/mobile.css">
+</head>
+<body class="mobile">
+<!--
+  SCREEN: Money
+  ROUTE       app/(tabs)/money.tsx
+  MODULE      Money
+  DATA        GET /api/v1/money/summary?month=2026-12, GET /api/v1/transactions?limit=4, GET /api/v1/subscriptions/upcoming
+  COMPONENTS  StatTile, Banner, CategoryRow, SubRow, TransactionRow, ProgressBar, Fab
+  NOTES       Fab opens add-transaction.html as a modal sheet. Money in = nile with +, out = ink with minus sign (U+2212).
+-->
+  <main class="phone" aria-label="Money">
+    <div class="status-bar" aria-hidden="true"><span>9:41</span><span>●●●</span></div>
+    <div class="screen">
+      <header class="screen-header"><h1 class="t-screen">Money</h1><button class="pill">December 2026</button></header>
+
+      <div class="stats">
+        <div class="stat"><span class="stat__label">Income</span><span class="stat__value c-nile">14,000</span><span class="stat__unit">EGP</span></div>
+        <div class="stat"><span class="stat__label">Spent</span><span class="stat__value">4,600</span><span class="stat__unit">EGP</span></div>
+        <div class="stat"><span class="stat__label">Saved</span><span class="stat__value c-brass">2,000</span><span class="stat__unit">EGP</span></div>
+      </div>
+
+      <div class="banner banner--coral" role="status">
+        <div class="stack stack-2"><span class="banner__title">Eating out is at 92% of its 1,200 EGP budget</span><span class="banner__sub">It is 31% higher than your 3-month average.</span></div>
+      </div>
+
+      <section class="section" aria-labelledby="where-it-went">
+        <div class="section-header"><h2 class="section-header__title" id="where-it-went">Where it went</h2><a class="section-header__action" href="#">Budgets</a></div>
+        <div class="panel">
+        <div class="category-row">
+          <div class="category-row__top"><span class="category-row__name">Food & groceries</span><span class="category-row__amount">1,560 EGP · 34%</span></div>
+          <div class="bar " role="progressbar" aria-label="Food & groceries" aria-valuenow="34" aria-valuemin="0" aria-valuemax="100"><div class="bar__fill" style="--share:34%"></div></div>
+        </div><div class="category-row">
+          <div class="category-row__top"><span class="category-row__name">Eating out</span><span class="category-row__amount">1,100 EGP · 24%</span></div>
+          <div class="bar " role="progressbar" aria-label="Eating out" aria-valuenow="24" aria-valuemin="0" aria-valuemax="100"><div class="bar__fill" style="--share:24%"></div></div>
+        </div><div class="category-row">
+          <div class="category-row__top"><span class="category-row__name">Transport</span><span class="category-row__amount">830 EGP · 18%</span></div>
+          <div class="bar " role="progressbar" aria-label="Transport" aria-valuenow="18" aria-valuemin="0" aria-valuemax="100"><div class="bar__fill" style="--share:18%"></div></div>
+        </div><div class="category-row">
+          <div class="category-row__top"><span class="category-row__name">Bills & internet</span><span class="category-row__amount">690 EGP · 15%</span></div>
+          <div class="bar " role="progressbar" aria-label="Bills & internet" aria-valuenow="15" aria-valuemin="0" aria-valuemax="100"><div class="bar__fill" style="--share:15%"></div></div>
+        </div><div class="category-row">
+          <div class="category-row__top"><span class="category-row__name">Health</span><span class="category-row__amount">420 EGP · 9%</span></div>
+          <div class="bar " role="progressbar" aria-label="Health" aria-valuenow="9" aria-valuemin="0" aria-valuemax="100"><div class="bar__fill" style="--share:9%"></div></div>
+        </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="subscriptions-and-bills">
+        <div class="section-header"><h2 class="section-header__title" id="subscriptions-and-bills">Subscriptions and bills</h2><a class="section-header__action" href="subscriptions.html">All 6</a></div>
+        <div class="panel panel--list">
+        <div class="sub-row">
+          <span class="logo-chip logo-chip--square" aria-hidden="true">WE</span>
+          <div class="sub-row__text"><span class="sub-row__name">Internet, WE</span><span class="sub-row__meta">Due 11 Dec · CIB ••4417</span></div>
+          <div class="sub-row__right"><span class="amount">690 EGP</span><span class="badge badge--brass">In 3 days</span></div>
+        </div><div class="sub-row">
+          <span class="logo-chip logo-chip--square" aria-hidden="true">EL</span>
+          <div class="sub-row__text"><span class="sub-row__name">Electricity</span><span class="sub-row__meta">Due 15 Dec · usually 500–560</span></div>
+          <div class="sub-row__right"><span class="amount">~540 EGP</span></div>
+        </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="savings-goals">
+        <div class="section-header"><h2 class="section-header__title" id="savings-goals">Savings goals</h2><a class="section-header__action" href="#">Manage</a></div>
+        <div class="panel">
+        <div class="stack stack-8"><div class="row-between"><span class="t-body-m">Emergency fund</span><span class="t-figure muted">18,000 of 60,000</span></div><div class="bar bar--brass"><div class="bar__fill" style="--share:30%"></div></div><span class="t-label muted">Reached by Aug 2027 at 2,000 EGP a month</span></div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="recent">
+        <div class="section-header"><h2 class="section-header__title" id="recent">Recent</h2><a class="section-header__action" href="#">All</a></div>
+        <div class="panel panel--list">
+        <div class="transaction-row">
+          <span class="logo-chip " aria-hidden="true">CIB</span>
+          <div class="transaction-row__text"><span class="transaction-row__merchant truncate">Carrefour Maadi</span><span class="transaction-row__meta truncate">CIB ••4417 · from SMS · 13:42</span></div>
+          <span class="amount">−450 EGP</span>
+        </div><div class="transaction-row">
+          <span class="logo-chip " aria-hidden="true">NBE</span>
+          <div class="transaction-row__text"><span class="transaction-row__merchant truncate">Uber</span><span class="transaction-row__meta truncate">NBE ••0921 · from SMS · 09:10</span></div>
+          <span class="amount">−86 EGP</span>
+        </div><div class="transaction-row">
+          <span class="logo-chip logo-chip--nile" aria-hidden="true">CIB</span>
+          <div class="transaction-row__text"><span class="transaction-row__merchant truncate">Salary, Splendid Ads</span><span class="transaction-row__meta truncate">CIB ••4417 · from SMS · yesterday</span></div>
+          <span class="amount amount--in">+14,000 EGP</span>
+        </div><div class="transaction-row">
+          <span class="logo-chip logo-chip--neutral" aria-hidden="true">Cash</span>
+          <div class="transaction-row__text"><span class="transaction-row__merchant truncate">Koshary El Tahrir</span><span class="transaction-row__meta truncate">Cash · added by hand · yesterday</span></div>
+          <span class="amount">−65 EGP</span>
+        </div>
+        </div>
+      </section>
+    </div>
+    <button class="fab" aria-label="Add transaction"><span class="icon icon-plus" aria-hidden="true"></span></button>
+    <nav class="tabbar" aria-label="Main">
+      <a class="tabbar__item" href="home.html"><span class="icon icon-home" aria-hidden="true"></span>Home</a>
+      <a class="tabbar__item tabbar__item--active" href="money.html" aria-current="page"><span class="icon icon-wallet" aria-hidden="true"></span>Money</a>
+      <a class="tabbar__item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span>Tasks</a>
+      <a class="tabbar__item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span>Learning</a>
+      <a class="tabbar__item" href="more.html"><span class="icon icon-more" aria-hidden="true"></span>More</a>
+    </nav>
+  </main>
+</body>
+</html>

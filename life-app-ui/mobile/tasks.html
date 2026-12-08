@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tasks · iOS app</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/mobile.css">
+</head>
+<body class="mobile">
+<!--
+  SCREEN: Tasks
+  ROUTE       app/(tabs)/tasks.tsx
+  MODULE      Tasks and projects
+  DATA        GET /api/v1/tasks?view=today, GET /api/v1/projects
+  COMPONENTS  SegmentedControl, TaskRow, ListRow, Fab
+  NOTES       Tapping the circle completes the task with a short check animation (respect reduced motion). Fab adds a task.
+-->
+  <main class="phone" aria-label="Tasks">
+    <div class="status-bar" aria-hidden="true"><span>9:41</span><span>●●●</span></div>
+    <div class="screen">
+      <header class="screen-header"><h1 class="t-screen">Tasks</h1><button class="pill">All projects</button></header>
+      <div class="segmented" role="tablist"><span class="segmented__item segmented__item--active" role="tab" aria-selected="true">Today</span><span class="segmented__item" role="tab">Upcoming</span><span class="segmented__item" role="tab">Projects</span></div>
+      <section class="section" aria-labelledby="overdue">
+        <div class="section-header"><h2 class="section-header__title" id="overdue">Overdue</h2></div>
+        <div class="panel panel--list">
+        <div class="task-row task-row--overdue">
+          <button class="check" aria-label="Complete: Fix treasury balance report" aria-pressed="false"></button>
+          <div class="task-row__text"><span class="task-row__title">Fix treasury balance report</span><span class="task-row__meta">Out Of The Box · due Monday</span></div>
+        </div>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="today">
+        <div class="section-header"><h2 class="section-header__title" id="today">Today</h2></div>
+        <div class="panel panel--list">
+        <div class="task-row">
+          <button class="check" aria-label="Complete: Send Silver Screen homepage draft" aria-pressed="false"></button>
+          <div class="task-row__text"><span class="task-row__title">Send Silver Screen homepage draft</span><span class="task-row__meta">Freelance · Silver Screen site · 15:00</span></div>
+        </div><div class="task-row">
+          <button class="check" aria-label="Complete: Reply to Sara Mansour" aria-pressed="false"></button>
+          <div class="task-row__text"><span class="task-row__title">Reply to Sara Mansour</span><span class="task-row__meta">Freelance · from portfolio message</span></div>
+        </div><div class="task-row">
+          <button class="check" aria-label="Complete: Finish Big O section" aria-pressed="false"></button>
+          <div class="task-row__text"><span class="task-row__title">Finish Big O section</span><span class="task-row__meta">Learning · 45 min</span></div>
+        </div><div class="task-row task-row--done">
+          <button class="check" aria-label="Complete: Pay internet bill" aria-pressed="true"></button>
+          <div class="task-row__text"><span class="task-row__title">Pay internet bill</span><span class="task-row__meta">Bills · before 11 Dec</span></div>
+        </div>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="projects">
+        <div class="section-header"><h2 class="section-header__title" id="projects">Projects</h2><a class="section-header__action" href="#">All</a></div>
+        <div class="panel panel--list">
+        <div class="list-row"><span class="dot" aria-hidden="true"></span><span class="list-row__label">Silver Screen site</span><span class="t-label muted">4 open</span></div>
+        <div class="list-row"><span class="dot dot--lapis" aria-hidden="true"></span><span class="list-row__label">Life app</span><span class="t-label muted">9 open</span></div>
+        <div class="list-row"><span class="dot dot--brass" aria-hidden="true"></span><span class="list-row__label">Shipping CRM</span><span class="t-label muted">2 open</span></div>
+        </div>
+      </section>
+    </div>
+    <button class="fab" aria-label="Add task"><span class="icon icon-plus" aria-hidden="true"></span></button>
+    <nav class="tabbar" aria-label="Main">
+      <a class="tabbar__item" href="home.html"><span class="icon icon-home" aria-hidden="true"></span>Home</a>
+      <a class="tabbar__item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span>Money</a>
+      <a class="tabbar__item tabbar__item--active" href="tasks.html" aria-current="page"><span class="icon icon-tasks" aria-hidden="true"></span>Tasks</a>
+      <a class="tabbar__item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span>Learning</a>
+      <a class="tabbar__item" href="more.html"><span class="icon icon-more" aria-hidden="true"></span>More</a>
+    </nav>
+  </main>
+</body>
+</html>

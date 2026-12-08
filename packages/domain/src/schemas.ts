@@ -1,0 +1,670 @@
+/**
+ * API contract: every request body and response item for /api/v1, shared by the
+ * Next.js route handlers (validation) and the iOS app (typed client).
+ *
+ * Conventions: ids are UUID strings, money is integer minor units + currency,
+ * dates are "YYYY-MM-DD", timestamps are ISO 8601 strings.
+ */
+import { z } from "zod";
+import * as E from "./enums";
+import { currencies } from "./money";
+
+// ---------- Primitives ----------
+export const id = z.uuid();
+export const dateString = z.iso.date();
+export const timestamp = z.iso.datetime({ offset: true });
+export const minor = z.number().int();
+export const positiveMinor = z.number().int().positive();
+export const currency = z.enum(currencies);
+export const hexColor = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
+
+export const list = <T extends z.ZodType>(item: T) =>
+  z.object({ items: z.array(item), nextCursor: z.string().nullable() });
+
+/**
+ * PATCH schema from a create schema: every field optional and NO defaults.
+ * (Zod 4 still applies `.default()` inside `.partial()`, which would reset fields on update.)
+ */
+export function patchOf<T extends z.ZodRawShape>(schema: z.ZodObject<T>) {
+  const shape = Object.fromEntries(
+    Object.entries(schema.shape).map(([k, v]) => [k, (v instanceof z.ZodDefault ? (v.unwrap() as z.ZodType) : (v as z.ZodType)).optional()]),
+  );
+  return z.object(shape) as unknown as z.ZodObject<{
+    [K in keyof T]: z.ZodOptional<T[K] extends z.ZodDefault<infer I extends z.ZodType> ? I : T[K]>;
+  }>;
+}
+
+export const listQuery = z.object({
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export const apiError = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    issues: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+  }),
+});
+export type ApiError = z.infer<typeof apiError>;
+
+// ---------- Banks and accounts ----------
+export const bank = z.object({
+  id,
+  name: z.string(),
+  logoUrl: z.string().nullable(),
+  color: hexColor.nullable(),
+  smsSenders: z.array(z.string()),
+  createdAt: timestamp,
+});
+export const bankInput = z.object({
+  name: z.string().min(1).max(80),
+  color: hexColor.nullable().optional(),
+  smsSenders: z.array(z.string().min(1).max(40)).default([]),
+});
+export const bankPatch = patchOf(bankInput);
+
+export const account = z.object({
+  id,
+  bankId: id.nullable(),
+  name: z.string(),
+  kind: z.enum(E.accountKinds),
+  /** Masked, e.g. "•••• 4821". The full number is never returned. */
+  numberMasked: z.string().nullable(),
+  last4: z.string().nullable(),
+  currency,
+  openingBalanceMinor: minor,
+  balanceMinor: minor,
+  isSavings: z.boolean(),
+  archived: z.boolean(),
+});
+export const accountInput = z.object({
+  bankId: id.nullable().optional(),
+  name: z.string().min(1).max(80),
+  kind: z.enum(E.accountKinds),
+  /** Full account number; stored encrypted. */
+  number: z.string().max(40).optional(),
+  last4: z.string().regex(/^\d{4}$/).optional(),
+  currency: currency.default("EGP"),
+  openingBalanceMinor: minor.default(0),
+  isSavings: z.boolean().default(false),
+});
+export const accountPatch = patchOf(accountInput).extend({ archived: z.boolean().optional() });
+
+// ---------- Categories, transactions, budgets, savings ----------
+export const category = z.object({
+  id,
+  name: z.string(),
+  kind: z.enum(E.categoryKinds),
+  color: hexColor.nullable(),
+  /** lucide icon name */
+  icon: z.string().nullable(),
+  /** Fixed bills do not count toward the daily allowance. */
+  isFixed: z.boolean(),
+  archived: z.boolean(),
+});
+export const categoryPatch = z.object({
+  name: z.string().min(1).max(60).optional(),
+  color: hexColor.nullable().optional(),
+  icon: z.string().max(40).nullable().optional(),
+  isFixed: z.boolean().optional(),
+  archived: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+});
+export const categoryInput = z.object({
+  name: z.string().min(1).max(60),
+  kind: z.enum(E.categoryKinds).default("expense"),
+  color: hexColor.nullable().optional(),
+  icon: z.string().max(40).nullable().optional(),
+  isFixed: z.boolean().default(false),
+});
+
+export const transaction = z.object({
+  id,
+  accountId: id,
+  categoryId: id.nullable(),
+  direction: z.enum(E.directions),
+  amountMinor: positiveMinor,
+  currency,
+  /** Amount in the base currency (EGP) at the day's rate. */
+  baseAmountMinor: positiveMinor,
+  occurredAt: timestamp,
+  merchant: z.string().nullable(),
+  note: z.string().nullable(),
+  source: z.enum(E.transactionSources),
+  transferAccountId: id.nullable(),
+  smsMessageId: id.nullable(),
+});
+export const transactionInput = z
+  .object({
+    accountId: id,
+    categoryId: id.nullable().optional(),
+    direction: z.enum(E.directions).default("out"),
+    amountMinor: positiveMinor,
+    currency: currency.optional(),
+    occurredAt: timestamp.optional(),
+    merchant: z.string().max(120).nullable().optional(),
+    note: z.string().max(500).nullable().optional(),
+    transferAccountId: id.nullable().optional(),
+  })
+  .refine((t) => t.direction !== "transfer" || !!t.transferAccountId, {
+    message: "A transfer needs the account it goes to",
+    path: ["transferAccountId"],
+  });
+export const transactionPatch = z.object({
+  accountId: id.optional(),
+  categoryId: id.nullable().optional(),
+  direction: z.enum(E.directions).optional(),
+  amountMinor: positiveMinor.optional(),
+  currency: currency.optional(),
+  occurredAt: timestamp.optional(),
+  merchant: z.string().max(120).nullable().optional(),
+  note: z.string().max(500).nullable().optional(),
+  transferAccountId: id.nullable().optional(),
+});
+export const transactionQuery = listQuery.extend({
+  q: z.string().optional(),
+  accountId: id.optional(),
+  bankId: id.optional(),
+  categoryId: id.optional(),
+  direction: z.enum(E.directions).optional(),
+  source: z.enum(E.transactionSources).optional(),
+  /** Month filter "2026-12" (overrides from/to). */
+  month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  from: dateString.optional(),
+  to: dateString.optional(),
+});
+
+/** "Log cash expense" Shortcut: dictated amount and note. */
+export const quickExpenseInput = z.object({
+  amount: z.union([z.number().positive(), z.string().min(1)]),
+  note: z.string().max(500).optional(),
+  accountId: id.optional(),
+});
+
+export const budget = z.object({
+  id,
+  /** First day of the month. */
+  month: dateString,
+  /** null = the month's total spending budget */
+  categoryId: id.nullable(),
+  amountMinor: minor,
+});
+export const budgetInput = z.object({
+  month: dateString,
+  categoryId: id.nullable().default(null),
+  amountMinor: minor.nonnegative(),
+});
+
+export const savingsGoal = z.object({
+  id,
+  name: z.string(),
+  targetMinor: positiveMinor,
+  savedMinor: minor,
+  monthlyMinor: minor,
+  currency,
+  targetDate: dateString.nullable(),
+  progressPercent: z.number().int(),
+  /** When the goal is reached at the monthly amount (first day of that month). */
+  expectedFinishOn: dateString.nullable(),
+  /** Monthly amount that reaches the goal by targetDate, when the current pace is too slow. */
+  neededMonthlyMinor: minor.nullable(),
+  archived: z.boolean(),
+});
+export const savingsGoalInput = z.object({
+  name: z.string().min(1).max(80),
+  targetMinor: positiveMinor,
+  savedMinor: minor.nonnegative().default(0),
+  monthlyMinor: minor.nonnegative().default(0),
+  currency: currency.default("EGP"),
+  targetDate: dateString.nullable().optional(),
+});
+export const savingsGoalPatch = patchOf(savingsGoalInput).extend({ archived: z.boolean().optional() });
+
+// ---------- Monthly report and safe to spend ----------
+export const categorySpend = z.object({
+  categoryId: id.nullable(),
+  name: z.string(),
+  color: hexColor.nullable(),
+  spentMinor: minor,
+  /** Share of the month's variable spending, 0..100 */
+  sharePercent: z.number().int(),
+  budgetMinor: minor.nullable(),
+  /** spent / budget, 0..100+ (null without a budget) */
+  budgetPercent: z.number().int().nullable(),
+  /** Average of the 3 months before this one */
+  averageMinor: minor,
+});
+export const moneySummary = z.object({
+  month: dateString,
+  currency,
+  incomeMinor: minor,
+  /** Income in other currencies, before conversion: [{ currency: "USD", amountMinor: 30000 }] */
+  foreignIncome: z.array(z.object({ currency: z.string(), amountMinor: minor })),
+  /** Variable spending (no fixed bills, no transfers) */
+  spentMinor: minor,
+  spendableMinor: minor,
+  fixedBillsMinor: minor,
+  fixedBillsCount: z.number().int(),
+  /** Moved into savings accounts this month */
+  savedMinor: minor,
+  savingRatePercent: z.number().int(),
+  byCategory: z.array(categorySpend),
+  topMerchants: z.array(z.object({ merchant: z.string(), spentMinor: minor, count: z.number().int() })),
+  /** Categories at 80% of their budget or more, highest first */
+  budgetAlerts: z.array(categorySpend),
+});
+export const safeToSpend = z.object({
+  today: dateString,
+  currency,
+  allowanceMinor: minor,
+  remainingMinor: minor,
+  daysLeft: z.number().int(),
+  spendableMinor: minor,
+  fixedBillsMinor: minor,
+  savingsMinor: minor,
+  spentTodayMinor: minor,
+  leftTodayMinor: minor,
+  underDays: z.number().int(),
+  overDays: z.array(dateString),
+  days: z.array(z.object({ date: dateString, state: z.enum(["under", "over", "today", "future"]), allowanceMinor: minor, spentMinor: minor })),
+});
+
+// ---------- Subscriptions and bills ----------
+export const subscription = z.object({
+  id,
+  name: z.string(),
+  kind: z.enum(E.subscriptionKinds),
+  amountMinor: positiveMinor,
+  currency,
+  cycle: z.enum(E.billingCycles),
+  nextDueOn: dateString,
+  accountId: id.nullable(),
+  categoryId: id.nullable(),
+  logoUrl: z.string().nullable(),
+  /** Text matched against bank SMS merchant names to mark payments as paid. */
+  merchantMatch: z.string().nullable(),
+  trialEndsOn: dateString.nullable(),
+  status: z.enum(E.subscriptionStatuses),
+  /** Set when the last charge differed from amountMinor. */
+  lastChargedMinor: minor.nullable(),
+});
+export const subscriptionInput = z.object({
+  name: z.string().min(1).max(80),
+  kind: z.enum(E.subscriptionKinds),
+  amountMinor: positiveMinor,
+  currency: currency.default("EGP"),
+  cycle: z.enum(E.billingCycles).default("monthly"),
+  nextDueOn: dateString,
+  accountId: id.nullable().optional(),
+  categoryId: id.nullable().optional(),
+  merchantMatch: z.string().max(80).nullable().optional(),
+  trialEndsOn: dateString.nullable().optional(),
+});
+export const subscriptionPatch = patchOf(subscriptionInput).extend({
+  status: z.enum(E.subscriptionStatuses).optional(),
+});
+export const subscriptionPayment = z.object({
+  id,
+  subscriptionId: id,
+  transactionId: id.nullable(),
+  amountMinor: positiveMinor,
+  paidOn: dateString,
+});
+export const markPaidInput = z.object({
+  paidOn: dateString.optional(),
+  amountMinor: positiveMinor.optional(),
+  transactionId: id.optional(),
+});
+
+// ---------- Bank SMS ----------
+export const smsIngestInput = z.object({
+  sender: z.string().min(1).max(60),
+  body: z.string().min(1).max(2000),
+  /** When the phone received it. Defaults to now. */
+  receivedAt: timestamp.optional(),
+});
+export const smsMessage = z.object({
+  id,
+  sender: z.string(),
+  body: z.string(),
+  receivedAt: timestamp,
+  status: z.enum(E.smsStatuses),
+  bankId: id.nullable(),
+  ruleId: id.nullable(),
+  transactionId: id.nullable(),
+  /** What the parser could read, used to prefill the review form. */
+  suggestion: z
+    .object({
+      direction: z.enum(E.directions).optional(),
+      amountMinor: positiveMinor.optional(),
+      currency: z.string().optional(),
+      merchant: z.string().optional(),
+      last4: z.string().optional(),
+      balanceMinor: minor.optional(),
+      accountId: id.optional(),
+      categoryId: id.optional(),
+      /** "rule" = a parser rule matched but something was missing; "guess" = best guess from the text */
+      from: z.enum(["rule", "guess"]).optional(),
+      /** Why it needs review, e.g. "No account ending 4417" */
+      reason: z.string().optional(),
+      /** The balance in the SMS agrees with the account balance after this transaction */
+      balanceMatches: z.boolean().optional(),
+    })
+    .nullable(),
+  bankName: z.string().nullable(),
+});
+export const smsIngestResult = z.object({
+  id,
+  status: z.enum(E.smsStatuses),
+  transactionId: id.nullable(),
+});
+export const reviewAction = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("confirm"), transaction: transactionInput.optional() }),
+  z.object({ action: z.literal("ignore") }),
+]);
+
+export const parserRule = z.object({
+  id,
+  bankId: id,
+  name: z.string(),
+  /** JavaScript regex with named groups: amount, currency, merchant, last4, balance. Case-insensitive. */
+  pattern: z.string(),
+  action: z.enum(E.parserRuleActions),
+  /** Lower runs first */
+  priority: z.number().int(),
+  enabled: z.boolean(),
+  sample: z.string().nullable(),
+  matchCount: z.number().int(),
+});
+export const parserRuleInput = z.object({
+  bankId: id,
+  name: z.string().min(1).max(80),
+  pattern: z.string().min(1).max(1000),
+  action: z.enum(E.parserRuleActions),
+  priority: z.number().int().default(100),
+  enabled: z.boolean().default(true),
+  sample: z.string().max(2000).nullable().optional(),
+});
+export const parserRulePatch = patchOf(parserRuleInput);
+export const parserRuleTestInput = z.object({
+  pattern: z.string().min(1),
+  sample: z.string().min(1),
+});
+
+// ---------- Portfolio messages ----------
+export const contactInput = z.object({
+  name: z.string().trim().min(1).max(120),
+  email: z.email().max(200),
+  projectType: z.string().max(120).optional(),
+  budget: z.string().max(120).optional(),
+  message: z.string().trim().min(1).max(5000),
+  /** Cloudflare Turnstile token from the form. */
+  turnstileToken: z.string().min(1),
+});
+export const contactMessage = z.object({
+  id,
+  siteId: id.nullable(),
+  name: z.string(),
+  email: z.string(),
+  projectType: z.string().nullable(),
+  budget: z.string().nullable(),
+  body: z.string(),
+  status: z.enum(E.messageStatuses),
+  projectId: id.nullable(),
+  createdAt: timestamp,
+});
+export const messagePatch = z.object({ status: z.enum(E.messageStatuses) });
+export const convertMessageInput = z.object({
+  projectName: z.string().min(1).max(120),
+  area: z.enum(E.projectAreas).default("freelance"),
+  firstTaskTitle: z.string().min(1).max(200),
+});
+export const contactSite = z.object({ id, domain: z.string(), name: z.string(), enabled: z.boolean() });
+export const contactSiteInput = z.object({
+  domain: z.string().min(3).max(200).regex(/^[a-z0-9.-]+$/i, "Domain only, without https://"),
+  name: z.string().min(1).max(80),
+  enabled: z.boolean().default(true),
+});
+
+// ---------- Tasks and projects ----------
+export const project = z.object({
+  id,
+  name: z.string(),
+  area: z.enum(E.projectAreas),
+  status: z.enum(E.projectStatuses),
+  dueOn: dateString.nullable(),
+  openTaskCount: z.number().int(),
+});
+export const projectInput = z.object({
+  name: z.string().min(1).max(120),
+  area: z.enum(E.projectAreas),
+  status: z.enum(E.projectStatuses).default("active"),
+  dueOn: dateString.nullable().optional(),
+});
+export const task = z.object({
+  id,
+  projectId: id.nullable(),
+  title: z.string(),
+  notes: z.string().nullable(),
+  status: z.enum(E.taskStatuses),
+  priority: z.enum(E.taskPriorities),
+  dueAt: timestamp.nullable(),
+  completedAt: timestamp.nullable(),
+});
+export const taskInput = z.object({
+  projectId: id.nullable().optional(),
+  title: z.string().min(1).max(200),
+  notes: z.string().max(5000).nullable().optional(),
+  status: z.enum(E.taskStatuses).default("todo"),
+  priority: z.enum(E.taskPriorities).default("normal"),
+  dueAt: timestamp.nullable().optional(),
+});
+export const taskPatch = patchOf(taskInput);
+
+// ---------- Learning ----------
+export const course = z.object({
+  id,
+  phase: z.number().int(),
+  phaseName: z.string(),
+  position: z.number().int(),
+  title: z.string(),
+  provider: z.string().nullable(),
+  url: z.string().nullable(),
+  status: z.enum(E.courseStatuses),
+  notes: z.string().nullable(),
+  minutesLogged: z.number().int(),
+});
+export const coursePatch = z.object({
+  status: z.enum(E.courseStatuses).optional(),
+  notes: z.string().max(5000).nullable().optional(),
+});
+export const studySession = z.object({ id, courseId: id, minutes: z.number().int(), studiedOn: dateString, note: z.string().nullable() });
+export const studySessionInput = z.object({
+  courseId: id,
+  minutes: z.number().int().min(1).max(24 * 60),
+  studiedOn: dateString.optional(),
+  note: z.string().max(500).nullable().optional(),
+});
+
+// ---------- Work days ----------
+export const weeklySchedule = z.object({
+  /** 0 = Sunday */
+  days: z.array(z.number().int().min(0).max(6)),
+  start: z.string().regex(/^\d{2}:\d{2}$/),
+  end: z.string().regex(/^\d{2}:\d{2}$/),
+});
+export const job = z.object({
+  id,
+  name: z.string(),
+  kind: z.enum(E.jobKinds),
+  color: hexColor.nullable(),
+  schedule: weeklySchedule.nullable(),
+  active: z.boolean(),
+});
+export const jobInput = z.object({
+  name: z.string().min(1).max(80),
+  kind: z.enum(E.jobKinds),
+  color: hexColor.nullable().optional(),
+  schedule: weeklySchedule.nullable().optional(),
+});
+export const workDay = z.object({ id, jobId: id, day: dateString, status: z.enum(E.workDayStatuses), note: z.string().nullable() });
+export const workDayInput = z.object({
+  jobId: id,
+  day: dateString,
+  status: z.enum(E.workDayStatuses),
+  note: z.string().max(500).nullable().optional(),
+});
+
+// ---------- Reminders and push ----------
+export const reminder = z.object({
+  id,
+  title: z.string(),
+  notes: z.string().nullable(),
+  dueAt: timestamp,
+  repeat: z.enum(E.reminderRepeats),
+  taskId: id.nullable(),
+  subscriptionId: id.nullable(),
+  courseId: id.nullable(),
+  done: z.boolean(),
+});
+export const reminderInput = z.object({
+  title: z.string().min(1).max(200),
+  notes: z.string().max(2000).nullable().optional(),
+  dueAt: timestamp,
+  repeat: z.enum(E.reminderRepeats).default("none"),
+  taskId: id.nullable().optional(),
+  subscriptionId: id.nullable().optional(),
+  courseId: id.nullable().optional(),
+});
+export const pushTokenInput = z.object({
+  token: z.string().min(1).max(300),
+  platform: z.enum(E.pushPlatforms),
+  deviceName: z.string().max(120).optional(),
+});
+
+// ---------- Settings ----------
+export const apiKey = z.object({
+  id,
+  name: z.string(),
+  /** First characters of the key, to tell keys apart. */
+  prefix: z.string(),
+  scopes: z.array(z.enum(E.apiKeyScopes)),
+  lastUsedAt: timestamp.nullable(),
+  revokedAt: timestamp.nullable(),
+  createdAt: timestamp,
+});
+export const apiKeyInput = z.object({
+  name: z.string().min(1).max(80),
+  scopes: z.array(z.enum(E.apiKeyScopes)).min(1),
+});
+/** Returned once, when the key is created. */
+export const apiKeyCreated = apiKey.extend({ secret: z.string() });
+
+export const settings = z.object({
+  baseCurrency: currency,
+  timezone: z.string(),
+  expectedMonthlyIncomeMinor: minor,
+  notifications: z.record(z.enum(E.notificationModules), z.boolean()),
+});
+export const settingsPatch = settings.partial();
+
+// ---------- Overview (GET /dashboard) ----------
+export const dashboard = z.object({
+  today: dateString,
+  allowance: z.object({
+    allowanceMinor: minor,
+    remainingMinor: minor,
+    daysLeft: z.number().int(),
+    savingsMinor: minor,
+    days: z.array(
+      z.object({ date: dateString, state: z.enum(["under", "over", "today", "future"]), allowanceMinor: minor, spentMinor: minor }),
+    ),
+  }),
+  money: z.object({
+    spentMinor: minor,
+    spendableMinor: minor,
+    savingRatePercent: z.number(),
+    topCategories: z.array(z.object({ categoryId: id.nullable(), name: z.string(), spentMinor: minor, sharePercent: z.number() })),
+  }),
+  reviewCount: z.number().int(),
+  newMessages: z.object({ count: z.number().int(), latest: z.array(contactMessage) }),
+  agenda: z.object({
+    workDays: z.array(z.object({ jobName: z.string(), detail: z.string() })),
+    reminders: z.array(reminder),
+    billsDue: z.array(subscription),
+  }),
+  tasksToday: z.array(task),
+  learning: z.object({
+    done: z.number().int(),
+    total: z.number().int(),
+    minutesThisWeek: z.number().int(),
+    phases: z.array(z.object({ phase: z.number().int(), name: z.string(), done: z.number().int(), total: z.number().int() })),
+  }),
+  savingsGoals: z.array(savingsGoal),
+});
+
+// ---------- Inferred types ----------
+export type Bank = z.infer<typeof bank>;
+export type BankInput = z.input<typeof bankInput>;
+export type Account = z.infer<typeof account>;
+export type AccountInput = z.input<typeof accountInput>;
+export type Category = z.infer<typeof category>;
+export type CategoryInput = z.input<typeof categoryInput>;
+export type Transaction = z.infer<typeof transaction>;
+export type TransactionInput = z.input<typeof transactionInput>;
+export type TransactionPatch = z.input<typeof transactionPatch>;
+export type TransactionQuery = z.input<typeof transactionQuery>;
+export type QuickExpenseInput = z.input<typeof quickExpenseInput>;
+export type Budget = z.infer<typeof budget>;
+export type MoneySummary = z.infer<typeof moneySummary>;
+export type CategorySpend = z.infer<typeof categorySpend>;
+export type SafeToSpend = z.infer<typeof safeToSpend>;
+export type AccountPatch = z.input<typeof accountPatch>;
+export type CategoryPatch = z.input<typeof categoryPatch>;
+export type SavingsGoalPatch = z.input<typeof savingsGoalPatch>;
+export type BudgetInput = z.input<typeof budgetInput>;
+export type SavingsGoal = z.infer<typeof savingsGoal>;
+export type SavingsGoalInput = z.input<typeof savingsGoalInput>;
+export type Subscription = z.infer<typeof subscription>;
+export type SubscriptionInput = z.input<typeof subscriptionInput>;
+export type SubscriptionPatch = z.input<typeof subscriptionPatch>;
+export type SubscriptionPayment = z.infer<typeof subscriptionPayment>;
+export type MarkPaidInput = z.input<typeof markPaidInput>;
+export type SmsIngestInput = z.input<typeof smsIngestInput>;
+export type SmsIngestResult = z.infer<typeof smsIngestResult>;
+export type SmsMessage = z.infer<typeof smsMessage>;
+export type ReviewAction = z.input<typeof reviewAction>;
+export type ParserRule = z.infer<typeof parserRule>;
+export type ParserRuleInput = z.input<typeof parserRuleInput>;
+export type ParserRulePatch = z.input<typeof parserRulePatch>;
+export type BankPatch = z.input<typeof bankPatch>;
+export type ContactInput = z.input<typeof contactInput>;
+export type ContactMessage = z.infer<typeof contactMessage>;
+export type MessagePatch = z.input<typeof messagePatch>;
+export type ConvertMessageInput = z.input<typeof convertMessageInput>;
+export type ContactSite = z.infer<typeof contactSite>;
+export type ContactSiteInput = z.input<typeof contactSiteInput>;
+export type Project = z.infer<typeof project>;
+export type ProjectInput = z.input<typeof projectInput>;
+export type Task = z.infer<typeof task>;
+export type TaskInput = z.input<typeof taskInput>;
+export type TaskPatch = z.input<typeof taskPatch>;
+export type Course = z.infer<typeof course>;
+export type CoursePatch = z.input<typeof coursePatch>;
+export type StudySession = z.infer<typeof studySession>;
+export type StudySessionInput = z.input<typeof studySessionInput>;
+export type Job = z.infer<typeof job>;
+export type JobInput = z.input<typeof jobInput>;
+export type WorkDay = z.infer<typeof workDay>;
+export type WorkDayInput = z.input<typeof workDayInput>;
+export type Reminder = z.infer<typeof reminder>;
+export type ReminderInput = z.input<typeof reminderInput>;
+export type PushTokenInput = z.input<typeof pushTokenInput>;
+export type ApiKey = z.infer<typeof apiKey>;
+export type ApiKeyInput = z.input<typeof apiKeyInput>;
+export type ApiKeyCreated = z.infer<typeof apiKeyCreated>;
+export type Settings = z.infer<typeof settings>;
+export type SettingsPatch = z.input<typeof settingsPatch>;
+export type Dashboard = z.infer<typeof dashboard>;
+export type List<T> = { items: T[]; nextCursor: string | null };

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>More · iOS app</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/mobile.css">
+</head>
+<body class="mobile">
+<!--
+  SCREEN: More
+  ROUTE       app/(tabs)/more/index.tsx
+  MODULE      Navigation
+  DATA        GET /api/v1/dashboard (counts)
+  COMPONENTS  ListRow, Badge
+-->
+  <main class="phone" aria-label="More">
+    <div class="status-bar" aria-hidden="true"><span>9:41</span><span>●●●</span></div>
+    <div class="screen">
+      <header class="screen-header"><h1 class="t-screen">More</h1></header>
+      <div class="panel panel--list">
+        <a class="list-row" href="messages.html"><span class="icon icon-sm icon-mail muted" aria-hidden="true"></span><span class="list-row__label">Messages</span><span class="badge badge--nile">2 new</span><span class="icon icon-sm icon-chevron-right muted" aria-hidden="true"></span></a>
+        <a class="list-row" href="review-inbox.html"><span class="icon icon-sm icon-inbox muted" aria-hidden="true"></span><span class="list-row__label">Review inbox</span><span class="badge badge--brass">2</span><span class="icon icon-sm icon-chevron-right muted" aria-hidden="true"></span></a>
+        <a class="list-row" href="subscriptions.html"><span class="icon icon-sm icon-repeat muted" aria-hidden="true"></span><span class="list-row__label">Subscriptions and bills</span><span class="t-label muted">1,711 EGP a month</span><span class="icon icon-sm icon-chevron-right muted" aria-hidden="true"></span></a>
+      </div>
+      <div class="panel panel--list">
+        <a class="list-row" href="work-days.html"><span class="icon icon-sm icon-calendar muted" aria-hidden="true"></span><span class="list-row__label">Work days</span><span class="t-label muted">6 of 22</span><span class="icon icon-sm icon-chevron-right muted" aria-hidden="true"></span></a>
+        <a class="list-row" href="reminders.html"><span class="icon icon-sm icon-bell muted" aria-hidden="true"></span><span class="list-row__label">Reminders</span><span class="t-label muted">2 today</span><span class="icon icon-sm icon-chevron-right muted" aria-hidden="true"></span></a>
+      </div>
+      <div class="panel panel--list">
+        <a class="list-row" href="settings.html"><span class="icon icon-sm icon-settings muted" aria-hidden="true"></span><span class="list-row__label">Settings</span><span class="icon icon-sm icon-chevron-right muted" aria-hidden="true"></span></a>
+      </div>
+    </div>
+    
+    <nav class="tabbar" aria-label="Main">
+      <a class="tabbar__item" href="home.html"><span class="icon icon-home" aria-hidden="true"></span>Home</a>
+      <a class="tabbar__item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span>Money</a>
+      <a class="tabbar__item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span>Tasks</a>
+      <a class="tabbar__item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span>Learning</a>
+      <a class="tabbar__item tabbar__item--active" href="more.html" aria-current="page"><span class="icon icon-more" aria-hidden="true"></span>More</a>
+    </nav>
+  </main>
+</body>
+</html>

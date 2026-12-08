@@ -1,0 +1,24 @@
+@import "tailwindcss";
+@import "./styles/tokens.css";
+@import "./styles/components.css" layer(components);
+@import "./styles/shell.css" layer(components);
+
+/* Life tokens as Tailwind utilities: bg-nile, text-ink-muted, border-line, rounded-md ... */
+@theme inline {
+  --font-sans: var(--font-stack);
+  --color-bg: var(--color-bg);
+  --color-surface: var(--color-surface);
+  --color-ink: var(--color-ink);
+  --color-ink-muted: var(--color-ink-muted);
+  --color-line: var(--color-line);
+  --color-nile: var(--color-nile);
+  --color-nile-tint: var(--color-nile-tint);
+  --color-brass: var(--color-brass);
+  --color-brass-tint: var(--color-brass-tint);
+  --color-coral: var(--color-coral);
+  --color-coral-tint: var(--color-coral-tint);
+  --color-lapis: var(--color-lapis);
+  --color-lapis-tint: var(--color-lapis-tint);
+  --color-future-day: var(--color-future-day);
+  --color-on-nile: var(--color-on-nile);
+}

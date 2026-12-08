@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Work days · Dashboard</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/dashboard.css">
+</head>
+<body class="dashboard">
+<!--
+  PAGE: Work days
+  ROUTE       app/(dashboard)/work/page.tsx
+  MODULE      Work days
+  DATA        GET /api/v1/jobs, GET /api/v1/work/summary?month=, PUT /api/v1/work-days/:date
+  COMPONENTS  ChipGroup, CalendarMonth (large), Legend, ProgressBar, ListRow
+  NOTES       Click a day to pick worked / off / leave / holiday. Week starts Sunday.
+-->
+  <div class="app">
+    <nav class="sidebar" aria-label="Main">
+      <div class="sidebar__brand">Abdulla’s life app</div>
+      <a class="nav-item" href="overview.html"><span class="icon icon-home" aria-hidden="true"></span><span class="nav-item__label">Overview</span></a>
+      <a class="nav-item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span><span class="nav-item__label">Money</span></a>
+      <a class="nav-item" href="subscriptions.html"><span class="icon icon-repeat" aria-hidden="true"></span><span class="nav-item__label">Subscriptions</span></a>
+      <a class="nav-item" href="review-inbox.html"><span class="icon icon-inbox" aria-hidden="true"></span><span class="nav-item__label">Review inbox</span><span class="badge badge--brass">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="messages.html"><span class="icon icon-mail" aria-hidden="true"></span><span class="nav-item__label">Messages</span><span class="badge badge--nile">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span><span class="nav-item__label">Projects and tasks</span></a>
+      <a class="nav-item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span><span class="nav-item__label">Learning</span></a>
+      <a class="nav-item nav-item--active" href="work-days.html" aria-current="page"><span class="icon icon-calendar" aria-hidden="true"></span><span class="nav-item__label">Work days</span></a>
+      <a class="nav-item" href="reminders.html"><span class="icon icon-bell" aria-hidden="true"></span><span class="nav-item__label">Reminders</span></a>
+      <div class="sidebar__group">Setup</div>
+      <a class="nav-item" href="banks.html"><span class="icon icon-bank" aria-hidden="true"></span><span class="nav-item__label">Banks and accounts</span></a>
+      <a class="nav-item" href="parser-rules.html"><span class="icon icon-message" aria-hidden="true"></span><span class="nav-item__label">Parser rules</span></a>
+      <a class="nav-item" href="settings.html"><span class="icon icon-settings" aria-hidden="true"></span><span class="nav-item__label">Settings</span></a>
+      <div class="sidebar__foot"><span class="logo-chip logo-chip--nile" aria-hidden="true">AS</span>Abdulla Sami</div>
+    </nav>
+    <main class="main">
+      <header class="page-header"><div class="stack stack-2"><span class="page-header__kicker">December 2026</span><h1 class="t-screen">Work days</h1></div><div class="page-actions"><select class="select" aria-label="Month"><option>December 2026</option></select><button class="btn ">Edit schedules</button></div></header>
+      <div class="grid-main-side">
+        <section class="panel panel--padded" aria-label="Calendar">
+          <div class="chips"><span class="chip chip--active">Splendid Ads</span><span class="chip">Out Of The Box</span><span class="chip">Freelance</span></div>
+          <div class="cal cal--lg"><span class="cal__dow">Sun</span><span class="cal__dow">Mon</span><span class="cal__dow">Tue</span><span class="cal__dow">Wed</span><span class="cal__dow">Thu</span><span class="cal__dow">Fri</span><span class="cal__dow">Sat</span><span class="cal__day cal__day--empty"></span><span class="cal__day cal__day--empty"></span><span class="cal__day cal__day--worked" title="1 Dec, worked">1</span><span class="cal__day cal__day--worked" title="2 Dec, worked">2</span><span class="cal__day cal__day--worked" title="3 Dec, worked">3</span><span class="cal__day cal__day--off" title="4 Dec, off">4</span><span class="cal__day cal__day--off" title="5 Dec, off">5</span><span class="cal__day cal__day--worked" title="6 Dec, worked">6</span><span class="cal__day cal__day--worked" title="7 Dec, worked">7</span><span class="cal__day cal__day--worked cal__day--today" title="8 Dec, worked">8</span><span class="cal__day" title="9 Dec">9</span><span class="cal__day" title="10 Dec">10</span><span class="cal__day cal__day--off" title="11 Dec, off">11</span><span class="cal__day cal__day--off" title="12 Dec, off">12</span><span class="cal__day" title="13 Dec">13</span><span class="cal__day" title="14 Dec">14</span><span class="cal__day" title="15 Dec">15</span><span class="cal__day" title="16 Dec">16</span><span class="cal__day" title="17 Dec">17</span><span class="cal__day cal__day--off" title="18 Dec, off">18</span><span class="cal__day cal__day--off" title="19 Dec, off">19</span><span class="cal__day" title="20 Dec">20</span><span class="cal__day" title="21 Dec">21</span><span class="cal__day" title="22 Dec">22</span><span class="cal__day" title="23 Dec">23</span><span class="cal__day cal__day--leave" title="24 Dec, leave">24</span><span class="cal__day cal__day--off" title="25 Dec, off">25</span><span class="cal__day cal__day--off" title="26 Dec, off">26</span><span class="cal__day" title="27 Dec">27</span><span class="cal__day" title="28 Dec">28</span><span class="cal__day" title="29 Dec">29</span><span class="cal__day" title="30 Dec">30</span><span class="cal__day" title="31 Dec">31</span></div>
+          <div class="legend"><span><i style="background:var(--color-nile-tint)"></i>Worked</span><span><i style="background:var(--color-brass-tint)"></i>Leave</span><span><i style="background:var(--color-lapis-tint)"></i>Holiday</span><span><i style="box-shadow:inset 0 0 0 1px var(--color-line)"></i>Off</span></div>
+        </section>
+        <div class="stack stack-24">
+          <section class="section" aria-labelledby="this-month-per-job">
+        <div class="section-header"><h2 class="section-header__title" id="this-month-per-job">This month per job</h2></div>
+        <div class="panel panel--padded">
+        <div class="row-between"><span class="t-body-m">Splendid Ads</span><span class="t-figure muted">6 of 22 days · 1 leave</span></div><div class="bar"><div class="bar__fill" style="--share:27%"></div></div><div class="row-between"><span class="t-body-m">Out Of The Box</span><span class="t-figure muted">4 evenings · 12 h</span></div><div class="bar"><div class="bar__fill" style="--share:30%"></div></div><div class="row-between"><span class="t-body-m">Freelance</span><span class="t-figure muted">3 days · Silver Screen</span></div>
+        </div>
+      </section>
+          <section class="section" aria-labelledby="schedules">
+        <div class="section-header"><h2 class="section-header__title" id="schedules">Schedules</h2><a class="section-header__action" href="#">Edit</a></div>
+        <div class="panel panel--list">
+        <div class="list-row"><span class="list-row__label">Splendid Ads</span><span class="t-label muted">Sun to Thu · 9:00 to 17:00</span></div><div class="list-row"><span class="list-row__label">Out Of The Box</span><span class="t-label muted">Sun, Tue, Wed · 19:00 to 22:00</span></div><div class="list-row"><span class="list-row__label">Freelance</span><span class="t-label muted">No fixed schedule</span></div>
+        </div>
+      </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

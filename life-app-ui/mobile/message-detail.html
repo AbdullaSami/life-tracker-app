@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Message · iOS app</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/mobile.css">
+</head>
+<body class="mobile">
+<!--
+  SCREEN: Message
+  ROUTE       app/(tabs)/more/messages/[id].tsx
+  MODULE      Messages (portfolio)
+  DATA        GET /api/v1/messages/:id, PATCH /api/v1/messages/:id, POST /api/v1/messages/:id/convert
+  COMPONENTS  ListRow, Button
+  NOTES       Opening marks the message as read. Reply opens Mail (mailto:) with 'Re: Website for a dental clinic'. Turn into a project creates a project + first task 'Reply to Sara'.
+-->
+  <main class="phone" aria-label="Message">
+    <div class="status-bar" aria-hidden="true"><span>9:41</span><span>●●●</span></div>
+    <div class="screen">
+      <a class="navbar__back" href="messages.html"><span class="icon icon-sm icon-chevron-left" aria-hidden="true"></span>Messages</a>
+      <header class="row">
+        <span class="logo-chip logo-chip--nile logo-chip--lg" aria-hidden="true">SM</span>
+        <div class="stack stack-2"><h1 class="t-section">Sara Mansour</h1><span class="t-label muted">sara.mansour@example.com · today 10:24</span></div>
+      </header>
+      <div class="panel panel--list">
+        <div class="list-row"><span class="list-row__label muted">Project type</span><span>Website</span></div>
+        <div class="list-row"><span class="list-row__label muted">Budget</span><span>20,000–40,000 EGP</span></div>
+        <div class="list-row"><span class="list-row__label muted">Company</span><span>Smile Dental Clinics</span></div>
+        <div class="list-row"><span class="list-row__label muted">Sent from</span><span>portfolio · /contact</span></div>
+      </div>
+      <article class="panel">
+        <p class="t-body">Hi Abdulla, I saw your portfolio and we need a booking site in Arabic and English for two branches in Nasr City and New Cairo. Patients should pick a doctor and a time, and we want reminders by WhatsApp. Could we talk this week?</p>
+      </article>
+      <div class="stack stack-8">
+        <button class="btn btn--primary btn--block"><span class="icon icon-sm icon-mail" aria-hidden="true"></span>Reply by email</button>
+        <button class="btn btn--block"><span class="icon icon-sm icon-folder" aria-hidden="true"></span>Turn into a project</button>
+        <button class="btn btn--ghost btn--danger">Mark as spam</button>
+      </div>
+    </div>
+    
+    <nav class="tabbar" aria-label="Main">
+      <a class="tabbar__item" href="home.html"><span class="icon icon-home" aria-hidden="true"></span>Home</a>
+      <a class="tabbar__item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span>Money</a>
+      <a class="tabbar__item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span>Tasks</a>
+      <a class="tabbar__item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span>Learning</a>
+      <a class="tabbar__item tabbar__item--active" href="more.html" aria-current="page"><span class="icon icon-more" aria-hidden="true"></span>More</a>
+    </nav>
+  </main>
+</body>
+</html>

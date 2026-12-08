@@ -1,0 +1,59 @@
+# Life app
+
+One npm workspace with two apps and three shared packages.
+
+```
+dashboard/            Next.js 16 web dashboard + REST API (/api/v1), deployed to Vercel
+tracker-app/          Expo (SDK 58) iOS app
+packages/domain       Zod API schemas, money and date helpers, safe-to-spend calculation (+ tests)
+packages/ui           Design tokens, single source for web and iOS (from life-app-ui)
+packages/api-client   Typed /api/v1 client used by the iOS app
+packages/sms-parser   Bank SMS rules and best-guess parsing (server and the browser rule tester)
+life-app-ui/          The design handoff (HTML). Visual spec for every screen.
+```
+
+## First-time setup
+
+1. `npm install` at the repo root (installs everything; do not install inside the apps).
+2. Create a **Neon** database and a **Clerk** application (turn sign-up off; turn on Apple and passkeys).
+3. `cp dashboard/.env.example dashboard/.env.local` and fill it in.
+   Generate the encryption key with `openssl rand -base64 32` and keep a copy somewhere safe.
+4. `npm run db:migrate` then `npm run db:seed`.
+5. `cp tracker-app/.env.example tracker-app/.env.local` and fill it in.
+
+## Try it locally without Neon or Clerk
+
+```sh
+cd dashboard
+printf "DATABASE_URL=pglite:./.data/db\nDEV_SKIP_AUTH=1\nENCRYPTION_KEY=$(openssl rand -base64 32)\n" > .env.local
+npm run db:seed && npm run db:sample   # categories, jobs, banks, Cash + a sample month
+npm run dev
+```
+
+`pglite:` is Postgres running in WebAssembly, stored in `dashboard/.data`. `DEV_SKIP_AUTH=1` skips sign-in in
+development only; production builds ignore it. Add real Clerk keys when you want sign-in.
+
+## Everyday commands (from the root)
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev:web` | Dashboard on http://localhost:3000 |
+| `npm run dev:ios` | iOS app (needs a development build because of native modules: `npx expo run:ios` in tracker-app) |
+| `npm run typecheck` | Typecheck every package |
+| `npm test` | Unit tests (domain) and database tests (dashboard, on in-memory PGlite) |
+| `npm run tokens` | Regenerate `dashboard/app/styles/tokens.css` after changing `packages/ui/src/tokens.ts` |
+| `npm run db:generate` | New migration after changing `dashboard/db/schema.ts` |
+| `npm run apikey -w dashboard -- "iPhone Shortcuts" ingest:sms,transactions:write` | Create an API key for the Shortcuts (printed once) |
+
+In development, http://localhost:3000/design-system shows every web component with the handoff's sample data
+(no sign-in needed in development only). On iOS: More > Design system (development builds only).
+
+## iPhone Shortcuts
+
+Bank SMS and "Log cash expense" are set up once on the iPhone: see [docs/shortcuts.md](docs/shortcuts.md).
+
+## Rules kept from the handoff
+
+- Money is integer minor units plus a currency. Money in "+" in nile, money out "−" (U+2212) in ink, transfers muted.
+- Budgets at 80% or more turn coral. Calendars start on Sunday; Friday and Saturday are off.
+- Safe to spend today = (month's spending money − variable spending before today) ÷ days left including today.

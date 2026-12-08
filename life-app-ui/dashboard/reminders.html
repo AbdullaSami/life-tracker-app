@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reminders · Dashboard</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/dashboard.css">
+</head>
+<body class="dashboard">
+<!--
+  PAGE: Reminders
+  ROUTE       app/(dashboard)/reminders/page.tsx
+  MODULE      Reminders
+  DATA        GET/POST /api/v1/reminders, PATCH /api/v1/reminders/:id
+  COMPONENTS  DataTable, Dot
+  NOTES       Cron /api/v1/cron/reminders runs every 15 minutes and sends due reminders through Expo Push.
+-->
+  <div class="app">
+    <nav class="sidebar" aria-label="Main">
+      <div class="sidebar__brand">Abdulla’s life app</div>
+      <a class="nav-item" href="overview.html"><span class="icon icon-home" aria-hidden="true"></span><span class="nav-item__label">Overview</span></a>
+      <a class="nav-item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span><span class="nav-item__label">Money</span></a>
+      <a class="nav-item" href="subscriptions.html"><span class="icon icon-repeat" aria-hidden="true"></span><span class="nav-item__label">Subscriptions</span></a>
+      <a class="nav-item" href="review-inbox.html"><span class="icon icon-inbox" aria-hidden="true"></span><span class="nav-item__label">Review inbox</span><span class="badge badge--brass">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="messages.html"><span class="icon icon-mail" aria-hidden="true"></span><span class="nav-item__label">Messages</span><span class="badge badge--nile">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span><span class="nav-item__label">Projects and tasks</span></a>
+      <a class="nav-item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span><span class="nav-item__label">Learning</span></a>
+      <a class="nav-item" href="work-days.html"><span class="icon icon-calendar" aria-hidden="true"></span><span class="nav-item__label">Work days</span></a>
+      <a class="nav-item nav-item--active" href="reminders.html" aria-current="page"><span class="icon icon-bell" aria-hidden="true"></span><span class="nav-item__label">Reminders</span></a>
+      <div class="sidebar__group">Setup</div>
+      <a class="nav-item" href="banks.html"><span class="icon icon-bank" aria-hidden="true"></span><span class="nav-item__label">Banks and accounts</span></a>
+      <a class="nav-item" href="parser-rules.html"><span class="icon icon-message" aria-hidden="true"></span><span class="nav-item__label">Parser rules</span></a>
+      <a class="nav-item" href="settings.html"><span class="icon icon-settings" aria-hidden="true"></span><span class="nav-item__label">Settings</span></a>
+      <div class="sidebar__foot"><span class="logo-chip logo-chip--nile" aria-hidden="true">AS</span>Abdulla Sami</div>
+    </nav>
+    <main class="main">
+      <header class="page-header"><div class="stack stack-2"><span class="page-header__kicker">Sent as push notifications to your iPhone</span><h1 class="t-screen">Reminders</h1></div><div class="page-actions"><button class="btn btn--primary"><span class="icon icon-sm icon-plus" aria-hidden="true"></span>Add reminder</button></div></header>
+      <div class="table-wrap"><table class="table"><thead><tr><th class=""></th><th class="">Reminder</th><th class="">When</th><th class="">Repeats</th><th class="">Linked to</th></tr></thead><tbody><tr><td class=""><span class="dot dot--brass" aria-hidden="true"></span></td><td class="">Call with Silver Screen client</td><td class="">Today, 15:00</td><td class="">Once</td><td class="">Project: Silver Screen site</td></tr><tr><td class=""><span class="dot dot--lapis" aria-hidden="true"></span></td><td class="">Study session</td><td class="">Today, 20:30</td><td class="">Sun to Thu</td><td class="">Learning</td></tr><tr><td class=""><span class="dot dot--coral" aria-hidden="true"></span></td><td class="">Internet bill, WE</td><td class="">Fri 11 Dec, 10:00</td><td class="">Monthly, 3 days before</td><td class="">Bill: Internet, WE</td></tr><tr><td class=""><span class="dot" aria-hidden="true"></span></td><td class="">Send invoice to Out Of The Box</td><td class="">Sun 13 Dec, 09:00</td><td class="">Monthly</td><td class="">Job: Out Of The Box</td></tr><tr><td class=""><span class="dot dot--coral" aria-hidden="true"></span></td><td class="">Electricity bill</td><td class="">Tue 15 Dec, 10:00</td><td class="">Monthly, 3 days before</td><td class="">Bill: Electricity</td></tr><tr><td class=""><span class="dot dot--brass" aria-hidden="true"></span></td><td class="">Spotify trial ends: cancel or keep</td><td class="">Sun 27 Dec, 12:00</td><td class="">Once</td><td class="">Subscription: Spotify</td></tr></tbody></table></div>
+      <p class="t-label muted">Bill and trial reminders are created automatically from Subscriptions and bills.</p>
+    </main>
+  </div>
+</body>
+</html>

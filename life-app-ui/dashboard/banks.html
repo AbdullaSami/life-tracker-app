@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Banks and accounts · Dashboard</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/icons.css">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="../shared/dashboard.css">
+</head>
+<body class="dashboard">
+<!--
+  PAGE: Banks and accounts
+  ROUTE       app/(dashboard)/settings/banks/page.tsx
+  MODULE      Banks and accounts
+  DATA        GET/POST /api/v1/banks, PATCH /api/v1/banks/:id, POST /api/v1/banks/:id/logo, GET/POST /api/v1/accounts
+  COMPONENTS  BankCard, ListRow, Field, FileUpload, Button
+  NOTES       One account per currency. Full numbers are encrypted at rest and never returned by the API: only last4. Logos go to Vercel Blob.
+-->
+  <div class="app">
+    <nav class="sidebar" aria-label="Main">
+      <div class="sidebar__brand">Abdulla’s life app</div>
+      <a class="nav-item" href="overview.html"><span class="icon icon-home" aria-hidden="true"></span><span class="nav-item__label">Overview</span></a>
+      <a class="nav-item" href="money.html"><span class="icon icon-wallet" aria-hidden="true"></span><span class="nav-item__label">Money</span></a>
+      <a class="nav-item" href="subscriptions.html"><span class="icon icon-repeat" aria-hidden="true"></span><span class="nav-item__label">Subscriptions</span></a>
+      <a class="nav-item" href="review-inbox.html"><span class="icon icon-inbox" aria-hidden="true"></span><span class="nav-item__label">Review inbox</span><span class="badge badge--brass">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="messages.html"><span class="icon icon-mail" aria-hidden="true"></span><span class="nav-item__label">Messages</span><span class="badge badge--nile">2<span class="visually-hidden"> waiting</span></span></a>
+      <a class="nav-item" href="tasks.html"><span class="icon icon-tasks" aria-hidden="true"></span><span class="nav-item__label">Projects and tasks</span></a>
+      <a class="nav-item" href="learning.html"><span class="icon icon-book" aria-hidden="true"></span><span class="nav-item__label">Learning</span></a>
+      <a class="nav-item" href="work-days.html"><span class="icon icon-calendar" aria-hidden="true"></span><span class="nav-item__label">Work days</span></a>
+      <a class="nav-item" href="reminders.html"><span class="icon icon-bell" aria-hidden="true"></span><span class="nav-item__label">Reminders</span></a>
+      <div class="sidebar__group">Setup</div>
+      <a class="nav-item nav-item--active" href="banks.html" aria-current="page"><span class="icon icon-bank" aria-hidden="true"></span><span class="nav-item__label">Banks and accounts</span></a>
+      <a class="nav-item" href="parser-rules.html"><span class="icon icon-message" aria-hidden="true"></span><span class="nav-item__label">Parser rules</span></a>
+      <a class="nav-item" href="settings.html"><span class="icon icon-settings" aria-hidden="true"></span><span class="nav-item__label">Settings</span></a>
+      <div class="sidebar__foot"><span class="logo-chip logo-chip--nile" aria-hidden="true">AS</span>Abdulla Sami</div>
+    </nav>
+    <main class="main">
+      <header class="page-header"><div class="stack stack-2"><span class="page-header__kicker">Used to match bank SMS to the right account</span><h1 class="t-screen">Banks and accounts</h1></div><div class="page-actions"><button class="btn btn--primary"><span class="icon icon-sm icon-plus" aria-hidden="true"></span>Add bank</button></div></header>
+      <div class="grid-main-side">
+        <div class="stack stack-24">
+          <section class="panel panel--padded">
+          <div class="row-between"><div class="row"><span class="logo-chip logo-chip--lg " aria-hidden="true">CIB</span><div class="stack stack-2"><h2 class="t-section">CIB</h2><span class="t-label muted">SMS senders: CIB, CIB-EG</span></div></div><div class="row"><button class="btn btn--sm">Edit bank</button><button class="btn btn--sm btn--primary">Add account</button></div></div>
+          <div class="panel--list stack"><div class="list-row"><span class="list-row__label">Current account ••4417</span><span class="t-label muted">EGP · card ••4417</span><span class="t-figure">18,402.55 EGP</span><button class="btn btn--ghost btn--sm">Edit</button></div><div class="list-row"><span class="list-row__label">USD account ••7730</span><span class="t-label muted">USD</span><span class="t-figure">640.00 USD</span><button class="btn btn--ghost btn--sm">Edit</button></div></div>
+        </section>
+          <section class="panel panel--padded">
+          <div class="row-between"><div class="row"><span class="logo-chip logo-chip--lg logo-chip--nile" aria-hidden="true">NBE</span><div class="stack stack-2"><h2 class="t-section">National Bank of Egypt</h2><span class="t-label muted">SMS senders: NBE</span></div></div><div class="row"><button class="btn btn--sm">Edit bank</button><button class="btn btn--sm btn--primary">Add account</button></div></div>
+          <div class="panel--list stack"><div class="list-row"><span class="list-row__label">Savings ••0921</span><span class="t-label muted">EGP</span><span class="t-figure">24,100.00 EGP</span><button class="btn btn--ghost btn--sm">Edit</button></div></div>
+        </section>
+          <section class="panel panel--padded">
+          <div class="row-between"><div class="row"><span class="logo-chip logo-chip--lg logo-chip--neutral" aria-hidden="true">Cash</span><div class="stack stack-2"><h2 class="t-section">Cash and wallets</h2><span class="t-label muted">SMS senders: none</span></div></div><div class="row"><button class="btn btn--sm">Edit bank</button><button class="btn btn--sm btn--primary">Add account</button></div></div>
+          <div class="panel--list stack"><div class="list-row"><span class="list-row__label">Cash</span><span class="t-label muted">EGP</span><span class="t-figure">1,250 EGP</span><button class="btn btn--ghost btn--sm">Edit</button></div><div class="list-row"><span class="list-row__label">Apple balance</span><span class="t-label muted">EGP</span><span class="t-figure">180 EGP</span><button class="btn btn--ghost btn--sm">Edit</button></div></div>
+        </section>
+        </div>
+        <section class="section" aria-labelledby="add-bank">
+        <div class="section-header"><h2 class="section-header__title" id="add-bank">Add bank</h2></div>
+        <div class="panel panel--padded">
+        <label class="field"><span class="field__label">Bank name</span><input class="input" placeholder="For example QNB"></label><div class="field"><span class="field__label">Logo</span><div class="row"><span class="logo-chip logo-chip--lg logo-chip--neutral" aria-hidden="true">+</span><button class="btn btn--sm">Upload PNG or SVG</button></div></div><label class="field"><span class="field__label">SMS sender names (as they appear in Messages)</span><input class="input" placeholder="QNB, QNBAA"></label><label class="field"><span class="field__label">Colour</span><input class="input" value="#5B2C83"></label><hr style="border:0;border-top:1px solid var(--color-line);margin:0"><span class="t-section">First account</span><label class="field"><span class="field__label">Account or card number</span><input class="input" placeholder="Stored encrypted, shown as ••1234"></label><div class="grid-2" style="gap:16px"><label class="field"><span class="field__label">Currency</span><select class="select"><option>EGP</option><option>USD</option><option>SAR</option></select></label><label class="field"><span class="field__label">Opening balance</span><input class="input" placeholder="0.00"></label></div><button class="btn btn--primary">Save bank</button>
+        </div>
+      </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

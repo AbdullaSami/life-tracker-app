@@ -1,0 +1,67 @@
+/* Design tokens. Same names as the Figma variables ("Life tokens" collection).
+   color/nile -> --color-nile, space/16 -> --space-16, radius/md -> --radius-md. */
+
+:root {
+  /* Color */
+  --color-bg: #F4F6F4;
+  --color-surface: #FFFFFF;
+  --color-ink: #1F2A27;
+  --color-ink-muted: #5E6B67;
+  --color-line: #DFE5E2;
+  --color-nile: #0E6B5C;        /* primary, money in, under budget */
+  --color-nile-tint: #E1EFEA;
+  --color-brass: #A8691A;       /* savings, warnings, review needed */
+  --color-brass-tint: #F6EBDA;
+  --color-coral: #B93C2A;       /* over budget, overdue */
+  --color-coral-tint: #F8E3DF;
+  --color-lapis: #2F5DA8;       /* learning */
+  --color-lapis-tint: #E3EAF6;
+  --color-future-day: #E9EDEB;  /* empty track, days still to come */
+  --color-on-nile: #FFFFFF;
+
+  /* Spacing */
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+
+  /* Radius */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+
+  /* Type: IBM Plex Sans (IBM Plex Sans Arabic for Arabic later) */
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --text-display: 600 56px/60px var(--font-sans);   /* Display/Allowance, letter-spacing -1.5px */
+  --text-screen: 600 28px/34px var(--font-sans);    /* Title/Screen, letter-spacing -0.4px */
+  --text-section: 600 17px/22px var(--font-sans);   /* Title/Section */
+  --text-body: 400 15px/22px var(--font-sans);      /* Body/Regular */
+  --text-body-medium: 500 15px/22px var(--font-sans);/* Body/Medium */
+  --text-label: 400 13px/18px var(--font-sans);     /* Label/Small */
+  --text-figure: 500 13px/18px var(--font-sans);    /* Label/Figure */
+  --text-caption: 400 11px/14px var(--font-sans);   /* Caption */
+}
+
+/* Dark mode: same token names, darker values. Turn on with data-theme="dark" on <html>. */
+[data-theme="dark"] {
+  --color-bg: #111816;
+  --color-surface: #1A2421;
+  --color-ink: #E8EEEB;
+  --color-ink-muted: #9AA8A3;
+  --color-line: #2B3733;
+  --color-nile: #3FB39C;
+  --color-nile-tint: #173A33;
+  --color-brass: #D9A04E;
+  --color-brass-tint: #3A2E1C;
+  --color-coral: #E07563;
+  --color-coral-tint: #40221D;
+  --color-lapis: #7FA3E3;
+  --color-lapis-tint: #1F2B40;
+  --color-future-day: #26312E;
+  --color-on-nile: #0B1412;
+}
