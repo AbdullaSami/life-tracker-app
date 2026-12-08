@@ -1,0 +1,153 @@
+import { Suspense } from "react";
+import { io } from "next/cache";
+import Link from "next/link";
+import { addMonths, formatMoney, formatMonth, parseMonth, schemas } from "@life/domain";
+import { CategoryRow, Empty, Icon, PageHeader, Panel, Section, StatTile } from "@/components/ui";
+import { accountOptions, listCategories, listTransactions, moneyContext, moneySummary } from "@/lib/money";
+import { MonthSelect, ShowMore, TransactionToolbar } from "./toolbar";
+import { TransactionTable } from "./transaction-table";
+import { AddTransactionButton, TransactionEditorProvider } from "./transaction-editor";
+
+export const metadata = { title: "Money" };
+
+type Search = Record<string, string | string[] | undefined>;
+
+export default function MoneyPage({ searchParams }: PageProps<"/money">) {
+  return (
+    <Suspense fallback={<MoneySkeleton />}>
+      <Money searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
+
+async function Money({ searchParams }: { searchParams: Promise<Search> }) {
+  const sp = await searchParams;
+  await io(); // "today" depends on the current time
+  const ctx = await moneyContext();
+  const month = parseMonth(one(sp.month)) ?? ctx.month;
+  const monthKey = month.slice(0, 7);
+  const limit = Math.min(500, Number(one(sp.limit)) || 50);
+  const filters = schemas.transactionQuery.parse({
+    month: monthKey,
+    q: one(sp.q),
+    accountId: one(sp.accountId),
+    categoryId: one(sp.categoryId),
+    source: one(sp.source),
+    limit,
+  });
+
+  const [summary, page, accounts, categories] = await Promise.all([moneySummary(month), listTransactions(filters), accountOptions(), listCategories()]);
+
+  const months = Array.from({ length: 13 }, (_, i) => addMonths(ctx.month, -i)).map((m) => ({ value: m.slice(0, 7), label: formatMonth(m) }));
+  const exportQuery = new URLSearchParams(Object.entries({ ...filters, limit: undefined }).filter(([, v]) => v) as [string, string][]);
+  const m = (minor: number) => formatMoney(minor, summary.currency);
+  const budgeted = summary.byCategory.filter((c) => c.budgetMinor);
+
+  return (
+    <TransactionEditorProvider accounts={accounts} categories={categories} timezone={ctx.timezone}>
+      <PageHeader
+        kicker={formatMonth(month)}
+        title="Money"
+        actions={
+          <>
+            <MonthSelect months={months} value={monthKey} />
+            <a className="btn" href={`/api/v1/transactions/export?${exportQuery}`} download>
+              <Icon name="download" size="sm" />
+              Export CSV
+            </a>
+            <AddTransactionButton />
+          </>
+        }
+      />
+
+      <div className="stats" style={{ gridTemplateColumns: "repeat(4, 1fr)" }}>
+        <StatTile
+          label="Income"
+          value={<span className="c-nile">{m(summary.incomeMinor)}</span>}
+          unit={summary.foreignIncome.length ? summary.foreignIncome.map((f) => `+${formatMoney(f.amountMinor, f.currency)}`).join(", ") + " included" : undefined}
+        />
+        <StatTile label="Spent" value={m(summary.spentMinor)} unit={`of ${formatMoney(summary.spendableMinor, summary.currency, { currency: false })} spendable`} />
+        <StatTile label="Saved" value={<span className="c-brass">{m(summary.savedMinor)}</span>} unit={`Savings rate ${summary.savingRatePercent}%`} />
+        <StatTile
+          label="Fixed bills"
+          value={m(summary.fixedBillsMinor)}
+          unit={summary.fixedBillsCount ? `${summary.fixedBillsCount} subscriptions and bills` : "None added yet"}
+        />
+      </div>
+
+      <div className="grid-main-side">
+        <section className="section" aria-labelledby="tx">
+          <div className="section-header">
+            <h2 className="section-header__title" id="tx">
+              Transactions
+            </h2>
+          </div>
+          <TransactionToolbar accounts={accounts} categories={categories} />
+          <TransactionTable items={page.items} accounts={accounts} categories={categories} timezone={ctx.timezone} />
+          {page.nextCursor && <ShowMore limit={limit} />}
+        </section>
+
+        <div className="stack stack-24">
+          <Section title="Budgets" action={{ label: "Edit budgets", href: "/money/budgets" }}>
+            <Panel padded>
+              {budgeted.length === 0 ? (
+                <Empty>
+                  No budgets yet. <Link href="/money/budgets">Set a budget</Link> per category; it carries into the next months.
+                </Empty>
+              ) : (
+                budgeted.map((c) => (
+                  <CategoryRow
+                    key={c.categoryId ?? "none"}
+                    name={c.name}
+                    amount={`${formatMoney(c.spentMinor, summary.currency, { currency: false })} of ${formatMoney(c.budgetMinor!, summary.currency, { currency: false })}`}
+                    share={c.budgetPercent ?? 0}
+                    budget
+                  />
+                ))
+              )}
+            </Panel>
+          </Section>
+
+          <Section title="Top merchants">
+            <Panel padded>
+              {summary.topMerchants.length === 0 ? (
+                <Empty>Nothing spent this month yet.</Empty>
+              ) : (
+                summary.topMerchants.map((t) => (
+                  <div className="row-between" key={t.merchant}>
+                    <span>{t.merchant}</span>
+                    <span className="t-figure muted">{m(t.spentMinor)}</span>
+                  </div>
+                ))
+              )}
+            </Panel>
+          </Section>
+
+          <Section title="Savings goals" action={{ label: "Manage", href: "/money/savings" }}>
+            <Panel padded>
+              <Link className="row-between" href="/money/savings">
+                <span>Targets, monthly amounts and finish dates</span>
+                <Icon name="chevron-right" size="sm" className="muted" />
+              </Link>
+            </Panel>
+          </Section>
+        </div>
+      </div>
+    </TransactionEditorProvider>
+  );
+}
+
+function MoneySkeleton() {
+  return (
+    <>
+      <PageHeader title="Money" />
+      <div className="stats" style={{ gridTemplateColumns: "repeat(4, 1fr)" }} aria-busy="true">
+        {["Income", "Spent", "Saved", "Fixed bills"].map((l) => (
+          <StatTile key={l} label={l} value="—" />
+        ))}
+      </div>
+    </>
+  );
+}

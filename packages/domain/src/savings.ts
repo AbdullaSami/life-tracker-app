@@ -1,0 +1,54 @@
+/**
+ * Savings goal projection: when the goal is reached at the monthly amount, and what monthly
+ * amount reaches it by the target date.
+ *   "Reached by Aug 2027 at 2,000 EGP a month"
+ *   "Reached by Mar 2028; 3,000 a month gets you there by Jun 2027"
+ */
+import { addMonths, monthStart, type IsoDate } from "./dates";
+
+export interface GoalInput {
+  targetMinor: number;
+  savedMinor: number;
+  monthlyMinor: number;
+  targetDate?: IsoDate | null;
+}
+
+export interface GoalProjection {
+  remainingMinor: number;
+  progressPercent: number;
+  /** Month (first day) the goal is reached at the monthly amount; null when monthly is 0. */
+  expectedFinishOn: IsoDate | null;
+  /** Monthly amount that reaches the goal by targetDate; null without a target date or when already on track. */
+  neededMonthlyMinor: number | null;
+  reached: boolean;
+}
+
+/** Whole months from `from` to `to` (by calendar month), at least 1. */
+export function monthsUntil(from: IsoDate, to: IsoDate): number {
+  const [fy, fm] = from.split("-").map(Number) as [number, number];
+  const [ty, tm] = to.split("-").map(Number) as [number, number];
+  return Math.max(1, (ty - fy) * 12 + (tm - fm));
+}
+
+export function projectGoal(goal: GoalInput, today: IsoDate): GoalProjection {
+  const remaining = Math.max(0, goal.targetMinor - goal.savedMinor);
+  const progress = goal.targetMinor > 0 ? Math.min(100, Math.round((goal.savedMinor / goal.targetMinor) * 100)) : 0;
+  if (remaining === 0) {
+    return { remainingMinor: 0, progressPercent: 100, expectedFinishOn: monthStart(today), neededMonthlyMinor: null, reached: true };
+  }
+
+  const expectedFinishOn = goal.monthlyMinor > 0 ? monthStart(addMonths(monthStart(today), Math.ceil(remaining / goal.monthlyMinor))) : null;
+
+  let neededMonthlyMinor: number | null = null;
+  if (goal.targetDate) {
+    const needed = Math.ceil(remaining / monthsUntil(today, goal.targetDate));
+    const late = !expectedFinishOn || expectedFinishOn > monthStart(goal.targetDate);
+    if (late) neededMonthlyMinor = roundUpTo(needed, 10_000); // nearest 100 EGP
+  }
+
+  return { remainingMinor: remaining, progressPercent: progress, expectedFinishOn, neededMonthlyMinor, reached: false };
+}
+
+function roundUpTo(value: number, step: number): number {
+  return Math.ceil(value / step) * step;
+}

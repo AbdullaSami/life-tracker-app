@@ -1,0 +1,175 @@
+"use client";
+
+import { createContext, useContext, useState, useTransition, type ReactNode } from "react";
+import { formatMoney, fromLocalInput, parseAmountToMinor, toLocalInput, type Category, type Direction, type Transaction } from "@life/domain";
+import { Button, Drawer, Field, Input, Segmented, Select, Textarea } from "@/components/ui";
+import type { AccountOption } from "@/lib/money/accounts";
+import { deleteTransactionAction, saveTransactionAction } from "./actions";
+
+type Ctx = { open: (tx?: Transaction) => void };
+const EditorContext = createContext<Ctx>({ open: () => {} });
+export const useTransactionEditor = () => useContext(EditorContext);
+
+interface Lookups {
+  accounts: AccountOption[];
+  categories: Category[];
+  timezone: string;
+}
+
+/** Holds the add/edit drawer for the Money page. Any child can call useTransactionEditor().open(tx). */
+export function TransactionEditorProvider({ children, ...lookups }: Lookups & { children: ReactNode }) {
+  const [state, setState] = useState<{ open: boolean; tx?: Transaction; key: number }>({ open: false, key: 0 });
+  return (
+    <EditorContext.Provider value={{ open: (tx) => setState((s) => ({ open: true, tx, key: s.key + 1 })) }}>
+      {children}
+      <Drawer open={state.open} onClose={() => setState((s) => ({ ...s, open: false }))} title={state.tx ? "Edit transaction" : "Add transaction"}>
+        {state.open && <TransactionForm key={state.key} tx={state.tx} {...lookups} onDone={() => setState((s) => ({ ...s, open: false }))} />}
+      </Drawer>
+    </EditorContext.Provider>
+  );
+}
+
+export function AddTransactionButton() {
+  const { open } = useTransactionEditor();
+  return (
+    <Button variant="primary" icon="plus" onClick={() => open()}>
+      Add transaction
+    </Button>
+  );
+}
+
+const directionOptions: { value: Direction; label: string }[] = [
+  { value: "out", label: "Expense" },
+  { value: "in", label: "Income" },
+  { value: "transfer", label: "Transfer" },
+];
+
+function TransactionForm({ tx, accounts, categories, timezone, onDone }: Lookups & { tx?: Transaction; onDone: () => void }) {
+  const active = accounts.filter((a) => !a.archived || a.id === tx?.accountId || a.id === tx?.transferAccountId);
+  const [direction, setDirection] = useState<Direction>(tx?.direction ?? "out");
+  const [amount, setAmount] = useState(tx ? String(tx.amountMinor / 100) : "");
+  const [accountId, setAccountId] = useState(tx?.accountId ?? active.find((a) => a.kind === "cash")?.id ?? active[0]?.id ?? "");
+  const [toAccountId, setToAccountId] = useState(tx?.transferAccountId ?? "");
+  const [categoryId, setCategoryId] = useState(tx?.categoryId ?? "");
+  const [when, setWhen] = useState(toLocalInput(tx?.occurredAt ?? new Date().toISOString(), timezone));
+  const [merchant, setMerchant] = useState(tx?.merchant ?? "");
+  const [note, setNote] = useState(tx?.note ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const kind = direction === "in" ? "income" : "expense";
+  const cats = categories.filter((c) => c.kind === kind && (!c.archived || c.id === categoryId));
+  const account = active.find((a) => a.id === accountId);
+
+  function save() {
+    const amountMinor = parseAmountToMinor(amount);
+    if (!amountMinor) return setError("Enter an amount, like 65 or 1,250.50");
+    if (!accountId) return setError("Pick an account");
+    if (direction === "transfer" && !toAccountId) return setError("Pick the account the money goes to");
+    setError(null);
+    start(async () => {
+      const res = await saveTransactionAction(tx?.id ?? null, {
+        direction,
+        amountMinor,
+        accountId,
+        transferAccountId: direction === "transfer" ? toAccountId : null,
+        categoryId: direction === "transfer" ? null : categoryId || null,
+        occurredAt: fromLocalInput(when, timezone),
+        merchant: merchant || null,
+        note: note || null,
+      });
+      if (res.ok) onDone();
+      else setError(res.error);
+    });
+  }
+
+  function remove() {
+    if (!tx || !confirm(`Delete ${tx.merchant ?? "this transaction"} (${formatMoney(tx.amountMinor, tx.currency)})?`)) return;
+    start(async () => {
+      const res = await deleteTransactionAction(tx.id);
+      if (res.ok) onDone();
+      else setError(res.error);
+    });
+  }
+
+  return (
+    <form
+      className="stack stack-16"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <Segmented label="Type" value={direction} onChange={setDirection} options={directionOptions} />
+      <Field label={`Amount (${account?.currency ?? "EGP"})`}>
+        {(id) => <Input id={id} className="amount-field" inputMode="decimal" autoFocus={!tx} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" required />}
+      </Field>
+      <div className="field-row">
+        <Field label={direction === "transfer" ? "From" : "Account"}>
+          {(id) => (
+            <Select id={id} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              {active.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        {direction === "transfer" ? (
+          <Field label="To">
+            {(id) => (
+              <Select id={id} value={toAccountId} onChange={(e) => setToAccountId(e.target.value)}>
+                <option value="">Choose…</option>
+                {active
+                  .filter((a) => a.id !== accountId)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.label}
+                    </option>
+                  ))}
+              </Select>
+            )}
+          </Field>
+        ) : (
+          <Field label="Category">
+            {(id) => (
+              <Select id={id} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                <option value="">No category</option>
+                {cats.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
+      </div>
+      <Field label="Date and time">{(id) => <Input id={id} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} required />}</Field>
+      {direction !== "transfer" && (
+        <Field label={direction === "in" ? "From" : "Merchant"}>
+          {(id) => <Input id={id} value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder={direction === "in" ? "Splendid Ads" : "Carrefour Maadi"} />}
+        </Field>
+      )}
+      <Field label="Note">{(id) => <Textarea id={id} value={note} onChange={(e) => setNote(e.target.value)} style={{ fontFamily: "inherit", fontSize: 15, minHeight: 72 }} />}</Field>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="row-between">
+        {tx ? (
+          <Button variant="danger" onClick={remove} disabled={pending}>
+            Delete
+          </Button>
+        ) : (
+          <span />
+        )}
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Saving…" : tx ? "Save changes" : direction === "in" ? "Save income" : direction === "transfer" ? "Save transfer" : "Save expense"}
+        </Button>
+      </div>
+    </form>
+  );
+}

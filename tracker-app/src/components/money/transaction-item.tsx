@@ -1,0 +1,25 @@
+import { router } from 'expo-router';
+import { formatDayTime, type Account, type Category, type Transaction } from '@life/domain';
+import { TransactionRow } from '@/components/ui';
+import { accountChip, accountLabel, categoryName, sourceLabel, useBanks } from '@/lib/money';
+
+/** One transaction as a TransactionRow: "CIB ••4417 · from SMS · 13:42". Tap to edit. */
+export function TransactionItem({ tx, accounts, categories }: { tx: Transaction; accounts?: Account[]; categories?: Category[] }) {
+  const banks = useBanks().data;
+  const from = accounts?.find((a) => a.id === tx.accountId);
+  const to = tx.transferAccountId ? accounts?.find((a) => a.id === tx.transferAccountId) : undefined;
+  const title = tx.merchant ?? (tx.direction === 'transfer' ? `Transfer to ${to?.name ?? 'account'}` : (tx.note ?? categoryName(categories, tx.categoryId) ?? 'Expense'));
+  const when = formatDayTime(tx.occurredAt);
+  const meta = [to ? `${accountLabel(from, banks)} → ${accountLabel(to, banks)}` : accountLabel(from, banks), sourceLabel[tx.source], when].join(' · ');
+  return (
+    <TransactionRow
+      merchant={title}
+      meta={meta}
+      minor={tx.amountMinor}
+      currency={tx.currency}
+      direction={tx.direction}
+      logo={{ label: accountChip(from, banks), tone: tx.direction === 'in' ? 'nile' : from?.kind === 'cash' ? 'neutral' : 'lapis' }}
+      onPress={() => router.push({ pathname: '/transaction/[id]', params: { id: tx.id } })}
+    />
+  );
+}
