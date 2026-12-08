@@ -86,7 +86,7 @@ export function useTransaction(id: string | undefined) {
 
 function useInvalidateMoney() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: moneyKeys.all });
+  return () => Promise.all([qc.invalidateQueries({ queryKey: moneyKeys.all }), qc.invalidateQueries({ queryKey: ['dashboard'] })]);
 }
 
 export function useCreateTransaction() {

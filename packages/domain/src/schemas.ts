@@ -570,36 +570,50 @@ export const settings = z.object({
 export const settingsPatch = settings.partial();
 
 // ---------- Overview (GET /dashboard) ----------
+const tone = z.enum(["nile", "brass", "coral", "lapis"]);
+
+/** A row in the "Today" list, already worded for display. */
+export const agendaItem = z.object({
+  kind: z.enum(["work", "reminder", "bill"]),
+  id: id.nullable(),
+  title: z.string(),
+  /** "9:00 to 17:00 · day 6 of 22", "Reminder at 15:00", "Due in 3 days · 690 EGP" */
+  detail: z.string(),
+  tone,
+});
+
+export const dashboardTask = z.object({
+  id,
+  title: z.string(),
+  /** "Freelance · due 15:00", "Out Of The Box · overdue since Monday" */
+  meta: z.string(),
+  overdue: z.boolean(),
+  done: z.boolean(),
+});
+
 export const dashboard = z.object({
   today: dateString,
-  allowance: z.object({
-    allowanceMinor: minor,
-    remainingMinor: minor,
-    daysLeft: z.number().int(),
-    savingsMinor: minor,
-    days: z.array(
-      z.object({ date: dateString, state: z.enum(["under", "over", "today", "future"]), allowanceMinor: minor, spentMinor: minor }),
-    ),
-  }),
+  /** Hour of day in your timezone, for "Good morning" */
+  hour: z.number().int(),
+  allowance: safeToSpend,
   money: z.object({
+    currency,
     spentMinor: minor,
     spendableMinor: minor,
-    savingRatePercent: z.number(),
-    topCategories: z.array(z.object({ categoryId: id.nullable(), name: z.string(), spentMinor: minor, sharePercent: z.number() })),
+    savingRatePercent: z.number().int(),
+    topCategories: z.array(categorySpend),
   }),
   reviewCount: z.number().int(),
   newMessages: z.object({ count: z.number().int(), latest: z.array(contactMessage) }),
-  agenda: z.object({
-    workDays: z.array(z.object({ jobName: z.string(), detail: z.string() })),
-    reminders: z.array(reminder),
-    billsDue: z.array(subscription),
-  }),
-  tasksToday: z.array(task),
+  agenda: z.array(agendaItem),
+  tasksToday: z.array(dashboardTask),
   learning: z.object({
     done: z.number().int(),
     total: z.number().int(),
     minutesThisWeek: z.number().int(),
-    phases: z.array(z.object({ phase: z.number().int(), name: z.string(), done: z.number().int(), total: z.number().int() })),
+    phases: z.array(z.object({ phase: z.number().int(), name: z.string(), done: z.number().int(), total: z.number().int(), started: z.boolean() })),
+    /** Course in progress, for "Now: ..." */
+    current: z.object({ id, title: z.string(), notes: z.string().nullable() }).nullable(),
   }),
   savingsGoals: z.array(savingsGoal),
 });
@@ -667,4 +681,6 @@ export type ApiKeyCreated = z.infer<typeof apiKeyCreated>;
 export type Settings = z.infer<typeof settings>;
 export type SettingsPatch = z.input<typeof settingsPatch>;
 export type Dashboard = z.infer<typeof dashboard>;
+export type AgendaItem = z.infer<typeof agendaItem>;
+export type DashboardTask = z.infer<typeof dashboardTask>;
 export type List<T> = { items: T[]; nextCursor: string | null };

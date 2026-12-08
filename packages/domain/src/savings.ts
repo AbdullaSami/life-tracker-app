@@ -4,7 +4,8 @@
  *   "Reached by Aug 2027 at 2,000 EGP a month"
  *   "Reached by Mar 2028; 3,000 a month gets you there by Jun 2027"
  */
-import { addMonths, monthStart, type IsoDate } from "./dates";
+import { addMonths, formatShortMonth, monthStart, type IsoDate } from "./dates";
+import { formatMoney } from "./money";
 
 export interface GoalInput {
   targetMinor: number;
@@ -51,4 +52,25 @@ export function projectGoal(goal: GoalInput, today: IsoDate): GoalProjection {
 
 function roundUpTo(value: number, step: number): number {
   return Math.ceil(value / step) * step;
+}
+
+/**
+ * One line under a savings goal:
+ *   "Reached by Aug 2027 at 2,000 EGP a month"
+ *   "Reached by Mar 2028; 3,000 a month gets you there by Jun 2027"
+ */
+export function describeGoal(g: {
+  progressPercent: number;
+  expectedFinishOn: IsoDate | null;
+  neededMonthlyMinor: number | null;
+  targetDate: IsoDate | null;
+  monthlyMinor: number;
+  currency: string;
+}): string {
+  if (g.progressPercent >= 100) return "Reached";
+  if (!g.expectedFinishOn) return g.targetDate ? `Set a monthly amount to reach it by ${formatShortMonth(g.targetDate)}` : "Set a monthly amount to see when you reach it";
+  if (g.neededMonthlyMinor && g.targetDate) {
+    return `Reached by ${formatShortMonth(g.expectedFinishOn)}; ${formatMoney(g.neededMonthlyMinor, g.currency, { currency: false })} a month gets you there by ${formatShortMonth(g.targetDate)}`;
+  }
+  return `Reached by ${formatShortMonth(g.expectedFinishOn)} at ${formatMoney(g.monthlyMinor, g.currency)} a month`;
 }

@@ -137,3 +137,38 @@ export function formatDayTime(iso: string, tz: string = DEFAULT_TIMEZONE): strin
   const p = Object.fromEntries(f.formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
   return `${Number(p.day)} ${MONTHS_SHORT[Number(p.month) - 1]}, ${p.hour}:${p.minute}`;
 }
+
+const hmFmt = new Map<string, Intl.DateTimeFormat>();
+/** "15:00" in tz (24-hour, as in the design) */
+export function formatTime(iso: string, tz: string = DEFAULT_TIMEZONE): string {
+  let f = hmFmt.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    hmFmt.set(tz, f);
+  }
+  return f.format(new Date(iso));
+}
+
+/** Hour of day (0-23) in tz */
+export function hourIn(tz: string = DEFAULT_TIMEZONE, now: Date = new Date()): number {
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(now));
+}
+
+/** "09:00" -> "9:00" (schedule times as the design writes them) */
+export function trimHour(hhmm: string): string {
+  return hhmm.replace(/^0(\d)/, "$1");
+}
+
+export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+
+/** Sunday on or before d (weeks start on Sunday, like the calendars) */
+export function weekStart(d: IsoDate): IsoDate {
+  return addDays(d, -weekday(d));
+}
+
+/** "Monday" within the last 6 days, else "1 Dec" */
+export function sinceLabel(d: IsoDate, today: IsoDate): string {
+  const ago = daysBetween(d, today);
+  if (ago === 1) return "yesterday";
+  return ago > 1 && ago < 7 ? WEEKDAYS[weekday(d)]! : formatDayMonth(d);
+}

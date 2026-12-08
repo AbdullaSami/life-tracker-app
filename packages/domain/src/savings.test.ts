@@ -57,3 +57,16 @@ describe("short month names", async () => {
     expect(formatDayTime("2026-09-08T10:05:00.000Z", "Africa/Cairo")).toBe("8 Sep, 13:05");
   });
 });
+
+describe("agenda wording helpers", async () => {
+  const { formatTime, trimHour, weekStart, sinceLabel, hourIn } = await import("./dates");
+  it("formats times, week start and 'since' labels", () => {
+    expect(formatTime("2026-12-08T13:00:00.000Z", "Africa/Cairo")).toBe("15:00");
+    expect(trimHour("09:00")).toBe("9:00");
+    expect(weekStart("2026-12-08")).toBe("2026-12-06");
+    expect(sinceLabel("2026-12-07", "2026-12-08")).toBe("yesterday");
+    expect(sinceLabel("2026-12-03", "2026-12-08")).toBe("Thursday");
+    expect(sinceLabel("2026-11-20", "2026-12-08")).toBe("20 Nov");
+    expect(hourIn("Africa/Cairo", new Date("2026-12-08T05:30:00Z"))).toBe(7);
+  });
+});

@@ -32,6 +32,7 @@ export function useResolveReview() {
     onSettled: () => {
       qc.invalidateQueries({ queryKey: reviewKeys.inbox });
       qc.invalidateQueries({ queryKey: moneyKeys.all });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 }

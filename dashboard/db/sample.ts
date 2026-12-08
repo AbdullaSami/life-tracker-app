@@ -89,6 +89,33 @@ async function main() {
     const g = guessFromSms(w.body);
     await db.insert(schema.smsMessages).values({ sender: w.sender, bankId: w.bankId, body: w.body, receivedAt: w.at, dedupeHash: `sample-${i}`, status: "needs_review", suggestion: { direction: g.direction, amountMinor: g.amountMinor, currency: g.currency, merchant: g.merchant, last4: g.last4, balanceMinor: g.balanceMinor, accountId: w.accountId, categoryId: g.merchant ? cats["Shopping"] : cats["Freelance"], from: "guess", reason: "No rule matched" } });
   }
+
+  // Overview / Home: a reminder, a bill due soon, tasks, sample courses and portfolio messages
+  const at15 = at(today, 15);
+  await db.insert(schema.reminders).values({ title: "Call with Silver Screen client", dueAt: at15 });
+  await db.insert(schema.subscriptions).values([
+    { name: "Internet bill, WE", kind: "bill", amountMinor: 69_000, nextDueOn: addDays(today, 3), accountId: cib!.id, categoryId: cats["Bills & internet"] ?? null, merchantMatch: "WE" },
+  ]);
+  const [freelance, ootb] = await db.insert(schema.projects).values([{ name: "Silver Screen website", area: "freelance" }, { name: "Out Of The Box", area: "work" }]).returning();
+  await db.insert(schema.tasks).values([
+    { title: "Send Silver Screen homepage draft", projectId: freelance!.id, dueAt: at15 },
+    { title: "Fix treasury balance report", projectId: ootb!.id, dueAt: at(addDays(today, -1), 10) },
+    { title: "Reply to Sara Mansour", projectId: freelance!.id, dueAt: at(today, 18) },
+  ]);
+  const courseRows = await db.insert(schema.courses).values([
+    { phase: 1, phaseName: "CS foundations", position: 1, title: "Computer science basics", status: "done" },
+    { phase: 1, phaseName: "CS foundations", position: 2, title: "Data structures", status: "done" },
+    { phase: 1, phaseName: "CS foundations", position: 3, title: "Algorithms", status: "done" },
+    { phase: 1, phaseName: "CS foundations", position: 4, title: "Master the Coding Interview", status: "in_progress", notes: "Section 7 of 18" },
+    { phase: 2, phaseName: "Engineering craft", position: 1, title: "Clean code" },
+    { phase: 3, phaseName: "Data and security", position: 1, title: "Databases" },
+    { phase: 4, phaseName: "Systems and infrastructure", position: 1, title: "Networking" },
+  ]).returning();
+  await db.insert(schema.studySessions).values({ courseId: courseRows[3]!.id, minutes: 270, studiedOn: today });
+  await db.insert(schema.contactMessages).values([
+    { name: "Omar Khaled", email: "omar@example.com", projectType: "Landing page for a property launch", budget: "5,000 SAR", body: "We are launching a compound in Riyadh next month and need a fast landing page…", createdAt: at(addDays(today, -1), 18) },
+    { name: "Sara Mansour", email: "sara@example.com", projectType: "Website for a dental clinic", budget: "20–40k EGP", body: "Hi Abdulla, I saw your portfolio and we need a booking site in Arabic and English…", createdAt: at(today, 10, 24) },
+  ]);
   console.log(`Sample month added: ${rows.length} transactions, 5 budgets, 2 savings goals.`);
 }
 

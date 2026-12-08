@@ -1,20 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { formatMoney, formatShortMonth, parseAmountToMinor, type SavingsGoal } from "@life/domain";
+import { describeGoal, formatMoney, parseAmountToMinor, type SavingsGoal } from "@life/domain";
 import { Badge, Button, Drawer, Empty, Field, Input, Panel, ProgressBar } from "@/components/ui";
 import { deleteSavingsGoalAction, saveSavingsGoalAction } from "../actions";
-
-/** "Reached by Aug 2027 at 2,000 EGP a month" / "...; 3,000 a month gets you there by Jun 2027" */
-export function goalLine(g: SavingsGoal): string {
-  const per = formatMoney(g.monthlyMinor, g.currency);
-  if (g.progressPercent >= 100) return "Reached";
-  if (!g.expectedFinishOn) return g.targetDate ? `Set a monthly amount to reach it by ${formatShortMonth(g.targetDate)}` : "Set a monthly amount to see when you reach it";
-  const base = `Reached by ${formatShortMonth(g.expectedFinishOn)} at ${per} a month`;
-  return g.neededMonthlyMinor && g.targetDate
-    ? `Reached by ${formatShortMonth(g.expectedFinishOn)}; ${formatMoney(g.neededMonthlyMinor, g.currency, { currency: false })} a month gets you there by ${formatShortMonth(g.targetDate)}`
-    : base;
-}
 
 export function SavingsGoals({ goals }: { goals: SavingsGoal[] }) {
   const [editing, setEditing] = useState<{ open: boolean; goal?: SavingsGoal; key: number }>({ open: false, key: 0 });
@@ -45,7 +34,7 @@ export function SavingsGoals({ goals }: { goals: SavingsGoal[] }) {
               </span>
             </div>
             <ProgressBar share={g.progressPercent} tone="brass" label={g.name} />
-            <span className="t-label muted">{goalLine(g)}</span>
+            <span className="t-label muted">{describeGoal(g)}</span>
           </button>
         ))}
       </div>
