@@ -1,0 +1,134 @@
+[
+  {
+    "phase": 1,
+    "phaseName": "CS foundations",
+    "title": "Discrete Mathematics for Computer Science",
+    "provider": "UC San Diego",
+    "platform": "Coursera",
+    "hours": 116
+  },
+  {
+    "phase": 1,
+    "phaseName": "CS foundations",
+    "title": "Master the Coding Interview: Data Structures + Algorithms",
+    "provider": "Andrei Neagoie",
+    "platform": "Udemy",
+    "hours": 20
+  },
+  {
+    "phase": 1,
+    "phaseName": "CS foundations",
+    "title": "Algorithms Specialization",
+    "provider": "Stanford · Tim Roughgarden",
+    "platform": "Coursera"
+  },
+  {
+    "phase": 1,
+    "phaseName": "CS foundations",
+    "title": "Nand to Tetris, Part I",
+    "provider": "Hebrew University",
+    "platform": "Coursera",
+    "hours": 40
+  },
+  {
+    "phase": 1,
+    "phaseName": "CS foundations",
+    "title": "Nand to Tetris, Part II (optional)",
+    "provider": "Hebrew University",
+    "platform": "Coursera",
+    "hours": 100
+  },
+  {
+    "phase": 1,
+    "phaseName": "CS foundations",
+    "title": "Operating Systems and You",
+    "provider": "Google",
+    "platform": "Coursera",
+    "hours": 30
+  },
+  {
+    "phase": 1,
+    "phaseName": "CS foundations",
+    "title": "The Bits and Bytes of Computer Networking",
+    "provider": "Google",
+    "platform": "Coursera",
+    "hours": 22
+  },
+  {
+    "phase": 2,
+    "phaseName": "Engineering craft",
+    "title": "Clean Code",
+    "provider": "Maximilian Schwarzmüller",
+    "platform": "Udemy",
+    "hours": 7
+  },
+  {
+    "phase": 2,
+    "phaseName": "Engineering craft",
+    "title": "Software Design and Architecture",
+    "provider": "University of Alberta",
+    "platform": "Coursera",
+    "hours": 52
+  },
+  {
+    "phase": 2,
+    "phaseName": "Engineering craft",
+    "title": "The Git & Github Bootcamp",
+    "provider": "Colt Steele",
+    "platform": "Udemy",
+    "hours": 17
+  },
+  {
+    "phase": 2,
+    "phaseName": "Engineering craft",
+    "title": "Understanding TypeScript",
+    "provider": "Maximilian Schwarzmüller",
+    "platform": "Udemy",
+    "hours": 23
+  },
+  {
+    "phase": 3,
+    "phaseName": "Data and security",
+    "title": "SQL and PostgreSQL: The Complete Developer's Guide",
+    "provider": "Stephen Grider",
+    "platform": "Udemy",
+    "hours": 22
+  },
+  {
+    "phase": 3,
+    "phaseName": "Data and security",
+    "title": "Secure Coding Practices",
+    "provider": "UC Davis",
+    "platform": "Coursera"
+  },
+  {
+    "phase": 4,
+    "phaseName": "Systems and infrastructure",
+    "title": "Docker & Kubernetes: The Practical Guide",
+    "provider": "Maximilian Schwarzmüller",
+    "platform": "Udemy",
+    "hours": 24
+  },
+  {
+    "phase": 4,
+    "phaseName": "Systems and infrastructure",
+    "title": "Software Architecture & Design of Large Scale Systems",
+    "provider": "Michael Pogrebinsky",
+    "platform": "Udemy",
+    "hours": 8
+  },
+  {
+    "phase": 4,
+    "phaseName": "Systems and infrastructure",
+    "title": "Mastering the System Design Interview",
+    "provider": "Frank Kane",
+    "platform": "Udemy"
+  },
+  {
+    "phase": 4,
+    "phaseName": "Systems and infrastructure",
+    "title": "Ultimate AWS Certified Solutions Architect Associate",
+    "provider": "Stephane Maarek",
+    "platform": "Udemy"
+  }
+]

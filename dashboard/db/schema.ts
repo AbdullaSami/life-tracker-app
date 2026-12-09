@@ -63,6 +63,8 @@ export const settings = pgTable("settings", {
   expectedMonthlyIncomeMinor: money("expected_monthly_income_minor").notNull().default(0),
   /** { money: true, subscriptions: true, ... } */
   notifications: jsonb("notifications").$type<Partial<Record<E.NotificationModule, boolean>>>().notNull().default({}),
+  /** Learning goal: 6 hours a week */
+  studyGoalMinutesPerWeek: integer("study_goal_minutes_per_week").notNull().default(360),
   updatedAt: updatedAt(),
 });
 
@@ -356,8 +358,15 @@ export const courses = pgTable(
     phaseName: text("phase_name").notNull(),
     position: smallint("position").notNull(),
     title: text("title").notNull(),
+    /** Who teaches it: "Andrei Neagoie", "UC San Diego" */
     provider: text("provider"),
+    /** Where: "Udemy", "Coursera" */
+    platform: text("platform"),
     url: text("url"),
+    /** Estimated length; null when the course gives none */
+    hours: smallint("hours"),
+    sectionsDone: smallint("sections_done"),
+    sectionsTotal: smallint("sections_total"),
     status: courseStatus("status").notNull().default("not_started"),
     notes: text("notes"),
     updatedAt: updatedAt(),
@@ -416,7 +425,11 @@ export const reminders = pgTable(
     notes: text("notes"),
     dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
     repeat: reminderRepeat("repeat").notNull().default("none"),
+    /** Weekly: the weekdays it repeats on (0 = Sunday); null = the weekday of due_at */
+    repeatDays: smallint("repeat_days").array(),
     taskId: uuid("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    jobId: uuid("job_id").references(() => jobs.id, { onDelete: "cascade" }),
     subscriptionId: uuid("subscription_id").references(() => subscriptions.id, { onDelete: "cascade" }),
     courseId: uuid("course_id").references(() => courses.id, { onDelete: "cascade" }),
     done: boolean("done").notNull().default(false),

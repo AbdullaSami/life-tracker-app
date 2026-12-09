@@ -23,6 +23,6 @@ export function useToggleTask() {
       return { before };
     },
     onError: (_e, _v, ctx) => ctx?.before && qc.setQueryData(dashboardKey, ctx.before),
-    onSettled: () => qc.invalidateQueries({ queryKey: dashboardKey }),
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: dashboardKey }), qc.invalidateQueries({ queryKey: ['tasks'] })]),
   });
 }

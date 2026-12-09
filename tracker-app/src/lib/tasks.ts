@@ -1,0 +1,81 @@
+/**
+ * Tasks and projects for the iOS app (TanStack Query, cached on the device for offline use).
+ */
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ProjectInput, ProjectPatch, Task, TaskInput, TaskPatch } from '@life/domain';
+import { useApi } from './api';
+import { dashboardKey } from './dashboard';
+
+export const taskKeys = {
+  all: ['tasks'] as const,
+  list: ['tasks', 'list'] as const,
+  projects: ['tasks', 'projects'] as const,
+};
+
+/** Phone timezone: tasks are due "today" where you are. */
+export const phoneTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** Open tasks plus those done in the last 7 days. */
+export function useTasks() {
+  const api = useApi();
+  return useQuery({ queryKey: taskKeys.list, queryFn: async () => (await api.tasks.list()).items });
+}
+
+export function useProjects() {
+  const api = useApi();
+  return useQuery({ queryKey: taskKeys.projects, queryFn: async () => (await api.projects.list()).items });
+}
+
+export function useTask(id: string | undefined) {
+  const list = useTasks();
+  return { ...list, data: id ? list.data?.find((t) => t.id === id) : undefined };
+}
+
+function useInvalidate() {
+  const qc = useQueryClient();
+  return () => Promise.all([qc.invalidateQueries({ queryKey: taskKeys.all }), qc.invalidateQueries({ queryKey: dashboardKey })]);
+}
+
+/** Tick a task done or back: the list updates at once and rolls back if saving fails. */
+export function useSetTaskDone() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, done }: { id: string; done: boolean }) => api.tasks.update(id, { status: done ? 'done' : 'todo' }),
+    onMutate: async ({ id, done }) => {
+      await qc.cancelQueries({ queryKey: taskKeys.list });
+      const before = qc.getQueryData<Task[]>(taskKeys.list);
+      qc.setQueryData<Task[]>(taskKeys.list, (ts) =>
+        ts?.map((t) => (t.id === id ? { ...t, status: done ? 'done' : 'todo', completedAt: done ? new Date().toISOString() : null } : t)),
+      );
+      return { before };
+    },
+    onError: (_e, _v, ctx) => ctx?.before && qc.setQueryData(taskKeys.list, ctx.before),
+    onSettled: invalidate,
+  });
+}
+
+export function useSaveTask() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: TaskInput | TaskPatch }) => (id ? api.tasks.update(id, input) : api.tasks.create(input as TaskInput)),
+    onSettled: invalidate,
+  });
+}
+
+export function useDeleteTask() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: (id: string) => api.tasks.remove(id), onSettled: invalidate });
+}
+
+export function useSaveProject() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: ProjectInput | ProjectPatch }) => (id ? api.projects.update(id, input) : api.projects.create(input as ProjectInput)),
+    onSettled: invalidate,
+  });
+}

@@ -11,6 +11,7 @@ function toApi(row: typeof schema.settings.$inferSelect): Settings {
     timezone: row.timezone,
     expectedMonthlyIncomeMinor: row.expectedMonthlyIncomeMinor,
     notifications: { ...defaultNotifications, ...row.notifications },
+    studyGoalMinutesPerWeek: row.studyGoalMinutesPerWeek,
   };
 }
 

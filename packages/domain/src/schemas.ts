@@ -511,11 +511,12 @@ export const project = z.object({
   openTaskCount: z.number().int(),
 });
 export const projectInput = z.object({
-  name: z.string().min(1).max(120),
+  name: z.string().trim().min(1).max(120),
   area: z.enum(E.projectAreas),
   status: z.enum(E.projectStatuses).default("active"),
   dueOn: dateString.nullable().optional(),
 });
+export const projectPatch = patchOf(projectInput);
 export const task = z.object({
   id,
   projectId: id.nullable(),
@@ -528,13 +529,18 @@ export const task = z.object({
 });
 export const taskInput = z.object({
   projectId: id.nullable().optional(),
-  title: z.string().min(1).max(200),
+  title: z.string().trim().min(1).max(200),
   notes: z.string().max(5000).nullable().optional(),
   status: z.enum(E.taskStatuses).default("todo"),
   priority: z.enum(E.taskPriorities).default("normal"),
   dueAt: timestamp.nullable().optional(),
 });
 export const taskPatch = patchOf(taskInput);
+/** Open tasks, plus tasks done in the last `doneDays` days (7 by default: the board's "Done this week"). */
+export const taskQuery = z.object({
+  project: id.optional(),
+  doneDays: z.coerce.number().int().min(0).max(365).default(7),
+});
 
 // ---------- Learning ----------
 export const course = z.object({
@@ -543,8 +549,15 @@ export const course = z.object({
   phaseName: z.string(),
   position: z.number().int(),
   title: z.string(),
+  /** Who teaches it: "Andrei Neagoie", "UC San Diego" */
   provider: z.string().nullable(),
+  /** Where: "Udemy", "Coursera" */
+  platform: z.string().nullable(),
   url: z.string().nullable(),
+  /** Estimated length in hours; null when the course page gives none */
+  hours: z.number().int().nullable(),
+  sectionsDone: z.number().int().nullable(),
+  sectionsTotal: z.number().int().nullable(),
   status: z.enum(E.courseStatuses),
   notes: z.string().nullable(),
   minutesLogged: z.number().int(),
@@ -552,19 +565,38 @@ export const course = z.object({
 export const coursePatch = z.object({
   status: z.enum(E.courseStatuses).optional(),
   notes: z.string().max(5000).nullable().optional(),
+  url: z.url().max(500).nullable().optional(),
+  hours: z.number().int().min(1).max(2000).nullable().optional(),
+  sectionsDone: z.number().int().min(0).max(1000).nullable().optional(),
+  sectionsTotal: z.number().int().min(1).max(1000).nullable().optional(),
 });
 export const studySession = z.object({ id, courseId: id, minutes: z.number().int(), studiedOn: dateString, note: z.string().nullable() });
 export const studySessionInput = z.object({
   courseId: id,
   minutes: z.number().int().min(1).max(24 * 60),
+  /** Defaults to today in your timezone */
   studiedOn: dateString.optional(),
   note: z.string().max(500).nullable().optional(),
+});
+export const studySessionQuery = z.object({ course: id.optional(), limit: z.coerce.number().int().min(1).max(200).default(50) });
+export const learningSummary = z.object({
+  today: dateString,
+  done: z.number().int(),
+  total: z.number().int(),
+  minutesThisWeek: z.number().int(),
+  goalMinutesPerWeek: z.number().int(),
+  /** Estimated hours left in courses not done yet (estimate minus time logged) */
+  knownHoursLeft: z.number().int(),
+  /** Courses not done that have no estimate */
+  withoutEstimate: z.number().int(),
+  /** The course in progress studied most recently */
+  current: z.object({ id, title: z.string(), progress: z.string().nullable() }).nullable(),
 });
 
 // ---------- Work days ----------
 export const weeklySchedule = z.object({
   /** 0 = Sunday */
-  days: z.array(z.number().int().min(0).max(6)),
+  days: z.array(z.number().int().min(0).max(6)).max(7),
   start: z.string().regex(/^\d{2}:\d{2}$/),
   end: z.string().regex(/^\d{2}:\d{2}$/),
 });
@@ -577,39 +609,88 @@ export const job = z.object({
   active: z.boolean(),
 });
 export const jobInput = z.object({
-  name: z.string().min(1).max(80),
+  name: z.string().trim().min(1).max(80),
   kind: z.enum(E.jobKinds),
   color: hexColor.nullable().optional(),
   schedule: weeklySchedule.nullable().optional(),
 });
+export const jobPatch = patchOf(jobInput).extend({ active: z.boolean().optional() });
 export const workDay = z.object({ id, jobId: id, day: dateString, status: z.enum(E.workDayStatuses), note: z.string().nullable() });
+/** PUT /work-days/:date. status null clears the mark: the day follows the job's schedule again. */
 export const workDayInput = z.object({
   jobId: id,
-  day: dateString,
-  status: z.enum(E.workDayStatuses),
+  status: z.enum(E.workDayStatuses).nullable(),
   note: z.string().max(500).nullable().optional(),
 });
+export const workMonthQuery = z.object({ month: z.string().regex(/^\d{4}-\d{2}(-\d{2})?$/).optional() });
+export const workJobMonth = z.object({
+  job,
+  /** Every day of the month with a state: explicit marks, scheduled days up to today as worked, the rest off */
+  days: z.record(dateString, z.enum(E.workDayStatuses)),
+  /** Days you marked yourself (the rest follow the schedule) */
+  marked: z.array(dateString),
+  notes: z.record(dateString, z.string()),
+  worked: z.number().int(),
+  /** Work days in the month: scheduled days minus leave, holidays and days off, plus extra days worked */
+  planned: z.number().int(),
+  leave: z.array(dateString),
+  holidays: z.array(dateString),
+  hours: z.number().nullable(),
+  /** "6 of 22 days · 1 leave", "4 evenings · 12 h", "3 days · Silver Screen" */
+  summary: z.string(),
+});
+export const workMonth = z.object({ month: dateString, today: dateString, jobs: z.array(workJobMonth) });
 
 // ---------- Reminders and push ----------
+export const reminderLinkKinds = ["task", "project", "subscription", "course", "job"] as const;
 export const reminder = z.object({
   id,
   title: z.string(),
   notes: z.string().nullable(),
   dueAt: timestamp,
   repeat: z.enum(E.reminderRepeats),
+  /** Weekly reminders: the weekdays it repeats on (0 = Sunday). Null = the weekday of dueAt. */
+  repeatDays: z.array(z.number().int().min(0).max(6)).nullable(),
   taskId: id.nullable(),
+  projectId: id.nullable(),
   subscriptionId: id.nullable(),
   courseId: id.nullable(),
+  jobId: id.nullable(),
+  /** What it is linked to, worded: { kind: "project", label: "Silver Screen site" } */
+  linkedTo: z.object({ kind: z.enum(reminderLinkKinds), id, label: z.string() }).nullable(),
   done: z.boolean(),
+  lastSentAt: timestamp.nullable(),
 });
-export const reminderInput = z.object({
-  title: z.string().min(1).max(200),
+const reminderFields = {
+  title: z.string().trim().min(1).max(200),
   notes: z.string().max(2000).nullable().optional(),
   dueAt: timestamp,
   repeat: z.enum(E.reminderRepeats).default("none"),
+  repeatDays: z.array(z.number().int().min(0).max(6)).min(1).max(7).nullable().optional(),
   taskId: id.nullable().optional(),
+  projectId: id.nullable().optional(),
   subscriptionId: id.nullable().optional(),
   courseId: id.nullable().optional(),
+  jobId: id.nullable().optional(),
+};
+const oneLink = (r: Partial<Record<"taskId" | "projectId" | "subscriptionId" | "courseId" | "jobId", string | null>>) =>
+  [r.taskId, r.projectId, r.subscriptionId, r.courseId, r.jobId].filter(Boolean).length <= 1;
+export const reminderInput = z.object(reminderFields).refine(oneLink, { message: "Link a reminder to one thing at most" });
+export const reminderPatch = z
+  .object(reminderFields)
+  .partial()
+  .extend({ done: z.boolean().optional() })
+  .refine(oneLink, { message: "Link a reminder to one thing at most" });
+export const reminderQuery = z.object({ done: z.enum(["true", "false"]).optional() });
+/** Bill and trial alerts made from Subscriptions and bills (sent by the daily cron, 3 days ahead). */
+export const autoReminder = z.object({
+  kind: z.enum(["bill", "trial"]),
+  subscriptionId: id,
+  title: z.string(),
+  /** Day the push goes out */
+  on: dateString,
+  /** "690 EGP", "amount varies" */
+  detail: z.string(),
 });
 export const pushTokenInput = z.object({
   token: z.string().min(1).max(300),
@@ -640,6 +721,7 @@ export const settings = z.object({
   timezone: z.string(),
   expectedMonthlyIncomeMinor: minor,
   notifications: z.record(z.enum(E.notificationModules), z.boolean()),
+  studyGoalMinutesPerWeek: z.number().int().min(0).max(100 * 60),
 });
 export const settingsPatch = settings.partial();
 
@@ -742,6 +824,17 @@ export type MessageView = (typeof messageViews)[number];
 export type MessageCounts = z.infer<typeof messageCounts>;
 export type Project = z.infer<typeof project>;
 export type ProjectInput = z.input<typeof projectInput>;
+export type ProjectPatch = z.input<typeof projectPatch>;
+export type TaskQuery = z.input<typeof taskQuery>;
+export type StudySessionQuery = z.input<typeof studySessionQuery>;
+export type LearningSummary = z.infer<typeof learningSummary>;
+export type JobPatch = z.input<typeof jobPatch>;
+export type WorkJobMonth = z.infer<typeof workJobMonth>;
+export type WorkMonth = z.infer<typeof workMonth>;
+export type ReminderPatch = z.input<typeof reminderPatch>;
+export type ReminderQuery = z.input<typeof reminderQuery>;
+export type ReminderLinkKind = (typeof reminderLinkKinds)[number];
+export type AutoReminder = z.infer<typeof autoReminder>;
 export type Task = z.infer<typeof task>;
 export type TaskInput = z.input<typeof taskInput>;
 export type TaskPatch = z.input<typeof taskPatch>;

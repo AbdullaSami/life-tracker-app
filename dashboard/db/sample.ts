@@ -4,7 +4,7 @@
  *   DATABASE_URL=pglite:./.data/db npm run db:sample
  */
 import { sql } from "drizzle-orm";
-import { addDays, addMonths, monthStart, todayIn } from "@life/domain";
+import { addDays, addMonths, dayStartIso, monthStart, todayIn, weekStart } from "@life/domain";
 import * as schema from "./schema";
 import { openPglite } from "./pglite";
 import { guessFromSms } from "@life/sms-parser";
@@ -92,7 +92,6 @@ async function main() {
 
   // Overview / Home: a reminder, a bill due soon, tasks, sample courses and portfolio messages
   const at15 = at(today, 15);
-  await db.insert(schema.reminders).values({ title: "Call with Silver Screen client", dueAt: at15 });
   // Subscriptions and bills as in the handoff: Netflix matched from the 1st's SMS at a new price
   const subRow = (name: string, kind: "bill" | "subscription", amount: number, due: string, extra: Partial<typeof schema.subscriptions.$inferInsert> = {}) => ({
     name,
@@ -123,22 +122,70 @@ async function main() {
   const weTx = txOf("WE");
   if (weTx) payments.push({ subscriptionId: sub("Internet, WE").id, transactionId: weTx.id, amountMinor: 69_000, paidOn: day(1), dueOn: addMonths(addDays(today, 3), -1), matched: true });
   await db.insert(schema.subscriptionPayments).values(payments);
-  const [freelance, ootb] = await db.insert(schema.projects).values([{ name: "Silver Screen website", area: "freelance" }, { name: "Out Of The Box", area: "work" }]).returning();
+  // Projects and tasks (life-app-ui tasks screens)
+  const [silver, lifeApp, crm, ootb, bills, learningProject] = await db
+    .insert(schema.projects)
+    .values([
+      { name: "Silver Screen site", area: "freelance", dueOn: addDays(today, 20) },
+      { name: "Life app", area: "personal" },
+      { name: "Shipping CRM", area: "freelance" },
+      { name: "Out Of The Box", area: "work" },
+      { name: "Bills", area: "personal" },
+      { name: "Learning", area: "learning" },
+    ])
+    .returning();
+  const midnight = (d: string) => new Date(dayStartIso(d, "Africa/Cairo"));
+  const doneAt = (d: string) => ({ status: "done" as const, completedAt: at(d, 17) });
   await db.insert(schema.tasks).values([
-    { title: "Send Silver Screen homepage draft", projectId: freelance!.id, dueAt: at15 },
-    { title: "Fix treasury balance report", projectId: ootb!.id, dueAt: at(addDays(today, -1), 10) },
-    { title: "Reply to Sara Mansour", projectId: freelance!.id, dueAt: at(today, 18) },
+    { title: "Send Silver Screen homepage draft", projectId: silver!.id, dueAt: at15, status: "doing", priority: "high" },
+    { title: "Fix treasury balance report", projectId: ootb!.id, dueAt: midnight(addDays(today, -2)), status: "doing" },
+    { title: "Reply to Sara Mansour", projectId: silver!.id, dueAt: midnight(today), priority: "high" },
+    { title: "Finish Big O section", projectId: learningProject!.id, dueAt: midnight(today) },
+    { title: "Pay internet bill", projectId: bills!.id, dueAt: midnight(addDays(today, 2)) },
+    { title: "Design Settings → Banks", projectId: lifeApp!.id, dueAt: midnight(addDays(today, 2)) },
+    { title: "Quote for Omar Khaled landing page", projectId: silver!.id, dueAt: midnight(addDays(today, 1)) },
+    { title: "Write parser rules for NBE", projectId: lifeApp!.id, dueAt: midnight(addDays(today, 8)) },
+    { title: "Add export to the CRM", projectId: crm!.id },
+    { title: "Fix invoice PDF fonts", projectId: crm!.id, priority: "low" },
+    { title: "Life app design doc", projectId: lifeApp!.id, ...doneAt(addDays(today, -1)) },
+    { title: "Pay electricity bill", projectId: bills!.id, ...doneAt(addDays(today, -2)) },
+    { title: "Nand to Tetris, project 6", projectId: learningProject!.id, ...doneAt(addDays(today, -3)) },
   ]);
-  const courseRows = await db.insert(schema.courses).values([
-    { phase: 1, phaseName: "CS foundations", position: 1, title: "Computer science basics", status: "done" },
-    { phase: 1, phaseName: "CS foundations", position: 2, title: "Data structures", status: "done" },
-    { phase: 1, phaseName: "CS foundations", position: 3, title: "Algorithms", status: "done" },
-    { phase: 1, phaseName: "CS foundations", position: 4, title: "Master the Coding Interview", status: "in_progress", notes: "Section 7 of 18" },
-    { phase: 2, phaseName: "Engineering craft", position: 1, title: "Clean code" },
-    { phase: 3, phaseName: "Data and security", position: 1, title: "Databases" },
-    { phase: 4, phaseName: "Systems and infrastructure", position: 1, title: "Networking" },
-  ]).returning();
-  await db.insert(schema.studySessions).values({ courseId: courseRows[3]!.id, minutes: 270, studiedOn: today });
+
+  // Learning: progress on the 17 seeded courses
+  const courses = Object.fromEntries((await db.select().from(schema.courses)).map((c) => [c.title, c.id]));
+  const setCourse = (title: string, values: Partial<typeof schema.courses.$inferInsert>) =>
+    courses[title] ? db.update(schema.courses).set(values).where(sql`id = ${courses[title]}`) : Promise.resolve();
+  await setCourse("Nand to Tetris, Part I", { status: "done" });
+  await setCourse("Operating Systems and You", { status: "done" });
+  await setCourse("The Bits and Bytes of Computer Networking", { status: "done" });
+  await setCourse("Master the Coding Interview: Data Structures + Algorithms", { status: "in_progress", sectionsDone: 7, sectionsTotal: 18, notes: "Big O done. Arrays and hash tables next." });
+  const coding = courses["Master the Coding Interview: Data Structures + Algorithms"];
+  if (coding) {
+    const week = weekStart(today);
+    await db.insert(schema.studySessions).values([
+      { courseId: coding, minutes: 198, studiedOn: addDays(today, -20) },
+      { courseId: coding, minutes: 120, studiedOn: week },
+      { courseId: coding, minutes: 90, studiedOn: today < addDays(week, 1) ? week : addDays(week, 1) },
+      { courseId: coding, minutes: 60, studiedOn: today },
+    ]);
+  }
+
+  // Work days: leave and a holiday for Splendid Ads, freelance days with what they were for
+  const jobs = Object.fromEntries((await db.select().from(schema.jobs)).map((j) => [j.name, j.id]));
+  const marks: (typeof schema.workDays.$inferInsert)[] = [];
+  if (jobs["Splendid Ads"]) marks.push({ jobId: jobs["Splendid Ads"], day: addDays(first, 23), status: "leave" }, { jobId: jobs["Splendid Ads"], day: addDays(first, 24), status: "holiday", note: "Christmas" });
+  if (jobs.Freelance) for (const i of [1, 4, 6]) if (day(i) <= today) marks.push({ jobId: jobs.Freelance, day: day(i), status: "worked", note: "Silver Screen" });
+  if (marks.length) await db.insert(schema.workDays).values(marks).onConflictDoNothing();
+
+  // Reminders (bill and trial alerts come from subscriptions on their own)
+  await db.insert(schema.reminders).values([
+    { title: "Call with Silver Screen client", dueAt: at15, projectId: silver!.id },
+    { title: "Study session", dueAt: at(today, 20, 30), repeat: "weekly", repeatDays: [0, 1, 2, 3, 4], courseId: coding ?? null },
+    { title: "Send invoice to Out Of The Box", dueAt: at(addDays(today, 4), 9), repeat: "monthly", jobId: jobs["Out Of The Box"] ?? null },
+    { title: "Renew yourdomain.dev", notes: "One week before it expires", dueAt: at(addMonths(today, 3), 10) },
+  ]);
+
   const [site] = await db.insert(schema.contactSites).values({ domain: "yourdomain.dev", name: "Portfolio" }).returning();
   const msg = (name: string, email: string, body: string, createdAt: Date, extra: Partial<typeof schema.contactMessages.$inferInsert> = {}) => ({ siteId: site!.id, name, email, body, createdAt, page: "/contact", ...extra });
   await db.insert(schema.contactMessages).values([
@@ -148,7 +195,7 @@ async function main() {
     msg("Youssef Adel", "youssef@example.com", "Did you build the shipping CRM on your portfolio alone or with a team? We have something similar…", at(addDays(today, -10), 16), { projectType: "Question about your Laravel CRM work", status: "replied" }),
     msg("Cheap SEO", "seo@example.com", "Rank #1 on Google http://a.example http://b.example http://c.example http://d.example", at(addDays(today, -2), 3), { status: "spam" }),
   ]);
-  console.log(`Sample month added: ${rows.length} transactions, 5 budgets, 2 savings goals.`);
+  console.log(`Sample month added: ${rows.length} transactions, 5 budgets, 2 savings goals, 13 tasks, 4 reminders.`);
 }
 
 main()

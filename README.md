@@ -74,6 +74,22 @@ In development, http://localhost:3000/design-system shows every web component wi
 - A new message sends the push "New message from Sara via Portfolio"; tapping it opens the message on the iPhone.
   "Turn into a project" adds a freelance project and a first task "Reply to Sara" due today.
 
+## Tasks, learning, work days and reminders
+
+- **Tasks:** the dashboard board moves a task between To do, Doing and Done when you drag its card (or open it and
+  change the status). The iPhone Tasks tab shows Today (with overdue), Upcoming and Projects. A task with no time is
+  due "on that day" (stored as local midnight).
+- **Learning:** `npm run db:seed` adds the 17 courses from `dashboard/db/seed-data/courses.json` (the Software
+  Engineering Skills Comeback Plan sheet). Logging time on a course that has not started moves it to in progress.
+  The weekly goal is 6 hours (`settings.study_goal_minutes_per_week`).
+- **Work days:** days on a job's weekly schedule count as worked unless you mark them off, leave or holiday;
+  freelance days count only when marked, with a note saying what they were for.
+- **Reminders:** `GET /api/v1/cron/reminders` (every 15 minutes in `dashboard/vercel.json`, with `CRON_SECRET`)
+  pushes each due reminder. One-time reminders are then done; repeating ones move to their next time, and missed
+  ones are skipped instead of sent in a burst. Vercel's Hobby plan runs cron jobs once a day at most: on Hobby,
+  call that URL every 15 minutes from another scheduler (with the `Authorization: Bearer CRON_SECRET` header), or
+  move to Pro. Bill and trial reminders come from Subscriptions and bills on their own.
+
 ## iPhone Shortcuts
 
 Bank SMS and "Log cash expense" are set up once on the iPhone: see [docs/shortcuts.md](docs/shortcuts.md).

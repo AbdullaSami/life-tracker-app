@@ -142,22 +142,45 @@ export function createApiClient(opts: ApiClientOptions) {
     },
     contactSites: crud<T.ContactSite, T.ContactSiteInput, T.ContactSitePatch>("/contact-sites"),
 
-    projects: crud<T.Project, T.ProjectInput>("/projects"),
-    tasks: crud<T.Task, T.TaskInput, T.TaskPatch>("/tasks"),
+    projects: crud<T.Project, T.ProjectInput, T.ProjectPatch>("/projects"),
+    tasks: {
+      ...crud<T.Task, T.TaskInput, T.TaskPatch>("/tasks"),
+      /** Open tasks plus those done in the last doneDays (7) days; project for one project */
+      list: (query?: T.TaskQuery) => get<T.List<T.Task>>("/tasks", query as Query),
+    },
 
     courses: {
       list: () => get<T.List<T.Course>>("/courses"),
+      get: (id: string) => get<T.Course>(`/courses/${id}`),
       update: (id: string, input: T.CoursePatch) => patch<T.Course>(`/courses/${id}`, input),
+      /** Courses done, time this week against the goal, hours left, the course you are on */
+      summary: () => get<T.LearningSummary>("/courses/summary"),
     },
-    studySessions: crud<T.StudySession, T.StudySessionInput>("/study-sessions"),
-
-    jobs: crud<T.Job, T.JobInput>("/jobs"),
-    workDays: {
-      list: (month: string) => get<T.List<T.WorkDay>>("/work-days", { month }),
-      set: (input: T.WorkDayInput) => post<T.WorkDay>("/work-days", input),
+    studySessions: {
+      list: (query?: T.StudySessionQuery) => get<T.List<T.StudySession>>("/study-sessions", query as Query),
+      /** studiedOn defaults to today; a course not started moves to in progress */
+      log: (input: T.StudySessionInput) => post<T.StudySession>("/study-sessions", input),
+      remove: (id: string) => del(`/study-sessions/${id}`),
     },
 
-    reminders: crud<T.Reminder, T.ReminderInput>("/reminders"),
+    jobs: {
+      list: (all = false) => get<T.List<T.Job>>("/jobs", all ? { all: "true" } : undefined),
+      create: (input: T.JobInput) => post<T.Job>("/jobs", input),
+      update: (id: string, input: T.JobPatch) => patch<T.Job>(`/jobs/${id}`, input),
+    },
+    work: {
+      /** month "2026-12", default this month */
+      month: (month?: string) => get<T.WorkMonth>("/work/summary", { month }),
+      /** Mark a day; status null clears it back to the job's schedule */
+      setDay: (date: string, input: T.WorkDayInput) => request<T.WorkDay | undefined>("PUT", `/work-days/${date}`, input),
+    },
+
+    reminders: {
+      ...crud<T.Reminder, T.ReminderInput, T.ReminderPatch>("/reminders"),
+      list: (query?: T.ReminderQuery) => get<T.List<T.Reminder>>("/reminders", query as Query),
+      /** Bill and trial alerts made from Subscriptions and bills, next 60 days */
+      automatic: () => get<T.List<T.AutoReminder>>("/reminders/automatic"),
+    },
     pushTokens: {
       register: (input: T.PushTokenInput) => post<{ ok: true }>("/push-tokens", input),
       unregister: (token: string) => del(`/push-tokens/${encodeURIComponent(token)}`),

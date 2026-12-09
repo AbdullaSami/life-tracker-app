@@ -15,6 +15,7 @@ export function CalendarMonth({
   renderDay,
   titles = {},
   label,
+  onPickDay,
 }: {
   /** Any date in the month */
   month: IsoDate;
@@ -26,6 +27,8 @@ export function CalendarMonth({
   /** What happens that day, read out and shown on hover: "Netflix due" */
   titles?: Record<IsoDate, string>;
   label: string;
+  /** Makes each day a button (work days: pick worked, off, leave or holiday) */
+  onPickDay?: (date: IsoDate) => void;
 }) {
   const days = monthDays(month);
   const lead = weekday(days[0]!);
@@ -41,15 +44,21 @@ export function CalendarMonth({
       ))}
       {days.map((date) => {
         const state = states[date];
-        return (
-          <span
-            key={date}
-            className={cx("cal__day", state && `cal__day--${state}`, date === today && "cal__day--today")}
-            aria-label={`${Number(date.slice(8))}${titles[date] ? `, ${titles[date]}` : state ? `, ${state}` : ""}${date === today ? ", today" : ""}`}
-            title={titles[date]}
-          >
+        const className = cx("cal__day", state && `cal__day--${state}`, date === today && "cal__day--today", onPickDay && "cal__day--button");
+        const aria = `${Number(date.slice(8))}${titles[date] ? `, ${titles[date]}` : state ? `, ${state}` : ""}${date === today ? ", today" : ""}`;
+        const content = (
+          <>
             {Number(date.slice(8))}
             {renderDay?.(date)}
+          </>
+        );
+        return onPickDay ? (
+          <button key={date} type="button" className={className} aria-label={aria} title={titles[date]} onClick={() => onPickDay(date)}>
+            {content}
+          </button>
+        ) : (
+          <span key={date} className={className} aria-label={aria} title={titles[date]}>
+            {content}
           </span>
         );
       })}

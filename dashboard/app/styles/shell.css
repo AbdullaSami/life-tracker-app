@@ -111,3 +111,19 @@ a.message-row:hover:not(.message-row--selected) { margin-inline: -16px; padding-
 
 /* Patterns wrap (the handoff's rule loses to `td:not(:first-child)`'s nowrap on specificity). */
 .table td:not(:first-child):has(> code) { white-space: normal; min-width: 280px; }
+
+/* Tasks: title opens the task; board cards are buttons you can also drag */
+.task-row__open { background: none; border: 0; padding: 0; margin: 0; text-align: left; color: inherit; cursor: pointer; }
+.task-row__open:hover { text-decoration: underline; }
+button.card { border: 0; text-align: left; font: inherit; color: inherit; cursor: grab; width: 100%; }
+button.card:hover { background: color-mix(in srgb, var(--color-surface) 94%, var(--color-ink)); }
+button.card:active { cursor: grabbing; }
+.board__col--over { outline: 2px dashed var(--color-nile); outline-offset: -2px; }
+.card--dragging { opacity: 0.5; }
+button.badge-button { background: none; border: 0; padding: 0; cursor: pointer; border-radius: var(--radius-pill, 999px); }
+button.badge-button:hover .badge { filter: brightness(0.96); }
+/* Clickable days: no button chrome, but the state colours above still win (zero specificity). */
+:where(button.cal__day--button) { background: transparent; border: 0; color: inherit; cursor: pointer; }
+button.cal__day--button:hover:not(.cal__day--today) { box-shadow: inset 0 0 0 1px var(--color-ink-muted); }
+.cal__note { font: var(--text-caption); color: var(--color-ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+button.section-header__action { background: none; border: 0; padding: 0; cursor: pointer; }

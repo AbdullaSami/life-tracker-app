@@ -183,3 +183,21 @@ export function shortWhen(iso: string, tz: string = DEFAULT_TIMEZONE, now: Date 
   if (ago < 7) return WEEKDAYS[weekday(day)]!.slice(0, 3);
   return day.slice(0, 4) === today.slice(0, 4) ? formatDayMonth(day) : `${formatDayMonth(day)} ${day.slice(0, 4)}`;
 }
+
+/** "Fri 11 Dec", with the year when it is not this year's: "Sun 7 Mar 2027" */
+export function formatWeekdayDay(d: IsoDate, today?: IsoDate): string {
+  const base = `${WEEKDAYS[weekday(d)]!.slice(0, 3)} ${formatDayMonth(d)}`;
+  return today && d.slice(0, 4) !== today.slice(0, 4) ? `${base} ${d.slice(0, 4)}` : base;
+}
+
+/** Midnight at the start of a day in tz, as an ISO timestamp (tasks due "on a day" with no time). */
+export function dayStartIso(d: IsoDate, tz: string = DEFAULT_TIMEZONE): string {
+  return fromLocalInput(`${d}T00:00`, tz);
+}
+
+/** "45 min", "1 h", "4.5 h" */
+export function formatMinutes(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.round((minutes / 60) * 10) / 10;
+  return `${Number.isInteger(h) ? h : h.toFixed(1)} h`;
+}

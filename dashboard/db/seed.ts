@@ -3,7 +3,8 @@
  *   npm run db:seed   (reads DATABASE_URL from .env.local)
  *
  * Courses come from db/seed-data/courses.json when that file exists
- * (export of the Google Sheet: [{ phase, phaseName, title, provider?, url? }]).
+ * (the 17 courses of the Software Engineering Skills Comeback Plan sheet:
+ * [{ phase, phaseName, title, provider?, platform?, hours?, url? }]).
  */
 import { existsSync, readFileSync } from "node:fs";
 import { neon } from "@neondatabase/serverless";
@@ -49,7 +50,7 @@ async function main() {
   if ((await count(schema.jobs)) === 0) {
     await db.insert(schema.jobs).values([
       { name: "Splendid Ads", kind: "employment", color: "#0E6B5C", schedule: { days: [0, 1, 2, 3, 4], start: "09:00", end: "17:00" } },
-      { name: "Out Of The Box", kind: "employment", color: "#2F5DA8", schedule: { days: [0, 1, 2, 3, 4], start: "19:00", end: "22:00" } },
+      { name: "Out Of The Box", kind: "employment", color: "#2F5DA8", schedule: { days: [0, 2, 3], start: "19:00", end: "22:00" } },
       { name: "Freelance", kind: "freelance", color: "#A8691A" },
     ]);
     console.log("Added jobs");
@@ -71,13 +72,13 @@ async function main() {
 
   const coursesFile = new URL("./seed-data/courses.json", import.meta.url);
   if ((await count(schema.courses)) === 0 && existsSync(coursesFile)) {
-    const rows = JSON.parse(readFileSync(coursesFile, "utf8")) as { phase: number; phaseName: string; title: string; provider?: string; url?: string }[];
+    const rows = JSON.parse(readFileSync(coursesFile, "utf8")) as { phase: number; phaseName: string; title: string; provider?: string; platform?: string; hours?: number; url?: string }[];
     const position = new Map<number, number>();
     await db.insert(schema.courses).values(
       rows.map((r) => {
         const p = (position.get(r.phase) ?? 0) + 1;
         position.set(r.phase, p);
-        return { phase: r.phase, phaseName: r.phaseName, position: p, title: r.title, provider: r.provider ?? null, url: r.url ?? null };
+        return { phase: r.phase, phaseName: r.phaseName, position: p, title: r.title, provider: r.provider ?? null, platform: r.platform ?? null, hours: r.hours ?? null, url: r.url ?? null };
       }),
     );
     console.log(`Added ${rows.length} courses`);

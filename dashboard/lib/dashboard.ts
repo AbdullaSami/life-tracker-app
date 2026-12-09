@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, eq, gte, isNotNull, lte, ne, or, sql } from "drizzle-orm";
 import {
   addDays,
+  isWorkDay,
   daysBetween,
   formatMoney,
   formatTime,
@@ -12,7 +13,6 @@ import {
   sinceLabel,
   trimHour,
   weekStart,
-  weekday,
   type AgendaItem,
   type Dashboard,
   type DashboardTask,
@@ -64,15 +64,6 @@ export async function getDashboard(): Promise<Dashboard> {
 const newMessages = (): Promise<Dashboard["newMessages"]> => newMessagesSummary(2);
 
 // ---------- Today: work, reminders, bills ----------
-type DayStatus = (typeof schema.workDays.$inferSelect)["status"];
-
-/** Is the job worked on this day: an explicit mark wins, else the weekly schedule. */
-function isWorkDay(date: IsoDate, scheduleDays: number[] | undefined, marks: Map<string, DayStatus>): boolean {
-  const mark = marks.get(date);
-  if (mark) return mark === "worked";
-  return !!scheduleDays?.includes(weekday(date));
-}
-
 async function buildAgenda(tz: string) {
   const db = await getDb();
   // Loaded before "today" is known (it comes from safeToSpend); a wide window keeps one round trip.
@@ -95,8 +86,8 @@ async function buildAgenda(tz: string) {
 
     for (const job of jobs) {
       const jobMarks = new Map(marks.filter((m) => m.jobId === job.id).map((m) => [m.day, m.status]));
-      if (!isWorkDay(today, job.schedule?.days, jobMarks)) continue;
-      const days = monthDays(today).filter((d) => isWorkDay(d, job.schedule?.days, jobMarks));
+      if (!isWorkDay(today, job.schedule?.days, jobMarks.get(today))) continue;
+      const days = monthDays(today).filter((d) => isWorkDay(d, job.schedule?.days, jobMarks.get(d)));
       const dayN = days.filter((d) => d <= today).length;
       const hours = job.schedule ? `${trimHour(job.schedule.start)} to ${trimHour(job.schedule.end)}` : "Worked today";
       items.push({ kind: "work", id: job.id, title: job.kind === "freelance" ? "Freelance" : `Work at ${job.name}`, detail: `${hours} · day ${dayN} of ${days.length}`, tone: "nile" });
