@@ -52,3 +52,14 @@ export const CIB_RULES: StarterRule[] = [
     sample: "يرجى العلم انه تم تنفيذ تحويل لحظي بمبلغ 600.00 جم إلى حسابك المنتهي بـ ********6492 من SAMY ABDEL FATTAH ABDEL برقم مرجعي 45657427 بتاريخ 02-12-2026 13:37 للمزيد، برجاء الاتصال بـ 19666",
   },
 ];
+
+/** Crédit Agricole Egypt (sender "CA-Egypt"): the salary message. */
+export const CA_EGYPT_RULES: StarterRule[] = [
+  {
+    name: "Salary transfer",
+    action: "in",
+    priority: 10,
+    pattern: String.raw`تم [اإ]ضافة (?<amount>${NUM}) (?<currency>جم|ج\.م|EGP) (?:إلى|الى) حساب \*+(?<last4>\d{4}) يوم \d{1,2}/\d{1,2}(?: \d{1,2}:\d{2})?\s*-?\s*(?<merchant>تحويل مرتبات)`,
+    sample: "تم اضافة 18000.00 جم إلى حساب ***5171 يوم 01/10 12:10  - تحويل مرتبات",
+  },
+];

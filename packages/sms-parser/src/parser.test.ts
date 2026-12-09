@@ -54,7 +54,7 @@ describe("normalizeSender", () => {
   });
 });
 
-import { CIB_RULES } from "./index";
+import { CA_EGYPT_RULES, CIB_RULES } from "./index";
 
 describe("CIB starter rules (real messages)", () => {
   const byName = Object.fromEntries(CIB_RULES.map((r) => [r.name, r]));
@@ -86,5 +86,19 @@ describe("CIB starter rules (real messages)", () => {
       const hits = CIB_RULES.filter((r) => testRule(r.pattern, sample.sample).matched).map((r) => r.name);
       expect(hits).toEqual([sample.name]);
     }
+  });
+});
+
+describe("CA Egypt salary rule", () => {
+  const rule = CA_EGYPT_RULES[0]!;
+  it("reads the salary message", () => {
+    expect(testRule(rule.pattern, rule.sample).fields).toEqual({ amountMinor: 1_800_000, currency: "EGP", merchant: "تحويل مرتبات", last4: "5171" });
+  });
+  it("also reads the spelling with hamza and without the time", () => {
+    const r = testRule(rule.pattern, "تم إضافة 18,000.00 جم الى حساب ***5171 يوم 01/11 - تحويل مرتبات");
+    expect(r.fields).toMatchObject({ amountMinor: 1_800_000, last4: "5171" });
+  });
+  it("does not match CIB messages", () => {
+    for (const c of CIB_RULES) expect(testRule(rule.pattern, c.sample).matched).toBe(false);
   });
 });

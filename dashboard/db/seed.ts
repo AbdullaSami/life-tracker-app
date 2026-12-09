@@ -9,7 +9,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
-import { CIB_RULES } from "@life/sms-parser";
+import { CA_EGYPT_RULES, CIB_RULES } from "@life/sms-parser";
 import { openPglite } from "./pglite";
 import { sql } from "drizzle-orm";
 import * as schema from "./schema";
@@ -65,15 +65,23 @@ async function main() {
     console.log("Added banks (add accounts and SMS sender names in Settings > Banks)");
   }
 
-  // Starter parser rules for CIB's Arabic messages, only when the bank has none yet.
-  const [cib] = await db.select().from(schema.banks).where(sql`upper(${schema.banks.name}) = 'CIB'`).limit(1);
-  if (cib) {
-    const [{ n: ruleCount } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.parserRules).where(sql`${schema.parserRules.bankId} = ${cib.id}`);
-    if (ruleCount === 0) {
-      await db.insert(schema.parserRules).values(CIB_RULES.map((r) => ({ bankId: cib.id, name: r.name, pattern: r.pattern, action: r.action, priority: r.priority, sample: r.sample })));
-      console.log(`Added ${CIB_RULES.length} CIB parser rules`);
-    }
+  // Starter parser rules for the Arabic messages, only for a bank that has none yet.
+  const starterRules = async (bankName: string, rules: typeof CIB_RULES) => {
+    const [bank] = await db.select().from(schema.banks).where(sql`upper(${schema.banks.name}) = ${bankName.toUpperCase()}`).limit(1);
+    if (!bank) return;
+    const [{ n } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.parserRules).where(sql`${schema.parserRules.bankId} = ${bank.id}`);
+    if (n > 0) return;
+    await db.insert(schema.parserRules).values(rules.map((r) => ({ bankId: bank.id, name: r.name, pattern: r.pattern, action: r.action, priority: r.priority, sample: r.sample })));
+    console.log(`Added ${rules.length} ${bankName} parser rules`);
+  };
+  const [ca] = await db.select().from(schema.banks).where(sql`upper(${schema.banks.name}) = 'CA EGYPT'`).limit(1);
+  if (!ca) {
+    // Sender names are stored without punctuation: "CA-Egypt" -> "CAEGYPT"
+    await db.insert(schema.banks).values({ name: "CA Egypt", color: "#007A4D", smsSenders: ["CAEGYPT"] });
+    console.log("Added the CA Egypt bank (sender CA-Egypt)");
   }
+  await starterRules("CIB", CIB_RULES);
+  await starterRules("CA Egypt", CA_EGYPT_RULES);
 
   const [{ n: accountCount } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.accounts);
   if (accountCount === 0) {

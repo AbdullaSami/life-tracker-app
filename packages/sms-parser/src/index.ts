@@ -177,4 +177,4 @@ export function dedupeKey(sender: string, body: string, receivedAt: Date): strin
   return `${normalizeSender(sender)}|${normalizeBody(body)}|${receivedAt.toISOString().slice(0, 16)}`;
 }
 
-export { CIB_RULES, type StarterRule } from "./cib-rules";
+export { CA_EGYPT_RULES, CIB_RULES, type StarterRule } from "./cib-rules";
