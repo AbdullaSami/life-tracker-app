@@ -17,7 +17,7 @@ export default function TabsLayout() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   // The web tab bar needs room for icon and label (the native one sizes itself).
-  const webTabBar = Platform.OS === 'web' ? { height: 56 + insets.bottom } : {};
+  const webTabBar = Platform.OS === 'web' ? { height: 68 + insets.bottom, paddingTop: 8 } : {};
   return (
     <View style={{ flex: 1 }}>
       <Tabs

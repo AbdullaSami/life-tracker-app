@@ -39,7 +39,7 @@ export function Fab() {
       accessibilityHint="Add an expense, task or reminder. Long press to add an expense."
       style={({ pressed }) => [
         styles.fab,
-        { backgroundColor: colors.nile, bottom: 49 + insets.bottom + 18, shadowColor: colors.nile },
+        { backgroundColor: colors.nile, bottom: (Platform.OS === 'web' ? 68 : 49) + insets.bottom + 18, shadowColor: colors.nile },
         pressed && { opacity: 0.8 },
       ]}
     >
