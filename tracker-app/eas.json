@@ -6,7 +6,9 @@
   "build": {
     "simulator": {
       "environment": "development",
-      "ios": { "simulator": true }
+      "ios": {
+        "simulator": true
+      }
     },
     "preview": {
       "environment": "preview",
@@ -15,6 +17,16 @@
     "production": {
       "environment": "production",
       "autoIncrement": true
+    },
+    "ipa": {
+      "environment": "preview",
+      "env": {
+        "APP_VARIANT": "personal"
+      },
+      "ios": {
+        "withoutCredentials": true,
+        "config": "unsigned-ipa.yml"
+      }
     }
   },
   "submit": {

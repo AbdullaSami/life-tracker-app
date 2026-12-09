@@ -1,0 +1,36 @@
+# Unsigned .ipa of the personal variant (APP_VARIANT=personal), for sideloading with a free Apple ID
+# (Sideloadly or AltStore sign it on install). Run: eas build -p ios --profile ipa
+build:
+  name: Unsigned iOS .ipa (personal)
+  steps:
+    - eas/checkout
+    - eas/install_node_modules
+    - eas/resolve_build_config
+    - eas/prebuild
+    - run:
+        name: Install pods
+        command: |
+          set -e
+          [ -d tracker-app ] && cd tracker-app
+          cd ios && pod install
+    - run:
+        name: Build the app without signing
+        command: |
+          set -eo pipefail
+          [ -d tracker-app ] && cd tracker-app
+          WS=$(ls -d ios/*.xcworkspace | head -1)
+          SCHEME=$(basename "$WS" .xcworkspace)
+          OUT=/tmp/life-build
+          rm -rf "$OUT" && mkdir -p "$OUT"
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath "$OUT/dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
+          APP=$(ls -d "$OUT"/dd/Build/Products/Release-iphoneos/*.app | head -1)
+          mkdir -p "$OUT/Payload" && cp -R "$APP" "$OUT/Payload/"
+          (cd "$OUT" && zip -qry Life-unsigned.ipa Payload)
+          ls -lh "$OUT/Life-unsigned.ipa"
+    - eas/upload_artifact:
+        name: Upload the .ipa
+        inputs:
+          type: application-archive
+          path: /tmp/life-build/Life-unsigned.ipa
