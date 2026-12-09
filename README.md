@@ -84,11 +84,12 @@ In development, http://localhost:3000/design-system shows every web component wi
   The weekly goal is 6 hours (`settings.study_goal_minutes_per_week`).
 - **Work days:** days on a job's weekly schedule count as worked unless you mark them off, leave or holiday;
   freelance days count only when marked, with a note saying what they were for.
-- **Reminders:** `GET /api/v1/cron/reminders` (every 15 minutes in `dashboard/vercel.json`, with `CRON_SECRET`)
-  pushes each due reminder. One-time reminders are then done; repeating ones move to their next time, and missed
-  ones are skipped instead of sent in a burst. Vercel's Hobby plan runs cron jobs once a day at most: on Hobby,
-  call that URL every 15 minutes from another scheduler (with the `Authorization: Bearer CRON_SECRET` header), or
-  move to Pro. Bill and trial reminders come from Subscriptions and bills on their own.
+- **Reminders:** `GET /api/v1/cron/reminders` (with `Authorization: Bearer CRON_SECRET`) pushes each due
+  reminder. One-time reminders are then done; repeating ones move to their next time, and missed ones are skipped
+  instead of sent in a burst. Vercel's Hobby plan allows cron jobs once a day at most, so `dashboard/vercel.json`
+  only runs the daily job: call the reminders URL every 15 minutes from an outside scheduler (for example
+  cron-job.org, with that header). On Pro, add `{ "path": "/api/v1/cron/reminders", "schedule": "*/15 * * * *" }`
+  to `vercel.json` instead. Bill and trial reminders come from Subscriptions and bills on their own.
 
 ## Settings, notifications and export
 
