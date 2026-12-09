@@ -9,6 +9,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
+import { CIB_RULES } from "@life/sms-parser";
 import { openPglite } from "./pglite";
 import { sql } from "drizzle-orm";
 import * as schema from "./schema";
@@ -62,6 +63,16 @@ async function main() {
       { name: "NBE", color: "#0E6B5C", smsSenders: ["NBE"] },
     ]);
     console.log("Added banks (add accounts and SMS sender names in Settings > Banks)");
+  }
+
+  // Starter parser rules for CIB's Arabic messages, only when the bank has none yet.
+  const [cib] = await db.select().from(schema.banks).where(sql`upper(${schema.banks.name}) = 'CIB'`).limit(1);
+  if (cib) {
+    const [{ n: ruleCount } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.parserRules).where(sql`${schema.parserRules.bankId} = ${cib.id}`);
+    if (ruleCount === 0) {
+      await db.insert(schema.parserRules).values(CIB_RULES.map((r) => ({ bankId: cib.id, name: r.name, pattern: r.pattern, action: r.action, priority: r.priority, sample: r.sample })));
+      console.log(`Added ${CIB_RULES.length} CIB parser rules`);
+    }
   }
 
   const [{ n: accountCount } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.accounts);

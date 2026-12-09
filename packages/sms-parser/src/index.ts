@@ -68,6 +68,7 @@ export function parseAmount(raw: string | undefined): number | null {
 
 const CURRENCY_ALIASES: Record<string, string> = {
   EGP: "EGP", LE: "EGP", "L.E": "EGP", "L.E.": "EGP", EG: "EGP", "ج.م": "EGP", جنيه: "EGP",
+  "جم": "EGP", "ج.م.": "EGP",
   USD: "USD", "$": "USD", US$: "USD",
   EUR: "EUR", "€": "EUR",
   SAR: "SAR", SR: "SAR",
@@ -133,7 +134,7 @@ export interface Guess extends ParsedFields {
 const OUT_WORDS = /\b(purchase|purchased|paid|payment|debited|debit|withdrawal|withdrawn|spent|charged|pos|trx|transaction of)\b|خصم|شراء|سحب|مدين/i;
 const IN_WORDS = /\b(credited|credit(?!\s*card)|received|deposit|deposited|refund|transfer(?:red)? to your)\b|إيداع|ايداع|تحويل وارد|دائن/i;
 const OTP_WORDS = /\b(otp|one[- ]time (pass(word|code)?|code)|verification code|do not share)\b|كلمة المرور لمرة واحدة|رمز التحقق/i;
-const CURRENCY_RE = "(EGP|USD|EUR|SAR|AED|GBP|L\\.?E\\.?|LE|US\\$|\\$|€|£|ج\\.م|جنيه)";
+const CURRENCY_RE = "(EGP|USD|EUR|SAR|AED|GBP|L\\.?E\\.?|LE|US\\$|\\$|€|£|ج\\.?م|جنيه)";
 const NUM_RE = "(\\d{1,3}(?:[,\\s]\\d{3})*(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?)";
 
 /**
@@ -175,3 +176,5 @@ export function guessFromSms(body: string): Guess {
 export function dedupeKey(sender: string, body: string, receivedAt: Date): string {
   return `${normalizeSender(sender)}|${normalizeBody(body)}|${receivedAt.toISOString().slice(0, 16)}`;
 }
+
+export { CIB_RULES, type StarterRule } from "./cib-rules";

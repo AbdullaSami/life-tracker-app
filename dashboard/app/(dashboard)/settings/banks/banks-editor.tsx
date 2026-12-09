@@ -88,7 +88,7 @@ function BankCard({ bank, accounts, onEditBank, onAccount }: { bank?: Bank; acco
             <div className="list-row" key={a.id}>
               <span className="list-row__label">
                 {a.name}
-                {a.last4 ? ` ••${a.last4}` : ""} {a.isSavings && <Badge tone="brass">Savings</Badge>} {a.archived && <Badge>Archived</Badge>}
+                {a.last4 ? ` ••${a.last4}` : ""}{a.cardLast4 ? ` · card ••${a.cardLast4}` : ""} {a.isSavings && <Badge tone="brass">Savings</Badge>} {a.archived && <Badge>Archived</Badge>}
               </span>
               <span className="t-label muted">{a.currency}</span>
               <span className="t-figure">{formatMoney(a.balanceMinor, a.currency, { decimals: "always" })}</span>
@@ -251,6 +251,7 @@ function AccountForm({ account, bankId, onDone }: { account?: Account; bankId: s
   const [kind, setKind] = useState<Account["kind"]>(account?.kind ?? (bankId ? "bank" : "cash"));
   const [number, setNumber] = useState("");
   const [last4, setLast4] = useState(account?.last4 ?? "");
+  const [cardLast4, setCardLast4] = useState(account?.cardLast4 ?? "");
   const [currency, setCurrency] = useState<string>(account?.currency ?? "EGP");
   const [opening, setOpening] = useState(account ? String(account.openingBalanceMinor / 100) : "");
   const [isSavings, setSavings] = useState(account?.isSavings ?? false);
@@ -263,6 +264,7 @@ function AccountForm({ account, bankId, onDone }: { account?: Account; bankId: s
     const digits = number.replace(/\D/g, "");
     if (number && digits.length < 4) return setError("Enter at least the last 4 digits");
     if (last4 && !/^\d{4}$/.test(last4)) return setError("Last 4 digits must be 4 numbers");
+    if (cardLast4 && !/^\d{4}$/.test(cardLast4)) return setError("Card digits must be 4 numbers");
     setError(null);
     const signedOpening = opening.trim().startsWith("-") ? -openingMinor : openingMinor;
     const input = {
@@ -272,6 +274,7 @@ function AccountForm({ account, bankId, onDone }: { account?: Account; bankId: s
       currency: currency as Account["currency"],
       openingBalanceMinor: signedOpening,
       isSavings,
+      cardLast4: cardLast4 || null,
       ...(digits ? { number: digits } : {}),
       ...(!digits && last4 ? { last4 } : {}),
     };
@@ -318,6 +321,9 @@ function AccountForm({ account, bankId, onDone }: { account?: Account; bankId: s
             {(id) => <Input id={id} value={number} onChange={(e) => setNumber(e.target.value)} inputMode="numeric" autoComplete="off" />}
           </Field>
           {!number && <Field label="Or just the last 4 digits (used to match SMS)">{(id) => <Input id={id} value={last4} onChange={(e) => setLast4(e.target.value)} inputMode="numeric" maxLength={4} />}</Field>}
+          <Field label="Card last 4 digits" hint="The debit or credit card of this account. Card payment and ATM messages carry these digits, transfers carry the account's.">
+            {(id) => <Input id={id} value={cardLast4} onChange={(e) => setCardLast4(e.target.value)} inputMode="numeric" maxLength={4} autoComplete="off" placeholder="3416" />}
+          </Field>
         </>
       )}
       <Field label="Opening balance" hint="The balance before the first transaction you record here.">

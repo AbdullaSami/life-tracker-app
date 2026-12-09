@@ -33,11 +33,12 @@ type Outcome =
   | { status: "ignored"; ruleId: string | null; drop: true }
   | { status: "needs_review"; ruleId: string | null; suggestion: SmsSuggestion };
 
-/** Account for a message: matching card/account digits at that bank, else the bank's only account in that currency. */
+/** Account for a message: matching card or account digits at that bank, else the bank's only account in that currency. */
 export function resolveAccount(accounts: Account[], bankId: string, last4?: string, currency?: string): Account | undefined {
   const ofBank = accounts.filter((a) => a.bankId === bankId && !a.archived);
   if (last4) {
-    const byDigits = ofBank.filter((a) => a.last4 === last4);
+    // Card messages carry the card's digits, transfer messages the account's.
+    const byDigits = ofBank.filter((a) => a.last4 === last4 || a.cardLast4 === last4);
     return byDigits.find((a) => !currency || a.currency === currency) ?? byDigits[0];
   }
   const sameCurrency = ofBank.filter((a) => !currency || a.currency === currency);

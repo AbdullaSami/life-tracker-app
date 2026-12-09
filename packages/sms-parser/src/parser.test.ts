@@ -53,3 +53,38 @@ describe("normalizeSender", () => {
     expect(normalizeSender("cib-eg")).toBe("CIBEG");
   });
 });
+
+import { CIB_RULES } from "./index";
+
+describe("CIB starter rules (real messages)", () => {
+  const byName = Object.fromEntries(CIB_RULES.map((r) => [r.name, r]));
+  const run = (name: string, body = byName[name]!.sample) => testRule(byName[name]!.pattern, body);
+
+  it("reads an ATM withdrawal", () => {
+    const r = run("ATM withdrawal");
+    expect(r.matched).toBe(true);
+    expect(r.fields).toEqual({ amountMinor: 100_000, currency: "EGP", merchant: "BM GAS STATION SADAT 2", last4: "3416", balanceMinor: 188_070 });
+  });
+  it("reads an Apple Pay purchase, balance glued to the time", () => {
+    expect(run("Card or Apple Pay purchase").fields).toEqual({ amountMinor: 4_890, currency: "EGP", merchant: "KAZYON", last4: "3416", balanceMinor: 123_480 });
+  });
+  it("reads a card purchase without Apple Pay", () => {
+    const body = "تم خصم EGP 120.00 من بطاقة الخصم المباشر # **3416 عند TALABAT في 05/12/26 11:02 الرصيد المتاح EGP 900.00";
+    expect(run("Card or Apple Pay purchase", body).fields).toMatchObject({ amountMinor: 12_000, merchant: "TALABAT", balanceMinor: 90_000 });
+  });
+  it("reads an InstaPay transfer out", () => {
+    expect(run("InstaPay sent").fields).toEqual({ amountMinor: 7_500, currency: "EGP", merchant: "تحويل لحظي", last4: "6492" });
+  });
+  it("reads an InstaPay transfer in, with the sender's name", () => {
+    expect(run("InstaPay received").fields).toEqual({ amountMinor: 60_000, currency: "EGP", merchant: "SAMY ABDEL FATTAH ABDEL", last4: "6492" });
+  });
+  it("ignores a declined transaction", () => {
+    expect(run("Declined card transaction").matched).toBe(true);
+  });
+  it("does not cross-match: each sample matches only its own rule", () => {
+    for (const sample of CIB_RULES) {
+      const hits = CIB_RULES.filter((r) => testRule(r.pattern, sample.sample).matched).map((r) => r.name);
+      expect(hits).toEqual([sample.name]);
+    }
+  });
+});

@@ -72,6 +72,8 @@ export const account = z.object({
   /** Masked, e.g. "•••• 4821". The full number is never returned. */
   numberMasked: z.string().nullable(),
   last4: z.string().nullable(),
+  /** Last 4 digits of the card linked to this account; card SMS carry these instead of the account number */
+  cardLast4: z.string().nullable(),
   currency,
   openingBalanceMinor: minor,
   balanceMinor: minor,
@@ -85,6 +87,7 @@ export const accountInput = z.object({
   /** Full account number; stored encrypted. */
   number: z.string().max(40).optional(),
   last4: z.string().regex(/^\d{4}$/).optional(),
+  cardLast4: z.string().regex(/^\d{4}$/).nullable().optional(),
   currency: currency.default("EGP"),
   openingBalanceMinor: minor.default(0),
   isSavings: z.boolean().default(false),

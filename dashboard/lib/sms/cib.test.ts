@@ -1,0 +1,53 @@
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { CIB_RULES } from "@life/sms-parser";
+import { schema } from "@/db";
+import { freshDb } from "@/test/db";
+import { createBank } from "@/lib/banks";
+import { createAccount, getTransaction } from "@/lib/money";
+import { ingestSms } from "./pipeline";
+import { createRule } from "./rules";
+
+vi.useFakeTimers({ toFake: ["Date"] });
+vi.setSystemTime(new Date("2026-12-09T10:00:00Z"));
+
+let account: string;
+const sample = (name: string) => CIB_RULES.find((r) => r.name === name)!.sample;
+
+beforeAll(async () => {
+  const db = await freshDb();
+  await db.insert(schema.settings).values({ id: 1 });
+  const bank = (await createBank({ name: "CIB", smsSenders: ["CIB"] })).id;
+  // One account: transfers carry its number (6492), card messages the card (3416)
+  account = (await createAccount({ bankId: bank, name: "Current account", kind: "bank", last4: "6492", cardLast4: "3416", openingBalanceMinor: 500_000 })).id;
+  for (const r of CIB_RULES) await createRule({ bankId: bank, name: r.name, pattern: r.pattern, action: r.action, priority: r.priority, sample: r.sample });
+});
+
+async function ingest(body: string) {
+  const r = await ingestSms({ sender: "CIB", body });
+  return { ...r, tx: r.transactionId ? await getTransaction(r.transactionId) : null };
+}
+
+describe("CIB messages end to end", () => {
+  it("ATM withdrawal: card digits find the account", async () => {
+    const r = await ingest(sample("ATM withdrawal"));
+    expect(r.status).toBe("parsed");
+    expect(r.tx).toMatchObject({ accountId: account, direction: "out", amountMinor: 100_000, merchant: "BM GAS STATION SADAT 2" });
+  });
+  it("Apple Pay purchase", async () => {
+    const r = await ingest(sample("Card or Apple Pay purchase"));
+    expect(r.tx).toMatchObject({ accountId: account, direction: "out", amountMinor: 4_890, merchant: "KAZYON" });
+  });
+  it("InstaPay out: account digits find the same account", async () => {
+    const r = await ingest(sample("InstaPay sent"));
+    expect(r.tx).toMatchObject({ accountId: account, direction: "out", amountMinor: 7_500 });
+  });
+  it("InstaPay in keeps the sender's name", async () => {
+    const r = await ingest(sample("InstaPay received"));
+    expect(r.tx).toMatchObject({ accountId: account, direction: "in", amountMinor: 60_000, merchant: "SAMY ABDEL FATTAH ABDEL" });
+  });
+  it("a declined transaction is dropped, not saved", async () => {
+    const r = await ingest(sample("Declined card transaction"));
+    expect(r.status).toBe("ignored");
+    expect(r.tx).toBeNull();
+  });
+});

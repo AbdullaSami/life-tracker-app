@@ -89,6 +89,8 @@ export const accounts = pgTable(
     /** AES-256-GCM ciphertext (lib/crypto.ts). Never returned by the API. */
     numberEncrypted: text("number_encrypted"),
     last4: text("last4"),
+    /** Last 4 digits of the debit/credit card, when it differs from the account number (card SMS carry these). */
+    cardLast4: text("card_last4"),
     currency: text("currency").notNull().default("EGP"),
     openingBalanceMinor: money("opening_balance_minor").notNull().default(0),
     /** Money moved into this account counts as "saved" in the monthly report. */
@@ -96,7 +98,7 @@ export const accounts = pgTable(
     archived: boolean("archived").notNull().default(false),
     createdAt: createdAt(),
   },
-  (t) => [index("accounts_bank_idx").on(t.bankId), index("accounts_last4_idx").on(t.last4)],
+  (t) => [index("accounts_bank_idx").on(t.bankId), index("accounts_last4_idx").on(t.last4), index("accounts_card_last4_idx").on(t.cardLast4)],
 );
 
 // ---------- Money ----------
