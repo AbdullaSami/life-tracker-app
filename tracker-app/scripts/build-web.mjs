@@ -33,13 +33,21 @@ const head = [
   '<meta name="apple-mobile-web-app-capable" content="yes" />',
   '<meta name="mobile-web-app-capable" content="yes" />',
   '<meta name="apple-mobile-web-app-title" content="Life" />',
-  '<meta name="apple-mobile-web-app-status-bar-style" content="default" />',
+  '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />',
   '<meta name="theme-color" content="#F4F6F4" media="(prefers-color-scheme: light)" />',
   '<meta name="theme-color" content="#111816" media="(prefers-color-scheme: dark)" />',
-  // Text boxes in the app's font; focus ring in the app's green instead of the browser's blue.
-  '<style>textarea,input{font-family:IBMPlexSans_400Regular,-apple-system,system-ui,sans-serif}' +
-    ':focus-visible{outline:2px solid #0E6B5C;outline-offset:1px}input:focus,textarea:focus{outline-color:#0E6B5C}' +
-    'html,body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent}</style>',
+  // Native feel: edge to edge under the status bar (brand strip behind its white text), no page bounce or
+  // selection, no tap flash, text boxes in the app's font, focus ring in the app's green.
+  '<style>' +
+    'html{background:#F4F6F4;height:100%}@media (prefers-color-scheme:dark){html{background:#111816}}' +
+    'html,body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}' +
+    'body{position:fixed;inset:0;width:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
+    '#root{box-sizing:border-box;padding-top:env(safe-area-inset-top);height:100%}' +
+    'body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:#0E6B5C;z-index:99999}' +
+    '@media (prefers-color-scheme:dark){body::before{background:#111816}}' +
+    'input,textarea{-webkit-user-select:text;user-select:text;font-family:IBMPlexSans_400Regular,-apple-system,system-ui,sans-serif;font-size:16px}' +
+    ':focus-visible{outline:2px solid #0E6B5C;outline-offset:1px}' +
+    '</style>',
 ].join('\n    ');
 const indexPath = join(outDir, 'index.html');
 let html = readFileSync(indexPath, 'utf8');
