@@ -5,16 +5,18 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { ClerkProvider, useAuth } from '@clerk/expo';
 import { tokenCache } from '@clerk/expo/token-cache';
-import { passkeys } from '@clerk/expo-passkeys';
 import { IBMPlexSans_400Regular, IBMPlexSans_500Medium, IBMPlexSans_600SemiBold, useFonts } from '@expo-google-fonts/ibm-plex-sans';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { config } from '@/lib/config';
 import { QueryProvider, clearQueryCache } from '@/lib/query';
 import { useApi } from '@/lib/api';
 import { registerForPush } from '@/lib/push';
+import { personalBuild } from '@/lib/runtime';
+import { AppLock } from '@/components/shell/app-lock';
 import { fontFamilies, useTheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
+
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ IBMPlexSans_400Regular, IBMPlexSans_500Medium, IBMPlexSans_600SemiBold });
@@ -25,7 +27,7 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ClerkProvider publishableKey={config.clerkPublishableKey} tokenCache={tokenCache} __experimental_passkeys={passkeys}>
+      <ClerkProvider publishableKey={config.clerkPublishableKey} tokenCache={tokenCache}>
         <QueryProvider>{fontsLoaded ? <RootStack /> : null}</QueryProvider>
       </ClerkProvider>
     </GestureHandlerRootView>
@@ -44,7 +46,7 @@ function RootStack() {
   // Register this device for push once signed in; clear the offline cache on sign out.
   useEffect(() => {
     if (!isLoaded) return;
-    if (isSignedIn) registerForPush(api).catch((e) => console.warn('Push registration failed', e));
+    if (isSignedIn && !personalBuild) registerForPush(api).catch((e) => console.warn('Push registration failed', e));
     else clearQueryCache();
   }, [isLoaded, isSignedIn, api]);
 
@@ -88,6 +90,7 @@ function RootStack() {
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
       </Stack>
+      <AppLock enabled={!!isSignedIn} />
     </ThemeProvider>
   );
 }

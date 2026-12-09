@@ -10,7 +10,6 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "dev.life.app",
-      "usesAppleSignIn": true,
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -44,7 +43,6 @@
       ],
       "@clerk/expo",
       "expo-secure-store",
-      "expo-apple-authentication",
       [
         "expo-notifications",
         {
@@ -52,7 +50,13 @@
         }
       ],
       "expo-font",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Unlock Life with Face ID."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

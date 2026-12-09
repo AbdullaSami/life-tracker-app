@@ -108,6 +108,25 @@ In development, http://localhost:3000/design-system shows every web component wi
   project's "History retention"). To go back, create a branch from a past time in the Neon console and point
   `DATABASE_URL` at it, or restore the main branch from it. The JSON export is a second copy you keep yourself.
 
+## Install the iPhone app on your own iPhone (free Apple ID)
+
+No Apple Developer Program needed. Once:
+
+1. Install Xcode from the Mac App Store and open it once. In Xcode → Settings → Accounts, add your Apple ID
+   (this makes a free "Personal Team").
+2. `brew install cocoapods`
+3. Plug in the iPhone, trust the Mac, and turn on Developer Mode (Settings → Privacy & Security).
+
+Then, from `tracker-app`: `npm run ios:personal` (pick your iPhone when asked). It builds a Release copy with the
+bundle id `dev.abdullasami.life` (change with `PERSONAL_BUNDLE_ID`). The first time, allow it on the iPhone in
+Settings → General → VPN & Device Management.
+
+- Free-account installs stop opening after 7 days: plug in and run `npm run ios:personal` again. Data lives on
+  the dashboard, so nothing is lost.
+- Apple gives free accounts no push notifications, so this copy does not get them.
+- Sign in once with a code sent to your email; after that Face ID (or the passcode) unlocks the app at launch
+  and whenever you come back to it. In Clerk, keep "Email verification code" on and sign-up off.
+
 ## iPhone Shortcuts
 
 Bank SMS and "Log cash expense" are set up once on the iPhone: see [docs/shortcuts.md](docs/shortcuts.md).

@@ -11,6 +11,7 @@ import {
   Inbox,
   KeyRound,
   Landmark,
+  Lock,
   Mail,
   MessageSquare,
   Plus,
@@ -48,6 +49,7 @@ const icons = {
   download: Download,
   folder: Folder,
   key: KeyRound,
+  lock: Lock,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;
