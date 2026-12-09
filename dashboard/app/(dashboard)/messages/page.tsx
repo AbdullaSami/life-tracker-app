@@ -15,7 +15,11 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 export default function MessagesPage({ searchParams }: PageProps<"/messages">) {
   return (
     <>
-      <PageHeader kicker="From your portfolio contact form" title="Messages" actions={<MessageSearch />} />
+      <PageHeader kicker="From your portfolio contact form" title="Messages" actions={
+          <Suspense fallback={<div className="input" aria-hidden style={{ width: 240 }} />}>
+            <MessageSearch />
+          </Suspense>
+        } />
       <Suspense fallback={<div className="two-pane" aria-busy="true"><div className="panel" style={{ minHeight: 320 }} /><div className="panel" style={{ minHeight: 320 }} /></div>}>
         <Messages searchParams={searchParams} />
       </Suspense>
