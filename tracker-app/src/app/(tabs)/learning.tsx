@@ -1,4 +1,5 @@
-import { Alert, Pressable, RefreshControl, View } from 'react-native';
+import { Pressable, RefreshControl, View } from 'react-native';
+import { Alert } from '@/lib/dialogs';
 import { router } from 'expo-router';
 import { courseSource, courseStatusLabel, courseStatusTone, formatMinutes, phaseTitle, type Course } from '@life/domain';
 import { Badge, Button, Empty, Panel, ProgressBar, Row, Screen, ScreenHeader, Section, StatTile, Stats, Text } from '@/components/ui';

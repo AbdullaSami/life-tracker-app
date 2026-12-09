@@ -43,3 +43,6 @@ next-env.d.ts
 
 # local PGlite database
 /.data
+
+# The iPhone app web build (npm run build:web in tracker-app)
+/public/app

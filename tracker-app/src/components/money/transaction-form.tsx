@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ActionSheetIOS, Alert, KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActionSheetIOS, Alert } from '@/lib/dialogs';
+import { DateTimePicker } from '@/components/ui/date-picker';
 import { router } from 'expo-router';
 import { parseAmountToMinor, type Direction, type SmsMessage, type Transaction } from '@life/domain';
 import { Button, Chips, Field, Icon, Panel, Row, Segmented, Text } from '@/components/ui';

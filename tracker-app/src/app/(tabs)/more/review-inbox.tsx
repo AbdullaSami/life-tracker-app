@@ -1,4 +1,5 @@
-import { Alert, RefreshControl, View } from 'react-native';
+import { RefreshControl, View } from 'react-native';
+import { Alert } from '@/lib/dialogs';
 import { router } from 'expo-router';
 import { formatMoney, type Category, type SmsMessage } from '@life/domain';
 import { Amount, Badge, Button, Empty, LogoChip, Panel, Row, Screen, Text } from '@/components/ui';

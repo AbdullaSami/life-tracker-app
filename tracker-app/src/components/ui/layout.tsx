@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, View, type ScrollViewProps, type ViewStyle } from 'react-native';
-import { Link, type Href } from 'expo-router';
+import { PressableLink } from './pressable-link';
+import type { Href } from 'expo-router';
 import { makeStyles, radius, screenPadding } from '@/theme';
 import { Text } from './text';
 import { Icon, type IconName } from './icon';
@@ -40,13 +41,11 @@ export function Section({ title, action, children }: { title: string; action?: {
           {title}
         </Text>
         {action ? (
-          <Link href={action.href} asChild>
-            <Pressable hitSlop={8} style={({ pressed }) => pressed && { opacity: 0.6 }}>
-              <Text variant="bodyMedium" tone="nile">
-                {action.label}
-              </Text>
-            </Pressable>
-          </Link>
+          <PressableLink href={action.href} hitSlop={8} style={({ pressed }) => pressed && { opacity: 0.6 }}>
+            <Text variant="bodyMedium" tone="nile">
+              {action.label}
+            </Text>
+          </PressableLink>
         ) : null}
       </View>
       {children}
@@ -121,13 +120,8 @@ export function ListRow({
 }) {
   const s = useStyles();
   const navigable = !!href || !!onPress;
-  const content = (
-    <Pressable
-      onPress={onPress}
-      disabled={!navigable}
-      accessibilityRole={navigable ? 'button' : undefined}
-      style={({ pressed }) => [s.listRow, pressed && { opacity: 0.6 }]}
-    >
+  const children = (
+    <>
       {icon ? <Icon name={icon} size={18} color="inkMuted" /> : null}
       <Text style={{ flex: 1 }}>{label}</Text>
       {typeof value === 'string' ? (
@@ -139,14 +133,16 @@ export function ListRow({
       )}
       {right}
       {navigable ? <Icon name="chevron-right" size={18} color="inkMuted" /> : null}
-    </Pressable>
+    </>
   );
   return href ? (
-    <Link href={href} asChild>
-      {content}
-    </Link>
+    <PressableLink href={href} onPress={onPress} accessibilityRole="link" style={({ pressed }) => [s.listRow, pressed && { opacity: 0.6 }]}>
+      {children}
+    </PressableLink>
   ) : (
-    content
+    <Pressable onPress={onPress} disabled={!navigable} accessibilityRole={navigable ? 'button' : undefined} style={({ pressed }) => [s.listRow, pressed && { opacity: 0.6 }]}>
+      {children}
+    </Pressable>
   );
 }
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActionSheetIOS, Pressable, RefreshControl } from 'react-native';
+import { Pressable, RefreshControl } from 'react-native';
+import { ActionSheetIOS } from '@/lib/dialogs';
 import { addMonths, formatMoney, formatMonth, percent } from '@life/domain';
 import { Banner, CategoryRow, Empty, Panel, Screen, ScreenHeader, Section, StatTile, Stats, Text } from '@/components/ui';
 import { GoalRow } from '@/components/money/goal-row';

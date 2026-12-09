@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import { Link, type Href } from 'expo-router';
+import { PressableLink } from './pressable-link';
+import type { Href } from 'expo-router';
 import type { Direction } from '@life/domain';
 import { formatMoney } from '@life/domain';
 import { makeStyles, radius, useTheme } from '@/theme';
@@ -96,12 +97,12 @@ export function MessageRow({
 }) {
   const s = useStyles();
   return (
-    <Link href={href} asChild>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${name}${unread ? ', unread' : ''}, ${time}. ${subject}. ${preview}`}
-        style={({ pressed }) => [s.row, { alignItems: 'flex-start', paddingVertical: 12 }, pressed && { opacity: 0.6 }]}
-      >
+    <PressableLink
+      href={href}
+      accessibilityRole="link"
+      accessibilityLabel={`${name}${unread ? ', unread' : ''}, ${time}. ${subject}. ${preview}`}
+      style={({ pressed }) => [s.row, { alignItems: 'flex-start', paddingVertical: 12 }, pressed && { opacity: 0.6 }]}
+    >
         <LogoChip label={initials(name)} tone={unread ? 'nile' : 'neutral'} />
         <View style={s.text}>
           <View style={s.between}>
@@ -119,8 +120,7 @@ export function MessageRow({
             {preview}
           </Text>
         </View>
-      </Pressable>
-    </Link>
+    </PressableLink>
   );
 }
 
@@ -184,13 +184,10 @@ export function Banner({
   const s = useStyles();
   const { colors } = useTheme();
   const t = toneColors(colors, tone);
-  const body = (
-    <Pressable
-      disabled={!href}
-      accessibilityRole={href ? 'button' : undefined}
-      accessibilityLabel={[title, sub, action].filter(Boolean).join(', ')}
-      style={({ pressed }) => [s.banner, { backgroundColor: t.bg }, pressed && { opacity: 0.7 }]}
-    >
+  const label = [title, sub, action].filter(Boolean).join(', ');
+  const style = ({ pressed }: { pressed: boolean }) => [s.banner, { backgroundColor: t.bg }, pressed && { opacity: 0.7 }];
+  const inner = (
+    <>
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="bodyMedium">{title}</Text>
         {sub ? (
@@ -204,14 +201,16 @@ export function Banner({
           {action}
         </Text>
       ) : null}
-    </Pressable>
+    </>
   );
   return href ? (
-    <Link href={href} asChild>
-      {body}
-    </Link>
+    <PressableLink href={href} accessibilityRole="link" accessibilityLabel={label} style={style}>
+      {inner}
+    </PressableLink>
   ) : (
-    body
+    <Pressable disabled accessibilityLabel={label} style={style}>
+      {inner}
+    </Pressable>
   );
 }
 

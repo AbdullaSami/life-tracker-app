@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActionSheetIOS, Alert, Pressable, RefreshControl, View } from 'react-native';
+import { Pressable, RefreshControl, View } from 'react-native';
+import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import {
   addMonths,
   formatDayMonth,

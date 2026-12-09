@@ -3,11 +3,13 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { schemas as S, type NotificationModule, type PushTokenInput } from "@life/domain";
 import { getDb, schema } from "@/db";
 import { getSettings } from "@/lib/settings";
+import { sendNotification, WebPushError } from "web-push";
 import { env } from "@/lib/env";
 
 /**
- * Push notifications to the iPhone through the Expo push service.
- * Each notification belongs to a module so Settings can turn modules off.
+ * Push notifications: to the iPhone app through the Expo push service, and to the web app
+ * (added to the Home Screen) through Web Push. Each notification belongs to a module so
+ * Settings can turn modules off.
  */
 
 export interface PushNote {
@@ -35,6 +37,51 @@ export async function unregisterPushToken(token: string): Promise<void> {
   await db.delete(schema.pushTokens).where(eq(schema.pushTokens.token, token));
 }
 
+/** Public VAPID key the web app subscribes with, or null when web push is not set up. */
+export function webPushPublicKey(): string | null {
+  return env.VAPID_PUBLIC_KEY() ?? null;
+}
+
+function vapidSubject(): string {
+  const subject = env.VAPID_SUBJECT();
+  if (subject) return subject;
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return host ? `https://${host}` : "mailto:owner@example.invalid";
+}
+
+/** Web Push to each subscribed browser. Returns how many were sent and which subscriptions are gone. */
+async function sendWebPush(subscriptions: string[], notes: PushNote[]): Promise<{ sent: number; gone: string[] }> {
+  const publicKey = env.VAPID_PUBLIC_KEY();
+  const privateKey = env.VAPID_PRIVATE_KEY();
+  if (!publicKey || !privateKey || !subscriptions.length) return { sent: 0, gone: [] };
+  const vapidDetails = { subject: vapidSubject(), publicKey, privateKey };
+  let sent = 0;
+  const gone: string[] = [];
+  for (const token of subscriptions) {
+    let subscription: { endpoint: string; keys: { p256dh: string; auth: string } };
+    try {
+      subscription = JSON.parse(token);
+    } catch {
+      gone.push(token);
+      continue;
+    }
+    for (const n of notes) {
+      try {
+        await sendNotification(subscription, JSON.stringify({ title: n.title, body: n.body, url: n.url }), { vapidDetails, TTL: 86_400, urgency: "high", timeout: 10_000 });
+        sent++;
+      } catch (err) {
+        // 404/410: the browser dropped the subscription (app removed, notifications off).
+        if (err instanceof WebPushError && (err.statusCode === 404 || err.statusCode === 410)) {
+          gone.push(token);
+          break;
+        }
+        console.error("Web push failed", err instanceof WebPushError ? `${err.statusCode} ${err.body}` : err);
+      }
+    }
+  }
+  return { sent, gone };
+}
+
 /**
  * Send notes to every registered device, unless the module is turned off in Settings.
  * Never throws: a failed push must not fail the work that triggered it.
@@ -45,16 +92,21 @@ export async function sendPush(module: NotificationModule, notes: PushNote[]): P
     const settings = await getSettings();
     if (settings.notifications[module] === false) return { sent: 0 };
     const db = await getDb();
-    const tokens = (await db.select({ token: schema.pushTokens.token }).from(schema.pushTokens)).map((t) => t.token);
-    if (!tokens.length) return { sent: 0 };
+    const rows = await db.select({ token: schema.pushTokens.token, platform: schema.pushTokens.platform }).from(schema.pushTokens);
+    if (!rows.length) return { sent: 0 };
+    const tokens = rows.filter((r) => r.platform !== "web").map((r) => r.token);
+    const web = await sendWebPush(
+      rows.filter((r) => r.platform === "web").map((r) => r.token),
+      notes,
+    );
 
     const messages = tokens.flatMap((to) => notes.map((n) => ({ to, title: n.title, body: n.body, sound: "default", data: n.url ? { url: n.url } : {} })));
     const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
     const accessToken = env.EXPO_ACCESS_TOKEN();
     if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
-    let sent = 0;
-    const gone = new Set<string>();
+    let sent = web.sent;
+    const gone = new Set<string>(web.gone);
     for (let i = 0; i < messages.length; i += 100) {
       const chunk = messages.slice(i, i + 100);
       const res = await fetch(EXPO_PUSH_URL, { method: "POST", headers, body: JSON.stringify(chunk), signal: AbortSignal.timeout(10_000) });

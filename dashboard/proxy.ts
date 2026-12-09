@@ -8,6 +8,8 @@ import { clerkMiddleware } from "@clerk/nextjs/server";
 const startsWith = (req: NextRequest, prefix: string) => req.nextUrl.pathname === prefix || req.nextUrl.pathname.startsWith(`${prefix}/`);
 const isPublicPage = (req: NextRequest) => startsWith(req, "/sign-in");
 const isApi = (req: NextRequest) => startsWith(req, "/api");
+/** The web app (tracker-app at /app) signs in on its own screen, like the iPhone app. */
+const isWebApp = (req: NextRequest) => startsWith(req, "/app");
 /** Sample-data component gallery: open without signing in, in development only. */
 const isDevOnlyPublic = (req: NextRequest) => startsWith(req, "/design-system");
 
@@ -16,7 +18,13 @@ const clerk = clerkMiddleware(async (auth, req) => {
   await auth.protect();
 });
 
+/** Phones get the app (the web build of the iPhone app) instead of the desktop dashboard. */
+const isPhone = (req: NextRequest) => /iPhone|iPod|Android.+Mobile/.test(req.headers.get("user-agent") ?? "");
+
 export default function proxy(req: NextRequest, event: NextFetchEvent) {
+  if (req.nextUrl.pathname === "/" && isPhone(req)) return NextResponse.redirect(new URL("/app", req.url));
+  // Static files of the web app: it signs in on its own screen, the API checks every request.
+  if (isWebApp(req)) return NextResponse.next();
   if (process.env.NODE_ENV === "development" && (isDevOnlyPublic(req) || process.env.DEV_SKIP_AUTH === "1")) return NextResponse.next();
   return clerk(req, event);
 }

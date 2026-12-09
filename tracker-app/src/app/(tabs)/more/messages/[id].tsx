@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { Alert, Linking, View } from 'react-native';
+import { Linking, View } from 'react-native';
+import { Alert } from '@/lib/dialogs';
 import { router, useLocalSearchParams } from 'expo-router';
 import { messageSentFrom, replyMailto, shortWhen, type ContactMessage } from '@life/domain';
 import { Badge, Button, Empty, ListRow, LogoChip, Panel, Row, Screen, Stack, Text, initials } from '@/components/ui';

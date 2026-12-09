@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, View } from 'react-native';
+import { KeyboardAvoidingView, View } from 'react-native';
+import { Alert } from '@/lib/dialogs';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSignIn } from '@clerk/expo';
 import { Button, Input, Text } from '@/components/ui';

@@ -108,6 +108,22 @@ In development, http://localhost:3000/design-system shows every web component wi
   project's "History retention"). To go back, create a branch from a past time in the Neon console and point
   `DATABASE_URL` at it, or restore the main branch from it. The JSON export is a second copy you keep yourself.
 
+## The app on your iPhone (web app, no Apple account)
+
+The iPhone app also builds for the web (`tracker-app/scripts/build-web.mjs`, run by the dashboard's `npm run build`)
+and the dashboard serves it at `/app`. Phones that open the dashboard's address are sent there.
+
+1. On the iPhone, open `https://<your-dashboard>/app` in Safari, tap Share, then **Add to Home Screen**.
+2. Open **Life** from its icon and sign in with the code sent to your email (once).
+3. More → Settings → This iPhone: tap **Turn on** for notifications, and switch on **Face ID lock**.
+
+- Notifications are Web Push (iOS 16.4+, only from the Home Screen icon). The server needs `VAPID_PUBLIC_KEY` and
+  `VAPID_PRIVATE_KEY` (`npx web-push generate-vapid-keys`); every alert also goes to the native app if installed.
+- The Face ID lock is a key on this iPhone (WebAuthn): it asks for Face ID when you open Life and when you come back.
+- Nothing expires: it is a website, so no Apple Developer account and no 7-day limit.
+- To try it locally: `EXPO_PUBLIC_DEV_SKIP_AUTH=1` with the dashboard on `DEV_SKIP_AUTH=1`, then
+  `npx expo export -p web --output-dir ../dashboard/public/app` in tracker-app and open http://localhost:3000/app.
+
 ## Install the iPhone app on your own iPhone (free Apple ID)
 
 No Apple Developer Program needed. Once:

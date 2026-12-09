@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActionSheetIOS, Alert, Pressable, RefreshControl } from 'react-native';
+import { Pressable, RefreshControl } from 'react-native';
+import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import { router } from 'expo-router';
 import { groupTasks, projectAreaLabel, projectAreas, taskMeta, todayIn, type Project, type Task } from '@life/domain';
 import { Empty, Icon, ListRow, Panel, Row, Screen, ScreenHeader, Section, Segmented, TaskRow, Text } from '@/components/ui';

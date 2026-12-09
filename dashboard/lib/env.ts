@@ -26,6 +26,11 @@ export const env = {
   /** Optional: only this Clerk user may use the app (sign-up is also off in Clerk). */
   OWNER_USER_ID: optional("OWNER_USER_ID"),
   BLOB_READ_WRITE_TOKEN: optional("BLOB_READ_WRITE_TOKEN"),
+  /** Web push (the web app on the iPhone Home Screen). Generate with: npx web-push generate-vapid-keys */
+  VAPID_PUBLIC_KEY: optional("VAPID_PUBLIC_KEY"),
+  VAPID_PRIVATE_KEY: optional("VAPID_PRIVATE_KEY"),
+  /** "mailto:" address or https URL Apple and Google can contact; defaults to the app's own URL. */
+  VAPID_SUBJECT: optional("VAPID_SUBJECT"),
   /** Optional: Expo access token, when "enhanced push security" is on for the Expo project. */
   EXPO_ACCESS_TOKEN: optional("EXPO_ACCESS_TOKEN"),
 };

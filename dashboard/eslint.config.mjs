@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Built web app (tracker-app/scripts/build-web.mjs)
+    "public/app/**",
   ]),
 ]);
 

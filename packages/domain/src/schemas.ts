@@ -693,7 +693,8 @@ export const autoReminder = z.object({
   detail: z.string(),
 });
 export const pushTokenInput = z.object({
-  token: z.string().min(1).max(300),
+  /** An Expo push token, or for "web" the browser's PushSubscription as JSON */
+  token: z.string().min(1).max(2000),
   platform: z.enum(E.pushPlatforms),
   deviceName: z.string().max(120).optional(),
 });

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { ActionSheetIOS, Alert, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
+import { ActionSheetIOS, Alert } from '@/lib/dialogs';
+import { DateTimePicker } from '@/components/ui/date-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { dayStartIso, dueDayPresets, isoDate, taskPriorities, taskPriorityLabel, taskStatuses, taskStatusLabel, todayIn, type Task, type TaskPriority, type TaskStatus } from '@life/domain';
 import { Button, Chips, Field, Input, Panel, Row, Segmented, Switch, Text } from '@/components/ui';

@@ -1,4 +1,5 @@
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Tabs } from 'expo-router';
 import { Icon, type IconName } from '@/components/ui';
 import { Fab } from '@/components/shell/fab';
@@ -14,6 +15,9 @@ const tabs: { name: string; title: string; icon: IconName }[] = [
 
 export default function TabsLayout() {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  // The web tab bar needs room for icon and label (the native one sizes itself).
+  const webTabBar = Platform.OS === 'web' ? { height: 56 + insets.bottom } : {};
   return (
     <View style={{ flex: 1 }}>
       <Tabs
@@ -21,7 +25,7 @@ export default function TabsLayout() {
           headerShown: false,
           tabBarActiveTintColor: colors.nile,
           tabBarInactiveTintColor: colors.inkMuted,
-          tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line, borderTopWidth: 1 },
+          tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line, borderTopWidth: 1, ...webTabBar },
           tabBarLabelStyle: { fontFamily: fontFamilies[400], fontSize: 11, lineHeight: 14 },
           sceneStyle: { backgroundColor: colors.bg },
         }}

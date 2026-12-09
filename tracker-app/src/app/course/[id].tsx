@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
+import { Alert } from '@/lib/dialogs';
 import * as WebBrowser from 'expo-web-browser';
 import { router, useLocalSearchParams } from 'expo-router';
 import { courseHoursLabel, courseProgress, courseSource, courseStatuses, courseStatusLabel, formatDayMonth, formatMinutes, type Course } from '@life/domain';

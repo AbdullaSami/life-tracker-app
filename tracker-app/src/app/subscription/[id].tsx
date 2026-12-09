@@ -1,4 +1,5 @@
-import { ActivityIndicator, Alert, ScrollView, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { Alert } from '@/lib/dialogs';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   formatDueDate,

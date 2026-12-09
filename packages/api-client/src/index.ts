@@ -184,6 +184,8 @@ export function createApiClient(opts: ApiClientOptions) {
     pushTokens: {
       register: (input: T.PushTokenInput) => post<{ ok: true }>("/push-tokens", input),
       unregister: (token: string) => del(`/push-tokens/${encodeURIComponent(token)}`),
+      /** VAPID public key for web push (the web app); null when the server has none */
+      webKey: () => get<{ publicKey: string | null }>("/push-tokens/web-key"),
     },
 
     apiKeys: {

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, type Href } from 'expo-router';
-import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { ClerkProvider, useAuth } from '@clerk/expo';
@@ -10,7 +10,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { config } from '@/lib/config';
 import { QueryProvider, clearQueryCache } from '@/lib/query';
 import { useApi } from '@/lib/api';
-import { registerForPush } from '@/lib/push';
+import { registerForPush, useOpenedNotificationUrl } from '@/lib/push';
 import { personalBuild } from '@/lib/runtime';
 import { AppLock } from '@/components/shell/app-lock';
 import { fontFamilies, useTheme } from '@/theme';
@@ -27,7 +27,7 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ClerkProvider publishableKey={config.clerkPublishableKey} tokenCache={tokenCache}>
+      <ClerkProvider publishableKey={config.clerkPublishableKey} tokenCache={Platform.OS === 'web' ? undefined : tokenCache}>
         <QueryProvider>{fontsLoaded ? <RootStack /> : null}</QueryProvider>
       </ClerkProvider>
     </GestureHandlerRootView>
@@ -35,7 +35,10 @@ export default function RootLayout() {
 }
 
 function RootStack() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const auth = useAuth();
+  // Development only (EXPO_PUBLIC_DEV_SKIP_AUTH=1 with the dashboard on DEV_SKIP_AUTH=1): no sign-in.
+  const isLoaded = config.devSkipAuth || auth.isLoaded;
+  const isSignedIn = config.devSkipAuth || auth.isSignedIn;
   const { colors, dark } = useTheme();
   const api = useApi();
 
@@ -51,11 +54,10 @@ function RootStack() {
   }, [isLoaded, isSignedIn, api]);
 
   // Tapping a push opens its screen, e.g. a bill due in 3 days opens that bill.
-  const response = Notifications.useLastNotificationResponse();
+  const openedUrl = useOpenedNotificationUrl();
   useEffect(() => {
-    const url = response?.notification.request.content.data?.url;
-    if (isSignedIn && typeof url === 'string' && url.startsWith('/')) router.push(url as Href);
-  }, [response, isSignedIn]);
+    if (isSignedIn && openedUrl?.startsWith('/')) router.push(openedUrl as Href);
+  }, [openedUrl, isSignedIn]);
 
   if (!isLoaded) return null;
 

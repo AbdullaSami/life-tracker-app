@@ -1,7 +1,9 @@
-import { ActionSheetIOS, Alert, Share, View } from 'react-native';
+import { Share, View } from 'react-native';
+import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import { useClerk, useUser } from '@clerk/expo';
 import { apiKeyScopeLabel, apiKeyScopes, apiKeyScopeUse, keyHint, notificationSettings, shortWhen, type ApiKey, type ApiKeyScope } from '@life/domain';
 import { Button, Empty, ListRow, Panel, Screen, Section, Switch, Text } from '@/components/ui';
+import { DeviceSettings } from '@/components/shell/device-settings';
 import { phoneTz } from '@/lib/tasks';
 import { useApiKeys, useCreateApiKey, useRevokeApiKey, useSetNotification, useSettings } from '@/lib/settings';
 
@@ -24,6 +26,7 @@ export default function SettingsScreen() {
           <ListRow label="Email" value={user?.primaryEmailAddress?.emailAddress ?? '—'} />
         </Panel>
       </Section>
+      <DeviceSettings />
       <Notifications />
       <Shortcuts />
       <Section title="App">

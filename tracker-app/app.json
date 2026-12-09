@@ -25,8 +25,12 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "server",
-      "favicon": "./assets/images/favicon.png"
+      "output": "single",
+      "favicon": "./assets/images/favicon.png",
+      "name": "Life",
+      "shortName": "Life",
+      "themeColor": "#0E6B5C",
+      "backgroundColor": "#F4F6F4"
     },
     "plugins": [
       "expo-router",
@@ -60,7 +64,8 @@
     ],
     "experiments": {
       "typedRoutes": true,
-      "reactCompiler": true
+      "reactCompiler": true,
+      "baseUrl": "/app"
     },
     "extra": {
       "router": {

@@ -1,4 +1,5 @@
-import { ActionSheetIOS, Platform, Pressable, StyleSheet } from 'react-native';
+import { Platform, Pressable, StyleSheet } from 'react-native';
+import { ActionSheetIOS } from '@/lib/dialogs';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui';
@@ -16,7 +17,7 @@ export function Fab() {
   const insets = useSafeAreaInsets();
 
   function open() {
-    if (Platform.OS === 'ios') {
+    if (Platform.OS === 'ios' || Platform.OS === 'web') {
       ActionSheetIOS.showActionSheetWithOptions(
         { options: [...actions.map((a) => a.label), 'Cancel'], cancelButtonIndex: actions.length, tintColor: colors.nile },
         (i) => {

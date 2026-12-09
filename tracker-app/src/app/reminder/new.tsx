@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ActionSheetIOS, Alert, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
+import { ActionSheetIOS, Alert } from '@/lib/dialogs';
+import { DateTimePicker } from '@/components/ui/date-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { reminderLinkLabel, repeatLabel, WEEKDAYS, type Reminder, type ReminderLinkKind, type ReminderRepeat } from '@life/domain';
 import { Button, Chips, Field, Input, Panel, Row, Text } from '@/components/ui';

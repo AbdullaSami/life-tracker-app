@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActionSheetIOS, ActivityIndicator, FlatList, Pressable, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
+import { ActionSheetIOS } from '@/lib/dialogs';
 import { Empty, Input, Text } from '@/components/ui';
 import { TransactionItem } from '@/components/money/transaction-item';
 import { QueryState } from '@/components/shell/query-state';
