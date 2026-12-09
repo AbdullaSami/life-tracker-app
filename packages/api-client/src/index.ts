@@ -188,9 +188,18 @@ export function createApiClient(opts: ApiClientOptions) {
 
     apiKeys: {
       list: () => get<T.List<T.ApiKey>>("/api-keys"),
+      /** The secret is in this response only */
       create: (input: T.ApiKeyInput) => post<T.ApiKeyCreated>("/api-keys", input),
       revoke: (id: string) => del(`/api-keys/${id}`),
     },
+    exchangeRates: {
+      /** Latest rate to EGP per currency; rateToBase null when none was stored yet */
+      list: () => get<T.List<T.ExchangeRate | { currency: T.ExchangeRate["currency"]; rateToBase: null; day: null; source: null }>>("/exchange-rates"),
+      refresh: () => post<{ updated: number; day: string }>("/exchange-rates/refresh"),
+      set: (currency: string, input: T.ExchangeRateInput) => request<T.ExchangeRate>("PUT", `/exchange-rates/${currency}`, input),
+    },
+    /** Everything as one JSON document */
+    exportAll: () => get<Record<string, unknown>>("/export"),
     settings: {
       get: () => get<T.Settings>("/settings"),
       update: (input: T.SettingsPatch) => patch<T.Settings>("/settings", input),

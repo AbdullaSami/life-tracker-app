@@ -133,3 +133,20 @@ describe("reminders", () => {
     expect(nextReminderAt(at("2026-03-07T10:00"), "yearly", null, tz, new Date(at("2026-03-08T00:00")))).toBe(at("2027-03-07T10:00"));
   });
 });
+
+describe("settings", async () => {
+  const { crossedBudget, keyHint } = await import("./settings");
+  const { schemas } = await import("./index");
+  it("finds the budget threshold just crossed", () => {
+    expect(crossedBudget(2_300, 2_450, 3_000)).toBe(80);
+    expect(crossedBudget(2_450, 3_100, 3_000)).toBe(100);
+    expect(crossedBudget(2_000, 3_100, 3_000)).toBe(100);
+    expect(crossedBudget(2_500, 2_600, 3_000)).toBeNull();
+    expect(crossedBudget(100, 200, 0)).toBeNull();
+    expect(keyHint("lk_live_Ab3f9a")).toBe("••3f9a");
+  });
+  it("accepts a partial notifications patch", () => {
+    expect(schemas.settingsPatch.safeParse({ notifications: { money: false } }).success).toBe(true);
+    expect(schemas.settingsPatch.safeParse({ notifications: { nope: false } }).success).toBe(false);
+  });
+});

@@ -90,6 +90,23 @@ In development, http://localhost:3000/design-system shows every web component wi
   call that URL every 15 minutes from another scheduler (with the `Authorization: Bearer CRON_SECRET` header), or
   move to Pro. Bill and trial reminders come from Subscriptions and bills on their own.
 
+## Settings, notifications and export
+
+- **API keys:** create one per Shortcut in Settings (web, or iPhone → More → Settings → Shortcuts). Each key can do
+  one thing: `ingest:sms` (Bank SMS), `transactions:write` (Log cash expense) or `read`. The key is shown once;
+  only a hash is stored. Revoking a key stops it at once and keeps the row for the record.
+- **Notifications:** one switch per module. Pushes sent: a bank message needs review, a budget (or the month's
+  spending money) reaches 80% or 100%, bills and trials, new portfolio messages, your reminders, and a morning
+  learning nudge while the week is under your study goal (0 hours turns it off).
+- **Exchange rates:** the daily cron (`/api/v1/cron/daily`) fetches rates to EGP from open.er-api.com. A rate you
+  set by hand in Settings is kept for that day instead of being overwritten. Transactions use the rate of their day.
+  The base currency is EGP and stays EGP: every stored base amount is in EGP.
+- **Export:** Settings → Export all data downloads one JSON file (`GET /api/v1/export`, also allowed for a `read`
+  key). It holds everything except key hashes, push tokens, encrypted account numbers and contact-form IP hashes.
+- **Backups:** Neon keeps point-in-time history for your branch (the free plan keeps a short window; check the
+  project's "History retention"). To go back, create a branch from a past time in the Neon console and point
+  `DATABASE_URL` at it, or restore the main branch from it. The JSON export is a second copy you keep yourself.
+
 ## iPhone Shortcuts
 
 Bank SMS and "Log cash expense" are set up once on the iPhone: see [docs/shortcuts.md](docs/shortcuts.md).

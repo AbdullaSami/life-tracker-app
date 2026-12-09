@@ -1,13 +1,25 @@
 "use server";
 
-import type { ContactSiteInput, ContactSitePatch } from "@life/domain";
-import { createContactSite, deleteContactSite, updateContactSite } from "@/lib/messages";
-
-import type { AccountInput, AccountPatch, BankInput, BankPatch, ParserRuleAction, ParserRuleInput, ParserRulePatch } from "@life/domain";
+import type {
+  AccountInput,
+  AccountPatch,
+  ApiKeyInput,
+  BankInput,
+  BankPatch,
+  ContactSiteInput,
+  ContactSitePatch,
+  NotificationModule,
+  ParserRuleAction,
+  ParserRuleInput,
+  ParserRulePatch,
+} from "@life/domain";
 import { runAction } from "@/lib/actions";
 import { badRequest } from "@/lib/api";
+import { createApiKey, revokeApiKey } from "@/lib/api-keys";
 import { createBank, deleteBank, setBankLogo, updateBank } from "@/lib/banks";
-import { createAccount, deleteAccount, updateAccount } from "@/lib/money";
+import { createContactSite, deleteContactSite, updateContactSite } from "@/lib/messages";
+import { createAccount, deleteAccount, refreshRates, setRate, updateAccount } from "@/lib/money";
+import { updateSettings } from "@/lib/settings";
 import { createRule, deleteRule, previewRule, updateRule } from "@/lib/sms/rules";
 import { reparseWaiting } from "@/lib/sms/pipeline";
 
@@ -66,4 +78,31 @@ export async function saveContactSiteAction(id: string | null, input: ContactSit
 
 export async function deleteContactSiteAction(id: string) {
   return runAction(() => deleteContactSite(id));
+}
+
+// ---------- Settings page ----------
+
+/** The secret comes back here once; the page shows it until you close the drawer. Not revalidated: the list refreshes on close. */
+export async function createApiKeyAction(input: ApiKeyInput) {
+  return runAction(() => createApiKey(input), { revalidate: false });
+}
+
+export async function revokeApiKeyAction(id: string) {
+  return runAction(() => revokeApiKey(id));
+}
+
+export async function setNotificationAction(module: NotificationModule, on: boolean) {
+  return runAction(() => updateSettings({ notifications: { [module]: on } }));
+}
+
+export async function setStudyGoalAction(minutes: number) {
+  return runAction(() => updateSettings({ studyGoalMinutesPerWeek: minutes }));
+}
+
+export async function refreshRatesAction() {
+  return runAction(() => refreshRates());
+}
+
+export async function setRateAction(currency: string, rateToBase: number) {
+  return runAction(() => setRate(currency, { rateToBase }));
 }

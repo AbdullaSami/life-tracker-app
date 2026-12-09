@@ -17,7 +17,8 @@ import type { SmsSuggestion } from "@/db/schema";
 import { badRequest, notFound } from "@/lib/api";
 import { sha256 } from "@/lib/crypto";
 import { bankForSender, listBanks } from "@/lib/banks";
-import { createTransaction, guessCategory, listAccounts } from "@/lib/money";
+import { budgetAlertsFor, createTransaction, guessCategory, listAccounts } from "@/lib/money";
+import { sendPush } from "@/lib/push";
 import { matchTransactionSafely } from "@/lib/subscriptions";
 
 const sms = schema.smsMessages;
@@ -137,6 +138,7 @@ async function apply(row: Pick<SmsRow, "id" | "receivedAt">, bankId: string | nu
   }
   const tx = await createTransaction({ ...outcome.tx, occurredAt: row.receivedAt.toISOString() }, "sms", { smsMessageId: row.id });
   await matchTransactionSafely(tx);
+  await budgetAlertsFor(tx);
   await db.update(sms).set({ status: "parsed", suggestion: outcome.suggestion, bankId, ruleId: outcome.ruleId, transactionId: tx.id }).where(eq(sms.id, row.id));
   return { id: row.id, status: "parsed", transactionId: tx.id };
 }
@@ -181,7 +183,13 @@ export async function ingestSms(input: SmsIngestInput): Promise<SmsIngestResult>
     const [existing] = await db.select({ id: sms.id, transactionId: sms.transactionId }).from(sms).where(eq(sms.dedupeHash, hash));
     return { id: existing!.id, status: "duplicate", transactionId: existing!.transactionId };
   }
-  return apply(row, bank?.id ?? null, outcome);
+  const result = await apply(row, bank?.id ?? null, outcome);
+  if (result.status === "needs_review" && outcome.status === "needs_review") {
+    await sendPush("review", [
+      { title: `${bank?.name ?? normalizeSender(data.sender)} message to review`, body: outcome.suggestion.reason ?? "It could not be read on its own. Confirm or fix it.", url: `/review/${row.id}` },
+    ]);
+  }
+  return result;
 }
 
 // ---------- Review inbox ----------
@@ -249,6 +257,7 @@ export async function resolveReview(id: string, action: ReviewAction): Promise<S
   if (!input.amountMinor) throw badRequest("Enter the amount first");
   const tx = await createTransaction({ ...input, occurredAt: input.occurredAt ?? row.receivedAt.toISOString() }, "sms", { smsMessageId: id });
   await matchTransactionSafely(tx);
+  await budgetAlertsFor(tx);
   const [updated] = await db.update(sms).set({ status: "confirmed", transactionId: tx.id }).where(eq(sms.id, id)).returning();
   return (await toApi([updated!]))[0]!;
 }

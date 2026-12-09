@@ -9,5 +9,6 @@ export * from "./tasks";
 export * from "./learning";
 export * from "./work";
 export * from "./reminders";
+export * from "./settings";
 export * as schemas from "./schemas";
 export type * from "./schemas";

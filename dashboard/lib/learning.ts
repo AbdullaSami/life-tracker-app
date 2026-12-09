@@ -1,8 +1,9 @@
 import "server-only";
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
-import { courseProgress, hoursLeft, schemas, todayIn, weekStart, type Course, type CoursePatch, type LearningSummary, type StudySession, type StudySessionInput, type StudySessionQuery } from "@life/domain";
+import { courseProgress, formatMinutes, hoursLeft, schemas, todayIn, weekStart, type Course, type CoursePatch, type LearningSummary, type StudySession, type StudySessionInput, type StudySessionQuery } from "@life/domain";
 import { getDb, schema } from "@/db";
 import { notFound } from "@/lib/api";
+import { sendPush } from "@/lib/push";
 import { getSettings } from "@/lib/settings";
 
 const c = schema.courses;
@@ -107,4 +108,16 @@ export async function deleteStudySession(id: string): Promise<void> {
   const db = await getDb();
   const gone = await db.delete(ss).where(eq(ss.id, id)).returning({ id: ss.id });
   if (!gone.length) throw notFound("Study session");
+}
+
+/**
+ * Daily cron, mornings: "2.5 h of 6 h this week" with the course you are on, while the week is under the goal.
+ * Nothing when there is no goal, no course in progress, or the goal is met.
+ */
+export async function sendLearningNudge(): Promise<{ sent: number }> {
+  const s = await learningSummary();
+  if (!s.goalMinutesPerWeek || !s.current || s.minutesThisWeek >= s.goalMinutesPerWeek) return { sent: 0 };
+  const done = s.minutesThisWeek ? formatMinutes(s.minutesThisWeek) : "No time";
+  const next = [s.current.title, s.current.progress].filter(Boolean).join(", ");
+  return sendPush("learning", [{ title: `${done} of ${formatMinutes(s.goalMinutesPerWeek)} this week`, body: `Next: ${next}. Log 30 minutes today?`, url: "/learning" }]);
 }

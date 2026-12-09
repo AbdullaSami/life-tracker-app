@@ -1,12 +1,14 @@
 # Apple Shortcuts setup
 
-Two Shortcuts send data to the API. Both need an API key: create one with
+Two Shortcuts send data to the API. Each needs an API key: in the dashboard go to Settings → API keys for
+Shortcuts → Create key (or on the iPhone, More → Settings → Shortcuts → New key). Make one key that can send bank
+messages (`ingest:sms`) and one that can add transactions (`transactions:write`). From a terminal, this does the same:
 
 ```sh
-cd dashboard && npm run apikey -- "iPhone Shortcuts" ingest:sms,transactions:write
+cd dashboard && npm run apikey -- "Bank SMS Shortcut" ingest:sms
 ```
 
-Copy the printed key (it starts with `lk_live_`); it is shown only once. Below, `https://YOUR-APP` is your
+Copy the key (it starts with `lk_live_`); it is shown only once. Below, `https://YOUR-APP` is your
 dashboard address, for example `https://life.yourdomain.dev`.
 
 ## 1. Bank SMS (automatic)

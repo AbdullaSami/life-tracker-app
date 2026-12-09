@@ -710,7 +710,7 @@ export const apiKey = z.object({
   createdAt: timestamp,
 });
 export const apiKeyInput = z.object({
-  name: z.string().min(1).max(80),
+  name: z.string().trim().min(1).max(80),
   scopes: z.array(z.enum(E.apiKeyScopes)).min(1),
 });
 /** Returned once, when the key is created. */
@@ -723,7 +723,20 @@ export const settings = z.object({
   notifications: z.record(z.enum(E.notificationModules), z.boolean()),
   studyGoalMinutesPerWeek: z.number().int().min(0).max(100 * 60),
 });
-export const settingsPatch = settings.partial();
+/** Any subset; notifications too: { notifications: { money: false } } changes only that module. */
+export const settingsPatch = settings.omit({ notifications: true }).partial().extend({
+  notifications: z.partialRecord(z.enum(E.notificationModules), z.boolean()).optional(),
+});
+
+/** Units of the base currency (EGP) for 1 unit of `currency`, as of `day`. */
+export const exchangeRate = z.object({
+  currency,
+  rateToBase: z.number().positive(),
+  day: dateString,
+  /** "open.er-api.com" (daily cron) or "manual" (set in Settings) */
+  source: z.string().nullable(),
+});
+export const exchangeRateInput = z.object({ rateToBase: z.number().positive().max(1_000_000) });
 
 // ---------- Overview (GET /dashboard) ----------
 const tone = z.enum(["nile", "brass", "coral", "lapis"]);
@@ -854,6 +867,8 @@ export type ApiKeyInput = z.input<typeof apiKeyInput>;
 export type ApiKeyCreated = z.infer<typeof apiKeyCreated>;
 export type Settings = z.infer<typeof settings>;
 export type SettingsPatch = z.input<typeof settingsPatch>;
+export type ExchangeRate = z.infer<typeof exchangeRate>;
+export type ExchangeRateInput = z.input<typeof exchangeRateInput>;
 export type Dashboard = z.infer<typeof dashboard>;
 export type AgendaItem = z.infer<typeof agendaItem>;
 export type DashboardTask = z.infer<typeof dashboardTask>;
