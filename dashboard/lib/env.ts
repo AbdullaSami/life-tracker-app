@@ -26,4 +26,6 @@ export const env = {
   /** Optional: only this Clerk user may use the app (sign-up is also off in Clerk). */
   OWNER_USER_ID: optional("OWNER_USER_ID"),
   BLOB_READ_WRITE_TOKEN: optional("BLOB_READ_WRITE_TOKEN"),
+  /** Optional: Expo access token, when "enhanced push security" is on for the Expo project. */
+  EXPO_ACCESS_TOKEN: optional("EXPO_ACCESS_TOKEN"),
 };

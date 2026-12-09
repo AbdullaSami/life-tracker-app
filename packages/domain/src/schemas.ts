@@ -275,6 +275,7 @@ export const subscription = z.object({
   id,
   name: z.string(),
   kind: z.enum(E.subscriptionKinds),
+  /** The usual amount. For bills whose amount varies: the last amount charged, shown as "~540 EGP". */
   amountMinor: positiveMinor,
   currency,
   cycle: z.enum(E.billingCycles),
@@ -286,11 +287,14 @@ export const subscription = z.object({
   merchantMatch: z.string().nullable(),
   trialEndsOn: dateString.nullable(),
   status: z.enum(E.subscriptionStatuses),
-  /** Set when the last charge differed from amountMinor. */
+  /** Electricity, water: any amount from the merchant counts as a payment. */
+  amountVaries: z.boolean(),
+  /** Set when the last charge differed from amountMinor (a price change). */
   lastChargedMinor: minor.nullable(),
+  lastPaidOn: dateString.nullable(),
 });
 export const subscriptionInput = z.object({
-  name: z.string().min(1).max(80),
+  name: z.string().trim().min(1).max(80),
   kind: z.enum(E.subscriptionKinds),
   amountMinor: positiveMinor,
   currency: currency.default("EGP"),
@@ -298,23 +302,56 @@ export const subscriptionInput = z.object({
   nextDueOn: dateString,
   accountId: id.nullable().optional(),
   categoryId: id.nullable().optional(),
-  merchantMatch: z.string().max(80).nullable().optional(),
+  merchantMatch: z.string().trim().max(80).nullable().optional(),
   trialEndsOn: dateString.nullable().optional(),
+  amountVaries: z.boolean().default(false),
 });
 export const subscriptionPatch = patchOf(subscriptionInput).extend({
   status: z.enum(E.subscriptionStatuses).optional(),
+  /** null = keep the usual amount and forget the price change. (Changing amountMinor also clears it.) */
+  lastChargedMinor: z.null().optional(),
+});
+export const subscriptionQuery = z.object({
+  status: z.enum(E.subscriptionStatuses).optional(),
+  kind: z.enum(E.subscriptionKinds).optional(),
 });
 export const subscriptionPayment = z.object({
   id,
   subscriptionId: id,
   transactionId: id.nullable(),
   amountMinor: positiveMinor,
+  currency,
   paidOn: dateString,
+  /** The due date this payment covered (null for payments from before it was recorded). */
+  dueOn: dateString.nullable(),
+  /** Marked automatically from a bank SMS. */
+  matched: z.boolean(),
 });
 export const markPaidInput = z.object({
   paidOn: dateString.optional(),
   amountMinor: positiveMinor.optional(),
+  /** Link an existing transaction (it then stops counting as day-to-day spending). */
   transactionId: id.optional(),
+  /** Also add the payment as an expense (cash bills, or a bank that sends no SMS). */
+  recordTransaction: z.boolean().default(false),
+  /** Account for the recorded expense; defaults to the item's account. */
+  accountId: id.optional(),
+});
+export const subscriptionDue = z.object({ subscriptionId: id, dueOn: dateString, amountMinor: positiveMinor, currency });
+export const subscriptionsOverview = z.object({
+  today: dateString,
+  /** Base currency of the totals */
+  currency,
+  activeCount: z.number().int(),
+  /** Monthly items plus yearly items / 12 */
+  monthlyTotalMinor: minor,
+  yearlyTotalMinor: minor,
+  next30: z.object({ totalMinor: minor, count: z.number().int() }),
+  paidThisMonth: z.object({ totalMinor: minor, count: z.number().int(), matchedCount: z.number().int() }),
+  /** Due dates in the next `days` days, overdue ones first, soonest first */
+  upcoming: z.array(subscriptionDue),
+  /** Payments in the last 90 days, newest first */
+  recentPayments: z.array(subscriptionPayment),
 });
 
 // ---------- Bank SMS ----------
@@ -645,6 +682,9 @@ export type SubscriptionInput = z.input<typeof subscriptionInput>;
 export type SubscriptionPatch = z.input<typeof subscriptionPatch>;
 export type SubscriptionPayment = z.infer<typeof subscriptionPayment>;
 export type MarkPaidInput = z.input<typeof markPaidInput>;
+export type SubscriptionQuery = z.input<typeof subscriptionQuery>;
+export type SubscriptionDue = z.infer<typeof subscriptionDue>;
+export type SubscriptionsOverview = z.infer<typeof subscriptionsOverview>;
 export type SmsIngestInput = z.input<typeof smsIngestInput>;
 export type SmsIngestResult = z.infer<typeof smsIngestResult>;
 export type SmsMessage = z.infer<typeof smsMessage>;

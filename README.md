@@ -30,6 +30,9 @@ npm run db:seed && npm run db:sample   # categories, jobs, banks, Cash + a sampl
 npm run dev
 ```
 
+The root layout still loads Clerk, so also add a publishable key (any well-formed one works while `DEV_SKIP_AUTH=1`):
+`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_$(printf 'example.clerk.accounts.dev$' | base64)`.
+
 `pglite:` is Postgres running in WebAssembly, stored in `dashboard/.data`. `DEV_SKIP_AUTH=1` skips sign-in in
 development only; production builds ignore it. Add real Clerk keys when you want sign-in.
 
@@ -47,6 +50,17 @@ development only; production builds ignore it. Add real Clerk keys when you want
 
 In development, http://localhost:3000/design-system shows every web component with the handoff's sample data
 (no sign-in needed in development only). On iOS: More > Design system (development builds only).
+
+## Subscriptions and bills
+
+- A bank SMS transaction marks an item paid when its merchant contains the item's "Merchant in the bank SMS" text
+  (whole words: "WE" matches "WE INTERNET", not "SWEETS") and the amount is within ±10%. It can arrive up to 10 days
+  before the due date. Bills set to "amount varies" match any amount, and that amount becomes the next estimate.
+- A matched or recorded payment moves the item to its next due date and stops counting as day-to-day spending
+  (the bill is already set aside as a fixed bill in safe to spend). A different charge flags a price change.
+- `dashboard/vercel.json` runs `GET /api/v1/cron/daily` at 05:00 UTC with `CRON_SECRET`: push reminders 3 days before
+  each due date and before a free trial ends, sent once each. Pushes go through Expo to the devices the iOS app
+  registered; turn the module off in Settings > Notifications.
 
 ## iPhone Shortcuts
 

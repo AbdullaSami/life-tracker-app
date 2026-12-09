@@ -5,6 +5,7 @@ import { schemas as S } from "@life/domain";
 import { getDb, schema } from "@/db";
 import { badRequest, notFound } from "@/lib/api";
 import { encrypt, maskNumber } from "@/lib/crypto";
+import { bankChip } from "@/lib/chip";
 
 type Row = typeof schema.accounts.$inferSelect;
 
@@ -135,8 +136,9 @@ export interface AccountOption {
 /** Accounts with the labels used in tables and pickers. */
 export async function accountOptions(): Promise<AccountOption[]> {
   const db = await getDb();
-  const [accounts, banks] = await Promise.all([listAccounts({ includeArchived: true }), db.select({ id: schema.banks.id, name: schema.banks.name }).from(schema.banks)]);
-  const bankName = new Map(banks.map((b) => [b.id, b.name]));
+  const [accounts, banks] = await Promise.all([listAccounts({ includeArchived: true }), db.select({ id: schema.banks.id, name: schema.banks.name, smsSenders: schema.banks.smsSenders }).from(schema.banks)]);
+  // Short bank name, as the design writes it: "CIB", "NBE" (its SMS sender) for "National Bank of Egypt"
+  const bankName = new Map(banks.map((b) => [b.id, bankChip(b.name, b.smsSenders)]));
   return accounts.map((a) => {
     const bank = a.bankId ? bankName.get(a.bankId) : undefined;
     return {

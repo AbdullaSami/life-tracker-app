@@ -4,7 +4,7 @@
  *   DATABASE_URL=pglite:./.data/db npm run db:sample
  */
 import { sql } from "drizzle-orm";
-import { addDays, monthStart, todayIn } from "@life/domain";
+import { addDays, addMonths, monthStart, todayIn } from "@life/domain";
 import * as schema from "./schema";
 import { openPglite } from "./pglite";
 import { guessFromSms } from "@life/sms-parser";
@@ -58,7 +58,7 @@ async function main() {
     tx(day(6), 14, 5, cash!.id, "out", 65, "Eating out", "Koshary El Tahrir", "manual"),
     tx(day(6), 16, 0, cib!.id, "out", 235, "Transport", "Uber"),
   ].filter((r) => r.occurredAt.toISOString().slice(0, 10) <= today);
-  await db.insert(schema.transactions).values(rows);
+  const inserted = await db.insert(schema.transactions).values(rows).returning();
   await db.insert(schema.budgets).values([
     { month: first, categoryId: cats["Food & groceries"]!, amountMinor: 350_000 },
     { month: first, categoryId: cats["Eating out"]!, amountMinor: 120_000 },
@@ -93,9 +93,36 @@ async function main() {
   // Overview / Home: a reminder, a bill due soon, tasks, sample courses and portfolio messages
   const at15 = at(today, 15);
   await db.insert(schema.reminders).values({ title: "Call with Silver Screen client", dueAt: at15 });
-  await db.insert(schema.subscriptions).values([
-    { name: "Internet bill, WE", kind: "bill", amountMinor: 69_000, nextDueOn: addDays(today, 3), accountId: cib!.id, categoryId: cats["Bills & internet"] ?? null, merchantMatch: "WE" },
-  ]);
+  // Subscriptions and bills as in the handoff: Netflix matched from the 1st's SMS at a new price
+  const subRow = (name: string, kind: "bill" | "subscription", amount: number, due: string, extra: Partial<typeof schema.subscriptions.$inferInsert> = {}) => ({
+    name,
+    kind,
+    amountMinor: amount * 100,
+    nextDueOn: due,
+    anchorDay: Number(due.slice(8, 10)),
+    ...extra,
+  });
+  const subs = await db
+    .insert(schema.subscriptions)
+    .values([
+      subRow("Internet, WE", "bill", 690, addDays(today, 3), { accountId: cib!.id, categoryId: cats["Bills & internet"] ?? null, merchantMatch: "WE" }),
+      subRow("Electricity", "bill", 540, addDays(today, 7), { accountId: cash!.id, categoryId: cats["Bills & internet"] ?? null, amountVaries: true }),
+      subRow("Netflix", "subscription", 240, addMonths(first, 1), { accountId: cib!.id, categoryId: cats["Subscriptions"] ?? null, merchantMatch: "NETFLIX", lastChargedMinor: 26_000 }),
+      subRow("iCloud+ 50 GB", "subscription", 50, addDays(today, 13), { categoryId: cats["Subscriptions"] ?? null }),
+      subRow("Spotify Premium", "subscription", 100, addDays(today, 19), { accountId: cib!.id, categoryId: cats["Subscriptions"] ?? null, merchantMatch: "SPOTIFY", trialEndsOn: addDays(today, 19) }),
+      subRow("Domain yourdomain.dev", "subscription", 850, addMonths(today, 3), { cycle: "yearly", accountId: nbe!.id, categoryId: cats["Subscriptions"] ?? null }),
+    ])
+    .returning();
+  const sub = (name: string) => subs.find((x) => x.name === name)!;
+  const txOf = (merchant: string) => inserted.find((t) => t.merchant === merchant);
+  const payments: (typeof schema.subscriptionPayments.$inferInsert)[] = [
+    { subscriptionId: sub("Domain yourdomain.dev").id, amountMinor: 85_000, paidOn: addMonths(today, -9), dueOn: addMonths(today, -9) },
+  ];
+  const netflixTx = txOf("Netflix");
+  if (netflixTx) payments.push({ subscriptionId: sub("Netflix").id, transactionId: netflixTx.id, amountMinor: 26_000, paidOn: first, dueOn: first, matched: true });
+  const weTx = txOf("WE");
+  if (weTx) payments.push({ subscriptionId: sub("Internet, WE").id, transactionId: weTx.id, amountMinor: 69_000, paidOn: day(1), dueOn: addMonths(addDays(today, 3), -1), matched: true });
+  await db.insert(schema.subscriptionPayments).values(payments);
   const [freelance, ootb] = await db.insert(schema.projects).values([{ name: "Silver Screen website", area: "freelance" }, { name: "Out Of The Box", area: "work" }]).returning();
   await db.insert(schema.tasks).values([
     { title: "Send Silver Screen homepage draft", projectId: freelance!.id, dueAt: at15 },

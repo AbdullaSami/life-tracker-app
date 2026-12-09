@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, type Href } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { ClerkProvider, useAuth } from '@clerk/expo';
@@ -47,6 +48,13 @@ function RootStack() {
     else clearQueryCache();
   }, [isLoaded, isSignedIn, api]);
 
+  // Tapping a push opens its screen, e.g. a bill due in 3 days opens that bill.
+  const response = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    const url = response?.notification.request.content.data?.url;
+    if (isSignedIn && typeof url === 'string' && url.startsWith('/')) router.push(url as Href);
+  }, [response, isSignedIn]);
+
   if (!isLoaded) return null;
 
   const base = dark ? DarkTheme : DefaultTheme;
@@ -72,6 +80,8 @@ function RootStack() {
           <Stack.Screen name="review/[id]" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
           <Stack.Screen name="task/new" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.6, 0.92] }} />
           <Stack.Screen name="reminder/new" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.6, 0.92] }} />
+          <Stack.Screen name="subscription/[id]" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
+          <Stack.Screen name="subscription/edit" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
         </Stack.Protected>
         <Stack.Protected guard={!isSignedIn}>
           <Stack.Screen name="sign-in" />

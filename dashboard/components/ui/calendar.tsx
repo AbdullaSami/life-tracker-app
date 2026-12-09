@@ -13,6 +13,7 @@ export function CalendarMonth({
   states = {},
   large,
   renderDay,
+  titles = {},
   label,
 }: {
   /** Any date in the month */
@@ -22,6 +23,8 @@ export function CalendarMonth({
   large?: boolean;
   /** Extra content inside a day cell (large calendar) */
   renderDay?: (date: IsoDate) => ReactNode;
+  /** What happens that day, read out and shown on hover: "Netflix due" */
+  titles?: Record<IsoDate, string>;
   label: string;
 }) {
   const days = monthDays(month);
@@ -42,7 +45,8 @@ export function CalendarMonth({
           <span
             key={date}
             className={cx("cal__day", state && `cal__day--${state}`, date === today && "cal__day--today")}
-            aria-label={`${Number(date.slice(8))}${state ? `, ${state}` : ""}${date === today ? ", today" : ""}`}
+            aria-label={`${Number(date.slice(8))}${titles[date] ? `, ${titles[date]}` : state ? `, ${state}` : ""}${date === today ? ", today" : ""}`}
+            title={titles[date]}
           >
             {Number(date.slice(8))}
             {renderDay?.(date)}

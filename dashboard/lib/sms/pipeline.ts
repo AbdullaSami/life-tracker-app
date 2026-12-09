@@ -18,6 +18,7 @@ import { badRequest, notFound } from "@/lib/api";
 import { sha256 } from "@/lib/crypto";
 import { bankForSender, listBanks } from "@/lib/banks";
 import { createTransaction, guessCategory, listAccounts } from "@/lib/money";
+import { matchTransactionSafely } from "@/lib/subscriptions";
 
 const sms = schema.smsMessages;
 type SmsRow = typeof sms.$inferSelect;
@@ -135,6 +136,7 @@ async function apply(row: Pick<SmsRow, "id" | "receivedAt">, bankId: string | nu
     return { id: row.id, status: "needs_review", transactionId: null };
   }
   const tx = await createTransaction({ ...outcome.tx, occurredAt: row.receivedAt.toISOString() }, "sms", { smsMessageId: row.id });
+  await matchTransactionSafely(tx);
   await db.update(sms).set({ status: "parsed", suggestion: outcome.suggestion, bankId, ruleId: outcome.ruleId, transactionId: tx.id }).where(eq(sms.id, row.id));
   return { id: row.id, status: "parsed", transactionId: tx.id };
 }
@@ -246,6 +248,7 @@ export async function resolveReview(id: string, action: ReviewAction): Promise<S
   if (!input.accountId) throw badRequest("Pick the account first");
   if (!input.amountMinor) throw badRequest("Enter the amount first");
   const tx = await createTransaction({ ...input, occurredAt: input.occurredAt ?? row.receivedAt.toISOString() }, "sms", { smsMessageId: id });
+  await matchTransactionSafely(tx);
   const [updated] = await db.update(sms).set({ status: "confirmed", transactionId: tx.id }).where(eq(sms.id, id)).returning();
   return (await toApi([updated!]))[0]!;
 }

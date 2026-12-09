@@ -107,8 +107,15 @@ export function createApiClient(opts: ApiClientOptions) {
 
     subscriptions: {
       ...crud<T.Subscription, T.SubscriptionInput, T.SubscriptionPatch>("/subscriptions"),
+      list: (query?: T.SubscriptionQuery) => get<T.List<T.Subscription>>("/subscriptions", query as Query),
+      /** Mark the current due date paid; the item moves to its next due date */
       markPaid: (id: string, input: T.MarkPaidInput = {}) => post<T.SubscriptionPayment>(`/subscriptions/${id}/paid`, input),
-      upcoming: (days = 30) => get<{ items: T.Subscription[]; monthlyTotalMinor: number; yearlyTotalMinor: number }>("/subscriptions/upcoming", { days }),
+      /** Payment history, newest first */
+      payments: (id: string) => get<T.List<T.SubscriptionPayment>>(`/subscriptions/${id}/payments`),
+      /** Undo the latest payment; returns the item back on the due date it covered */
+      undoPayment: (id: string, paymentId: string) => request<T.Subscription>("DELETE", `/subscriptions/${id}/payments/${paymentId}`),
+      /** Monthly and yearly cost, due dates in the next `days` days, payments this month */
+      upcoming: (days = 30) => get<T.SubscriptionsOverview>("/subscriptions/upcoming", { days }),
     },
 
     reviewInbox: {

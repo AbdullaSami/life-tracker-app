@@ -181,6 +181,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .banner__title { font: var(--text-body-medium); }
 .banner__sub { font: var(--text-label); color: var(--color-ink-muted); }
 .banner__action { font: var(--text-body-medium); color: var(--color-brass); white-space: nowrap; }
+button.banner__action { background: none; border: 0; padding: 0; cursor: pointer; }
+button.banner__action:disabled { opacity: 0.5; cursor: default; }
 .banner--coral { background: var(--color-coral-tint); }
 .banner--coral .banner__action { color: var(--color-coral); }
 .banner--nile { background: var(--color-nile-tint); }

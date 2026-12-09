@@ -192,7 +192,15 @@ export const subscriptions = pgTable(
     merchantMatch: text("merchant_match"),
     trialEndsOn: date("trial_ends_on"),
     status: subscriptionStatus("status").notNull().default("active"),
+    /** Bills like electricity: any amount from the merchant counts; amount_minor is the last one charged. */
+    amountVaries: boolean("amount_varies").notNull().default(false),
+    /** Day of month the item is due on (31 stays 31 after a short month). */
+    anchorDay: smallint("anchor_day"),
+    /** What the last charge was, when it differed from amount_minor (price change). */
     lastChargedMinor: money("last_charged_minor"),
+    /** The due date / trial end the 3-day push was already sent for (sent once each). */
+    dueAlertFor: date("due_alert_for"),
+    trialAlertFor: date("trial_alert_for"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -208,7 +216,12 @@ export const subscriptionPayments = pgTable(
       .references(() => subscriptions.id, { onDelete: "cascade" }),
     transactionId: uuid("transaction_id").references(() => transactions.id, { onDelete: "set null" }),
     amountMinor: money("amount_minor").notNull(),
+    currency: text("currency").notNull().default("EGP"),
     paidOn: date("paid_on").notNull(),
+    /** The due date this payment covered; undoing the payment moves the item back to it. */
+    dueOn: date("due_on"),
+    /** Marked automatically from a bank SMS transaction. */
+    matched: boolean("matched").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index("subscription_payments_sub_idx").on(t.subscriptionId, t.paidOn), uniqueIndex("subscription_payments_tx_uq").on(t.transactionId)],

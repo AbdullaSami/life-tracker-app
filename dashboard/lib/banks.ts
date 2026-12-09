@@ -4,7 +4,7 @@ import { normalizeSender } from "@life/sms-parser";
 import { schemas as S, type Bank, type BankInput, type BankPatch } from "@life/domain";
 import { getDb, schema } from "@/db";
 import { badRequest, notFound } from "@/lib/api";
-import { env } from "@/lib/env";
+import { storeLogo } from "@/lib/logos";
 
 type Row = typeof schema.banks.$inferSelect;
 
@@ -64,28 +64,10 @@ export async function deleteBank(id: string): Promise<void> {
   if (!deleted.length) throw notFound("Bank");
 }
 
-const LOGO_TYPES = new Set(["image/png", "image/svg+xml", "image/jpeg", "image/webp"]);
-const MAX_LOGO = 512 * 1024;
-const MAX_INLINE_LOGO = 64 * 1024;
-
-/**
- * Upload a bank logo. With BLOB_READ_WRITE_TOKEN it goes to Vercel Blob; without it (local
- * development) a small logo is stored inline as a data URL.
- */
+/** Upload a bank logo (Vercel Blob, or inline in local development). */
 export async function setBankLogo(id: string, file: File): Promise<Bank> {
   await getBank(id);
-  if (!LOGO_TYPES.has(file.type)) throw badRequest("Upload a PNG, SVG, JPEG or WebP image");
-  if (file.size > MAX_LOGO) throw badRequest("Logos must be under 512 KB");
-  let url: string;
-  if (env.BLOB_READ_WRITE_TOKEN()) {
-    const { put } = await import("@vercel/blob");
-    const ext = file.type === "image/svg+xml" ? "svg" : file.type.split("/")[1];
-    const blob = await put(`logos/banks/${id}.${ext}`, file, { access: "public", addRandomSuffix: true, contentType: file.type });
-    url = blob.url;
-  } else {
-    if (file.size > MAX_INLINE_LOGO) throw badRequest("Without Vercel Blob set up, logos must be under 64 KB");
-    url = `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`;
-  }
+  const url = await storeLogo("banks", id, file);
   const db = await getDb();
   const [row] = await db.update(schema.banks).set({ logoUrl: url }).where(eq(schema.banks.id, id)).returning();
   return toApi(row!);
