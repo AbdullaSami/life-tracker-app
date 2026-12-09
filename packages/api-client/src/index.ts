@@ -132,11 +132,15 @@ export function createApiClient(opts: ApiClientOptions) {
     },
 
     messages: {
-      list: (query?: Query) => get<T.List<T.ContactMessage>>("/messages", query),
+      /** view: inbox (default), projects or spam; q searches name, email, company and text */
+      list: (query?: T.MessageQuery) => get<T.List<T.ContactMessage>>("/messages", query as Query),
+      counts: () => get<T.MessageCounts>("/messages/counts"),
       get: (id: string) => get<T.ContactMessage>(`/messages/${id}`),
       update: (id: string, input: T.MessagePatch) => patch<T.ContactMessage>(`/messages/${id}`, input),
-      convert: (id: string, input: T.ConvertMessageInput) => post<{ project: T.Project; task: T.Task }>(`/messages/${id}/convert`, input),
+      /** Every field optional: defaults to the project type and "Reply to <first name>" */
+      convert: (id: string, input: Partial<T.ConvertMessageInput> = {}) => post<{ project: T.Project; task: T.Task }>(`/messages/${id}/convert`, input),
     },
+    contactSites: crud<T.ContactSite, T.ContactSiteInput, T.ContactSitePatch>("/contact-sites"),
 
     projects: crud<T.Project, T.ProjectInput>("/projects"),
     tasks: crud<T.Task, T.TaskInput, T.TaskPatch>("/tasks"),

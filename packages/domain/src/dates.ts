@@ -172,3 +172,14 @@ export function sinceLabel(d: IsoDate, today: IsoDate): string {
   if (ago === 1) return "yesterday";
   return ago > 1 && ago < 7 ? WEEKDAYS[weekday(d)]! : formatDayMonth(d);
 }
+
+/** Message list time: "10:24" today, "Yesterday", "Mon" this week, "28 Nov", "28 Nov 2025" in another year. */
+export function shortWhen(iso: string, tz: string = DEFAULT_TIMEZONE, now: Date = new Date()): string {
+  const day = todayIn(tz, new Date(iso));
+  const today = todayIn(tz, now);
+  const ago = daysBetween(day, today);
+  if (ago <= 0) return formatTime(iso, tz);
+  if (ago === 1) return "Yesterday";
+  if (ago < 7) return WEEKDAYS[weekday(day)]!.slice(0, 3);
+  return day.slice(0, 4) === today.slice(0, 4) ? formatDayMonth(day) : `${formatDayMonth(day)} ${day.slice(0, 4)}`;
+}

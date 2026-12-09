@@ -306,9 +306,12 @@ export const contactMessages = pgTable(
     siteId: uuid("site_id").references(() => contactSites.id, { onDelete: "set null" }),
     name: text("name").notNull(),
     email: text("email").notNull(),
+    company: text("company"),
     projectType: text("project_type"),
     budget: text("budget"),
     body: text("body").notNull(),
+    /** Page the form was sent from, e.g. "/contact" */
+    page: text("page"),
     status: messageStatus("status").notNull().default("new"),
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
     /** sha256 of the sender IP, for rate limiting and spam review. */

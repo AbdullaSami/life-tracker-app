@@ -433,36 +433,73 @@ export const parserRuleTestInput = z.object({
 export const contactInput = z.object({
   name: z.string().trim().min(1).max(120),
   email: z.email().max(200),
-  projectType: z.string().max(120).optional(),
-  budget: z.string().max(120).optional(),
+  company: z.string().trim().max(120).optional(),
+  projectType: z.string().trim().max(120).optional(),
+  budget: z.string().trim().max(120).optional(),
   message: z.string().trim().min(1).max(5000),
+  /** Page the form was sent from, e.g. "/contact". */
+  page: z.string().max(200).optional(),
   /** Cloudflare Turnstile token from the form. */
   turnstileToken: z.string().min(1),
+  /** Honeypot: a hidden field people leave empty. Filled in = a bot; stored as spam. */
+  website: z.string().max(500).optional(),
 });
 export const contactMessage = z.object({
   id,
   siteId: id.nullable(),
+  /** "Portfolio" (the contact site's name) */
+  siteName: z.string().nullable(),
   name: z.string(),
   email: z.string(),
+  company: z.string().nullable(),
   projectType: z.string().nullable(),
   budget: z.string().nullable(),
   body: z.string(),
+  page: z.string().nullable(),
   status: z.enum(E.messageStatuses),
   projectId: id.nullable(),
   createdAt: timestamp,
 });
-export const messagePatch = z.object({ status: z.enum(E.messageStatuses) });
-export const convertMessageInput = z.object({
-  projectName: z.string().min(1).max(120),
-  area: z.enum(E.projectAreas).default("freelance"),
-  firstTaskTitle: z.string().min(1).max(200),
+/** Inbox = new, read and replied messages not turned into projects; projects = turned into one; spam. */
+export const messageViews = ["inbox", "projects", "spam"] as const;
+export const messageQuery = z.object({
+  view: z.enum(messageViews).default("inbox"),
+  q: z.string().max(200).optional(),
 });
-export const contactSite = z.object({ id, domain: z.string(), name: z.string(), enabled: z.boolean() });
+export const messagePatch = z.object({ status: z.enum(E.messageStatuses) });
+export const messageCounts = z.object({
+  new: z.number().int(),
+  /** All messages in the Spam tab */
+  spam: z.number().int(),
+  /** Spam this calendar month */
+  spamThisMonth: z.number().int(),
+});
+export const convertMessageInput = z.object({
+  projectName: z.string().trim().min(1).max(120),
+  area: z.enum(E.projectAreas).default("freelance"),
+  firstTaskTitle: z.string().trim().min(1).max(200),
+});
+export const contactSite = z.object({
+  id,
+  domain: z.string(),
+  name: z.string(),
+  enabled: z.boolean(),
+  messagesThisMonth: z.number().int(),
+  spamThisMonth: z.number().int(),
+});
+const domainField = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3)
+  .max(200)
+  .regex(/^[a-z0-9.-]+\.[a-z]{2,}$|^localhost$/, "Domain only, like yourdomain.dev (no https://)");
 export const contactSiteInput = z.object({
-  domain: z.string().min(3).max(200).regex(/^[a-z0-9.-]+$/i, "Domain only, without https://"),
-  name: z.string().min(1).max(80),
+  domain: domainField,
+  name: z.string().trim().min(1).max(80),
   enabled: z.boolean().default(true),
 });
+export const contactSitePatch = patchOf(contactSiteInput);
 
 // ---------- Tasks and projects ----------
 export const project = z.object({
@@ -699,6 +736,10 @@ export type MessagePatch = z.input<typeof messagePatch>;
 export type ConvertMessageInput = z.input<typeof convertMessageInput>;
 export type ContactSite = z.infer<typeof contactSite>;
 export type ContactSiteInput = z.input<typeof contactSiteInput>;
+export type ContactSitePatch = z.input<typeof contactSitePatch>;
+export type MessageQuery = z.input<typeof messageQuery>;
+export type MessageView = (typeof messageViews)[number];
+export type MessageCounts = z.infer<typeof messageCounts>;
 export type Project = z.infer<typeof project>;
 export type ProjectInput = z.input<typeof projectInput>;
 export type Task = z.infer<typeof task>;

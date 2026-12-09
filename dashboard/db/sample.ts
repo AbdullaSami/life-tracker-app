@@ -139,9 +139,14 @@ async function main() {
     { phase: 4, phaseName: "Systems and infrastructure", position: 1, title: "Networking" },
   ]).returning();
   await db.insert(schema.studySessions).values({ courseId: courseRows[3]!.id, minutes: 270, studiedOn: today });
+  const [site] = await db.insert(schema.contactSites).values({ domain: "yourdomain.dev", name: "Portfolio" }).returning();
+  const msg = (name: string, email: string, body: string, createdAt: Date, extra: Partial<typeof schema.contactMessages.$inferInsert> = {}) => ({ siteId: site!.id, name, email, body, createdAt, page: "/contact", ...extra });
   await db.insert(schema.contactMessages).values([
-    { name: "Omar Khaled", email: "omar@example.com", projectType: "Landing page for a property launch", budget: "5,000 SAR", body: "We are launching a compound in Riyadh next month and need a fast landing page…", createdAt: at(addDays(today, -1), 18) },
-    { name: "Sara Mansour", email: "sara@example.com", projectType: "Website for a dental clinic", budget: "20–40k EGP", body: "Hi Abdulla, I saw your portfolio and we need a booking site in Arabic and English…", createdAt: at(today, 10, 24) },
+    msg("Sara Mansour", "sara.mansour@example.com", "Hi Abdulla, I saw your portfolio and we need a booking site in Arabic and English for two branches in Nasr City and New Cairo. Patients should pick a doctor and a time, and we want reminders by WhatsApp. Could we talk this week?", at(today, 10, 24), { projectType: "Website for a dental clinic", budget: "20–40k EGP", company: "Smile Dental Clinics" }),
+    msg("Omar Khaled", "omar@example.com", "We are launching a compound in Riyadh next month and need a fast landing page with a lead form…", at(addDays(today, -1), 18), { projectType: "Landing page for a property launch", budget: "5,000 SAR" }),
+    msg("Lina Haddad", "lina@example.com", "Thanks for the call. Sending the scope document as discussed, with the three modules we need first…", at(addDays(today, -6), 11), { projectType: "Vue dashboard, part-time contract", status: "read" }),
+    msg("Youssef Adel", "youssef@example.com", "Did you build the shipping CRM on your portfolio alone or with a team? We have something similar…", at(addDays(today, -10), 16), { projectType: "Question about your Laravel CRM work", status: "replied" }),
+    msg("Cheap SEO", "seo@example.com", "Rank #1 on Google http://a.example http://b.example http://c.example http://d.example", at(addDays(today, -2), 3), { status: "spam" }),
   ]);
   console.log(`Sample month added: ${rows.length} transactions, 5 budgets, 2 savings goals.`);
 }

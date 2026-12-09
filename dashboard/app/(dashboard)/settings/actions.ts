@@ -1,5 +1,8 @@
 "use server";
 
+import type { ContactSiteInput, ContactSitePatch } from "@life/domain";
+import { createContactSite, deleteContactSite, updateContactSite } from "@/lib/messages";
+
 import type { AccountInput, AccountPatch, BankInput, BankPatch, ParserRuleAction, ParserRuleInput, ParserRulePatch } from "@life/domain";
 import { runAction } from "@/lib/actions";
 import { badRequest } from "@/lib/api";
@@ -55,4 +58,12 @@ export async function deleteRuleAction(id: string) {
 
 export async function previewRuleAction(input: { pattern: string; sample: string; bankId?: string; action: ParserRuleAction }) {
   return runAction(() => previewRule(input), { revalidate: false });
+}
+
+export async function saveContactSiteAction(id: string | null, input: ContactSiteInput | ContactSitePatch) {
+  return runAction(() => (id ? updateContactSite(id, input) : createContactSite(input as ContactSiteInput)));
+}
+
+export async function deleteContactSiteAction(id: string) {
+  return runAction(() => deleteContactSite(id));
 }

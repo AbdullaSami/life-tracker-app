@@ -62,6 +62,18 @@ In development, http://localhost:3000/design-system shows every web component wi
   each due date and before a free trial ends, sent once each. Pushes go through Expo to the devices the iOS app
   registered; turn the module off in Settings > Notifications.
 
+## Portfolio contact form
+
+- Add each site in Settings > Contact form sites (for example `yourdomain.dev`; subdomains count too). Only those
+  origins may post, and the browser gets CORS headers for them alone.
+- The form posts JSON to `POST /api/v1/public/contact`:
+  `{ name, email, message, company?, projectType?, budget?, page?, turnstileToken, website? }`.
+  `turnstileToken` comes from the Cloudflare Turnstile widget (set `TURNSTILE_SECRET_KEY`; the test secret
+  `1x0000000000000000000000000000000AA` always passes). Keep `website` as a hidden, empty field: bots that fill it,
+  and messages with more than 3 links, are kept as spam. Each address may send 5 messages an hour.
+- A new message sends the push "New message from Sara via Portfolio"; tapping it opens the message on the iPhone.
+  "Turn into a project" adds a freelance project and a first task "Reply to Sara" due today.
+
 ## iPhone Shortcuts
 
 Bank SMS and "Log cash expense" are set up once on the iPhone: see [docs/shortcuts.md](docs/shortcuts.md).

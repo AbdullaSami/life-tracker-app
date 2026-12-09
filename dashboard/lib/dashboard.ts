@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, isNotNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, lte, ne, or, sql } from "drizzle-orm";
 import {
   addDays,
   daysBetween,
@@ -14,7 +14,6 @@ import {
   weekStart,
   weekday,
   type AgendaItem,
-  type ContactMessage,
   type Dashboard,
   type DashboardTask,
   type IsoDate,
@@ -23,6 +22,7 @@ import { getDb, schema } from "@/db";
 import { getSettings } from "@/lib/settings";
 import { listSavingsGoals, moneySummary, safeToSpend } from "@/lib/money";
 import { reviewCount } from "@/lib/sms/pipeline";
+import { newMessagesSummary } from "@/lib/messages";
 
 const AREA_LABEL = { work: "Work", freelance: "Freelance", personal: "Personal", learning: "Learning" } as const;
 
@@ -61,31 +61,7 @@ export async function getDashboard(): Promise<Dashboard> {
 }
 
 // ---------- Portfolio messages ----------
-async function newMessages(): Promise<Dashboard["newMessages"]> {
-  const db = await getDb();
-  const m = schema.contactMessages;
-  const [[count], latest] = await Promise.all([
-    db.select({ n: sql<number>`count(*)::int` }).from(m).where(eq(m.status, "new")),
-    db.select().from(m).where(eq(m.status, "new")).orderBy(desc(m.createdAt)).limit(2),
-  ]);
-  return {
-    count: count?.n ?? 0,
-    latest: latest.map(
-      (r): ContactMessage => ({
-        id: r.id,
-        siteId: r.siteId,
-        name: r.name,
-        email: r.email,
-        projectType: r.projectType,
-        budget: r.budget,
-        body: r.body,
-        status: r.status,
-        projectId: r.projectId,
-        createdAt: r.createdAt.toISOString(),
-      }),
-    ),
-  };
-}
+const newMessages = (): Promise<Dashboard["newMessages"]> => newMessagesSummary(2);
 
 // ---------- Today: work, reminders, bills ----------
 type DayStatus = (typeof schema.workDays.$inferSelect)["status"];
