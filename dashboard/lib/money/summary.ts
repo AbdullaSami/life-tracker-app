@@ -26,11 +26,11 @@ const localDate = (tz: string) => sql`(${t.occurredAt} at time zone ${tz})::date
 const between = (tz: string, from: IsoDate, to: IsoDate) => sql`${localDate(tz)} between ${from}::date and ${to}::date`;
 
 /**
- * Variable spending: money out that is not a fixed bill. Excludes transfers (they are their own
- * direction), categories marked fixed, and transactions matched to a subscription payment.
+ * Spending: money out. Excludes transfers (they are their own direction) and transactions matched to a
+ * subscription payment (those are already counted as fixed bills). A manual expense in a fixed category
+ * such as Bills & internet still counts as spent.
  */
 const isVariable = sql`${t.direction} = 'out'
-  and not exists (select 1 from ${schema.categories} c where c.id = ${t.categoryId} and c.is_fixed)
   and not exists (select 1 from ${schema.subscriptionPayments} sp where sp.transaction_id = ${t.id})`;
 
 async function sumBase(where: SQL): Promise<number> {

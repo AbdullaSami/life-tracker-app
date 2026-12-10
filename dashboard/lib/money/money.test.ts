@@ -70,14 +70,14 @@ beforeAll(async () => {
 });
 
 describe("safe to spend", () => {
-  it("matches the design: 308 EGP a day for 24 days, over on 3 and 6 Dec", async () => {
+  it("spreads what is left over the days left (the manual WE bill counts as spent), over on 2, 3, 6 and 7 Dec", async () => {
     const s = await safeToSpend();
     expect(s.today).toBe("2026-12-08");
     expect(s.spendableMinor).toBe(1_200_000);
-    expect(s.remainingMinor).toBe(740_000);
+    expect(s.remainingMinor).toBe(671_000); // 12,000 − 5,290 spent (incl. the 690 bill)
     expect(s.daysLeft).toBe(24);
-    expect(Math.floor(s.allowanceMinor / 100)).toBe(308);
-    expect(s.overDays).toEqual(["2026-12-03", "2026-12-06"]);
+    expect(Math.floor(s.allowanceMinor / 100)).toBe(279);
+    expect(s.overDays).toEqual(["2026-12-02", "2026-12-03", "2026-12-06", "2026-12-07"]);
     expect(s.spentTodayMinor).toBe(6_500);
   });
 });
@@ -86,7 +86,7 @@ describe("monthly summary", () => {
   it("separates income, variable spending, fixed bills and savings", async () => {
     const m = await moneySummary("2026-12-01");
     expect(m.incomeMinor).toBe(1_400_000);
-    expect(m.spentMinor).toBe(466_500); // 4,600 + today's 65; the WE bill (fixed) and the transfer are excluded
+    expect(m.spentMinor).toBe(535_500); // 4,600 + today's 65 + the 690 WE bill (unmatched, so it counts); the transfer is excluded
     expect(m.savedMinor).toBe(200_000);
     expect(m.savingRatePercent).toBe(14);
     expect(m.topMerchants[0]).toMatchObject({ merchant: "Carrefour Maadi", spentMinor: 275_000, count: 4 });
