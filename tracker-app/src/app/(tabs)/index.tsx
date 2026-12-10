@@ -4,6 +4,7 @@ import { describeGoal, formatLongDay, formatMoney, greeting } from '@life/domain
 import { Allowance, Banner, CategoryRow, Empty, MonthStrip, MonthStripLabels, Panel, ProgressBar, Row, Screen, ScreenHeader, Section, TaskRow, Text, TodayItem } from '@/components/ui';
 import { QueryState } from '@/components/shell/query-state';
 import { useDashboard, useToggleTask } from '@/lib/dashboard';
+import { messagesPath } from '@/lib/paths';
 
 export default function HomeScreen() {
   const { user } = useUser();
@@ -44,7 +45,7 @@ export default function HomeScreen() {
         <Banner title={`${d.reviewCount} bank ${d.reviewCount === 1 ? 'message needs' : 'messages need'} checking`} action="Review" href="/more/review-inbox" />
       ) : null}
       {d.newMessages.count > 0 ? (
-        <Banner tone="nile" title={`${d.newMessages.count} new ${d.newMessages.count === 1 ? 'message' : 'messages'} from your portfolio`} action="Open" href="/more/messages" />
+        <Banner tone="nile" title={`${d.newMessages.count} new ${d.newMessages.count === 1 ? 'message' : 'messages'} from your portfolio`} action="Open" href={messagesPath} />
       ) : null}
 
       <Section title="Today">

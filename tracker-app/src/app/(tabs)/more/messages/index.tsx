@@ -5,6 +5,7 @@ import { messageSubject, shortWhen, type MessageView } from '@life/domain';
 import { Badge, Empty, Input, MessageRow, Panel, Screen, Segmented, Text } from '@/components/ui';
 import { QueryState } from '@/components/shell/query-state';
 import { useMessageCounts, useMessages } from '@/lib/messages';
+import { messagePath } from '@/lib/paths';
 
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const empty: Record<MessageView, string> = {
@@ -65,7 +66,7 @@ export default function MessagesScreen() {
           {list.data.map((m) => (
             <MessageRow
               key={m.id}
-              href={{ pathname: '/more/messages/[id]', params: { id: m.id } }}
+              href={{ pathname: messagePath, params: { id: m.id } }}
               name={m.name}
               time={shortWhen(m.createdAt, tz)}
               subject={messageSubject(m)}

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui';
 import { useTheme } from '@/theme';
+import { WEB_TAB_BAR_HEIGHT } from '@/lib/paths';
 
 const actions = [
   { label: 'Add expense', href: '/transaction/new' },
@@ -39,7 +40,7 @@ export function Fab() {
       accessibilityHint="Add an expense, task or reminder. Long press to add an expense."
       style={({ pressed }) => [
         styles.fab,
-        { backgroundColor: colors.nile, bottom: (Platform.OS === 'web' ? 68 : 49) + insets.bottom + 18, shadowColor: colors.nile },
+        { backgroundColor: colors.nile, bottom: (Platform.OS === 'web' ? WEB_TAB_BAR_HEIGHT : 49) + insets.bottom + 18, shadowColor: colors.nile },
         pressed && { opacity: 0.8 },
       ]}
     >
