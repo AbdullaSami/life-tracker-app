@@ -3,10 +3,11 @@ import { Pressable, RefreshControl } from 'react-native';
 import { ActionSheetIOS } from '@/lib/dialogs';
 import { addMonths, formatMoney, formatMonth, percent } from '@life/domain';
 import { Banner, CategoryRow, Empty, Panel, Screen, ScreenHeader, Section, StatTile, Stats, Text } from '@/components/ui';
+import { AccountRow, sortAccounts, totalsByCurrency } from '@/components/money/account-row';
 import { GoalRow } from '@/components/money/goal-row';
 import { TransactionItem } from '@/components/money/transaction-item';
 import { QueryState } from '@/components/shell/query-state';
-import { useAccounts, useCategories, useMoneySummary, useSavingsGoals, useTransactions } from '@/lib/money';
+import { useAccounts, useBanks, useCategories, useMoneySummary, useSavingsGoals, useTransactions } from '@/lib/money';
 import { makeStyles } from '@/theme';
 
 export default function MoneyScreen() {
@@ -15,6 +16,9 @@ export default function MoneyScreen() {
   const recent = useTransactions({ limit: 4, month });
   const goals = useSavingsGoals();
   const accounts = useAccounts();
+  const banks = useBanks();
+  const activeAccounts = sortAccounts((accounts.data ?? []).filter((a) => !a.archived));
+  const totals = totalsByCurrency(activeAccounts);
   const categories = useCategories();
   const s = useStyles();
 
@@ -32,7 +36,7 @@ export default function MoneyScreen() {
 
   const refreshing = summary.isRefetching || recent.isRefetching;
   const refresh = () => {
-    void Promise.all([summary.refetch(), recent.refetch(), goals.refetch()]);
+    void Promise.all([summary.refetch(), recent.refetch(), goals.refetch(), accounts.refetch()]);
   };
   const m = (minor: number) => formatMoney(minor, data?.currency ?? 'EGP', { currency: false });
   const alert = data?.budgetAlerts[0];
@@ -75,6 +79,19 @@ export default function MoneyScreen() {
             />
           ) : null}
 
+          {activeAccounts.length > 0 ? (
+            <Section title="Accounts" action={{ label: activeAccounts.length > 4 ? `All ${activeAccounts.length}` : 'All', href: '/money/accounts' }}>
+              <Panel list>
+                {activeAccounts.slice(0, 4).map((a) => (
+                  <AccountRow key={a.id} account={a} banks={banks.data} />
+                ))}
+              </Panel>
+              <Text variant="label" tone="muted">
+                {totals.map((t) => formatMoney(t.totalMinor, t.currency)).join(" · ")} in total
+              </Text>
+            </Section>
+          ) : null}
+
           <Section title="Where it went" action={{ label: 'Budgets', href: '/money/budgets' }}>
             <Panel>
               {spent.length === 0 ? (
@@ -88,6 +105,7 @@ export default function MoneyScreen() {
           </Section>
         </>
       )}
+
 
       {goals.data && goals.data.length > 0 ? (
         <Section title="Savings goals">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { ActionSheetIOS } from '@/lib/dialogs';
 import { Empty, Input, Text } from '@/components/ui';
 import { TransactionItem } from '@/components/money/transaction-item';
@@ -11,7 +12,9 @@ import { makeStyles, screenPadding, useTheme } from '@/theme';
 export default function TransactionsScreen() {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
-  const [accountId, setAccountId] = useState<string | undefined>();
+  // Opened from an account on the Accounts screen: start filtered to it
+  const params = useLocalSearchParams<{ accountId?: string }>();
+  const [accountId, setAccountId] = useState<string | undefined>(params.accountId);
   const [categoryId, setCategoryId] = useState<string | undefined>();
   const accounts = useAccounts();
   const banks = useBanks().data;

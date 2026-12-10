@@ -17,6 +17,7 @@ export default function MoneyLayout() {
       <Stack.Screen name="index" options={{ headerShown: false, title: 'Money' }} />
       <Stack.Screen name="transactions" options={{ title: 'Transactions' }} />
       <Stack.Screen name="budgets" options={{ title: 'Budgets' }} />
+      <Stack.Screen name="accounts" options={{ title: 'Accounts' }} />
     </Stack>
   );
 }
