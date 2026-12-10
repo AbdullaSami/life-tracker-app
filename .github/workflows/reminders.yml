@@ -1,0 +1,23 @@
+name: Send due reminders
+
+# Vercel Hobby crons run once a day at most, so GitHub calls the reminders endpoint instead.
+# GitHub may delay scheduled runs by a few minutes when it is busy.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Call the reminders endpoint
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          code=$(curl -sS -o /tmp/out -w '%{http_code}' --max-time 60 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            https://life-tracker-nine-smoky.vercel.app/api/v1/cron/reminders)
+          echo "HTTP $code"; cat /tmp/out; echo
+          test "$code" = "200"
