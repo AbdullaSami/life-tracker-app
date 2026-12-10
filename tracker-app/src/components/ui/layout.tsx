@@ -32,7 +32,8 @@ export function ScreenHeader({ kicker, title, right }: { kicker?: string; title:
   );
 }
 
-export function Section({ title, action, children }: { title: string; action?: { label: string; href: Href }; children: ReactNode }) {
+/** `right`: an extra control next to the action link (e.g. a show/hide toggle). */
+export function Section({ title, action, right, children }: { title: string; action?: { label: string; href: Href }; right?: ReactNode; children: ReactNode }) {
   const s = useStyles();
   return (
     <View style={{ gap: 12 }}>
@@ -40,13 +41,16 @@ export function Section({ title, action, children }: { title: string; action?: {
         <Text variant="section" accessibilityRole="header">
           {title}
         </Text>
-        {action ? (
-          <PressableLink href={action.href} hitSlop={8} style={({ pressed }) => pressed && { opacity: 0.6 }}>
-            <Text variant="bodyMedium" tone="nile">
-              {action.label}
-            </Text>
-          </PressableLink>
-        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+          {right}
+          {action ? (
+            <PressableLink href={action.href} hitSlop={8} style={({ pressed }) => pressed && { opacity: 0.6 }}>
+              <Text variant="bodyMedium" tone="nile">
+                {action.label}
+              </Text>
+            </PressableLink>
+          ) : null}
+        </View>
       </View>
       {children}
     </View>

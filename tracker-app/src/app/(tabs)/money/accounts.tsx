@@ -1,7 +1,10 @@
 import { RefreshControl } from 'react-native';
+import { Stack } from 'expo-router';
 import { formatMoney, type Account } from '@life/domain';
 import { Empty, Panel, Screen, Section, StatTile, Stats, Text } from '@/components/ui';
 import { AccountRow, totalsByCurrency } from '@/components/money/account-row';
+import { BalanceToggle } from '@/components/money/balance-toggle';
+import { useHideBalances } from '@/lib/preferences';
 import { QueryState } from '@/components/shell/query-state';
 import { useAccounts, useBanks } from '@/lib/money';
 
@@ -9,6 +12,7 @@ import { useAccounts, useBanks } from '@/lib/money';
 export default function AccountsScreen() {
   const accounts = useAccounts();
   const banks = useBanks();
+  const [hideBalances] = useHideBalances();
   const active = (accounts.data ?? []).filter((a) => !a.archived);
 
   if (!accounts.data) {
@@ -27,6 +31,7 @@ export default function AccountsScreen() {
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={accounts.isRefetching} onRefresh={() => void Promise.all([accounts.refetch(), banks.refetch()])} />}>
+      <Stack.Screen options={{ headerRight: () => <BalanceToggle /> }} />
       {active.length === 0 ? (
         <Panel>
           <Empty>No accounts yet. Add them on the dashboard under Banks and accounts.</Empty>
@@ -35,14 +40,14 @@ export default function AccountsScreen() {
         <>
           <Stats>
             {totals.slice(0, 3).map((t) => (
-              <StatTile key={t.currency} label={totals.length > 1 ? `Total in ${t.currency}` : 'Total'} value={formatMoney(t.totalMinor, t.currency, { currency: false })} unit={t.currency} />
+              <StatTile key={t.currency} label={totals.length > 1 ? `Total in ${t.currency}` : 'Total'} value={hideBalances ? '•••••' : formatMoney(t.totalMinor, t.currency, { currency: false })} unit={t.currency} />
             ))}
           </Stats>
           {groups.map((g) => (
             <Section key={g.title} title={g.title}>
               <Panel list>
                 {g.accounts.map((a) => (
-                  <AccountRow key={a.id} account={a} banks={banks.data} />
+                  <AccountRow key={a.id} account={a} banks={banks.data} hidden={hideBalances} />
                 ))}
               </Panel>
             </Section>

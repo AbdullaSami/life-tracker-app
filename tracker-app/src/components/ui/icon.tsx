@@ -12,6 +12,8 @@ import {
   KeyRound,
   Landmark,
   Lock,
+  Eye,
+  EyeOff,
   Mail,
   MessageSquare,
   Plus,
@@ -50,6 +52,8 @@ const icons = {
   folder: Folder,
   key: KeyRound,
   lock: Lock,
+  eye: Eye,
+  'eye-off': EyeOff,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

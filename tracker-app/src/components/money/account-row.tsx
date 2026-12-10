@@ -5,7 +5,7 @@ import { accountChip, bankShort } from '@/lib/money';
 import { makeStyles } from '@/theme';
 
 /** One account with its balance. Tap to see its transactions. */
-export function AccountRow({ account, banks }: { account: Account; banks?: Bank[] }) {
+export function AccountRow({ account, banks, hidden = false }: { account: Account; banks?: Bank[]; hidden?: boolean }) {
   const s = useStyles();
   const bank = banks?.find((b) => b.id === account.bankId);
   const title = account.last4 ? `${account.name} ••${account.last4}` : account.name;
@@ -16,12 +16,12 @@ export function AccountRow({ account, banks }: { account: Account; banks?: Bank[
   const meta = [bankName ?? kindName, account.currency, account.cardLast4 ? `card ••${account.cardLast4}` : undefined]
     .filter(Boolean)
     .join(' · ');
-  const balance = formatMoney(account.balanceMinor, account.currency);
+  const balance = hidden ? `••••• ${account.currency}` : formatMoney(account.balanceMinor, account.currency);
   return (
     <PressableLink
       href={{ pathname: '/money/transactions', params: { accountId: account.id } }}
       accessibilityRole="button"
-      accessibilityLabel={`${title}, balance ${balance}. Show transactions`}
+      accessibilityLabel={`${title}, ${hidden ? 'balance hidden' : `balance ${balance}`}. Show transactions`}
       style={({ pressed }) => [s.row, pressed && { opacity: 0.6 }]}
     >
       <LogoChip label={accountChip(account, banks)} tone={account.kind === 'cash' || account.kind === 'wallet' ? 'neutral' : account.isSavings ? 'brass' : 'lapis'} src={bank?.logoUrl} />
@@ -32,7 +32,7 @@ export function AccountRow({ account, banks }: { account: Account; banks?: Bank[
         </Text>
       </View>
       <View style={s.right}>
-        <Text variant="bodyMedium" tone={account.balanceMinor < 0 ? 'coral' : 'ink'} numberOfLines={1}>
+        <Text variant="bodyMedium" tone={!hidden && account.balanceMinor < 0 ? 'coral' : hidden ? 'muted' : 'ink'} numberOfLines={1}>
           {balance}
         </Text>
         {account.isSavings ? <Badge tone="brass">Savings</Badge> : null}

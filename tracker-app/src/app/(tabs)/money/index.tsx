@@ -4,10 +4,12 @@ import { ActionSheetIOS } from '@/lib/dialogs';
 import { addMonths, formatMoney, formatMonth, percent } from '@life/domain';
 import { Banner, CategoryRow, Empty, Panel, Screen, ScreenHeader, Section, StatTile, Stats, Text } from '@/components/ui';
 import { AccountRow, sortAccounts, totalsByCurrency } from '@/components/money/account-row';
+import { BalanceToggle, maskedMoney } from '@/components/money/balance-toggle';
 import { GoalRow } from '@/components/money/goal-row';
 import { TransactionItem } from '@/components/money/transaction-item';
 import { QueryState } from '@/components/shell/query-state';
 import { useAccounts, useBanks, useCategories, useMoneySummary, useSavingsGoals, useTransactions } from '@/lib/money';
+import { useHideBalances } from '@/lib/preferences';
 import { makeStyles } from '@/theme';
 
 export default function MoneyScreen() {
@@ -17,6 +19,7 @@ export default function MoneyScreen() {
   const goals = useSavingsGoals();
   const accounts = useAccounts();
   const banks = useBanks();
+  const [hideBalances] = useHideBalances();
   const activeAccounts = sortAccounts((accounts.data ?? []).filter((a) => !a.archived));
   const totals = totalsByCurrency(activeAccounts);
   const categories = useCategories();
@@ -80,14 +83,14 @@ export default function MoneyScreen() {
           ) : null}
 
           {activeAccounts.length > 0 ? (
-            <Section title="Accounts" action={{ label: activeAccounts.length > 4 ? `All ${activeAccounts.length}` : 'All', href: '/money/accounts' }}>
+            <Section title="Accounts" right={<BalanceToggle />} action={{ label: activeAccounts.length > 4 ? `All ${activeAccounts.length}` : 'All', href: '/money/accounts' }}>
               <Panel list>
                 {activeAccounts.slice(0, 4).map((a) => (
-                  <AccountRow key={a.id} account={a} banks={banks.data} />
+                  <AccountRow key={a.id} account={a} banks={banks.data} hidden={hideBalances} />
                 ))}
               </Panel>
               <Text variant="label" tone="muted">
-                {totals.map((t) => formatMoney(t.totalMinor, t.currency)).join(" · ")} in total
+                {totals.map((t) => maskedMoney(formatMoney(t.totalMinor, t.currency), t.currency, hideBalances)).join(" · ")} in total
               </Text>
             </Section>
           ) : null}
