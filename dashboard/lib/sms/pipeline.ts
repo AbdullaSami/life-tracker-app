@@ -17,7 +17,7 @@ import type { SmsSuggestion } from "@/db/schema";
 import { badRequest, notFound } from "@/lib/api";
 import { sha256 } from "@/lib/crypto";
 import { bankForSender, listBanks } from "@/lib/banks";
-import { budgetAlertsFor, createTransaction, guessCategory, listAccounts } from "@/lib/money";
+import { anchorBalance, budgetAlertsFor, createTransaction, guessCategory, listAccounts } from "@/lib/money";
 import { sendPush } from "@/lib/push";
 import { matchTransactionSafely } from "@/lib/subscriptions";
 
@@ -29,7 +29,7 @@ type Bank = Awaited<ReturnType<typeof listBanks>>[number];
 const DUPLICATE_WINDOW_MS = 15 * 60 * 1000;
 
 type Outcome =
-  | { status: "parsed"; ruleId: string; tx: TransactionInput; suggestion: SmsSuggestion }
+  | { status: "parsed"; ruleId: string; tx: TransactionInput; suggestion: SmsSuggestion; anchorBalanceMinor?: number }
   | { status: "ignored"; ruleId: string | null; drop: true }
   | { status: "needs_review"; ruleId: string | null; suggestion: SmsSuggestion };
 
@@ -69,8 +69,11 @@ async function classify(body: string, bank: Bank | null, accounts: Account[]): P
 
     const f = result.fields;
     const account = resolveAccount(accounts, bank.id, f.last4, f.currency);
+    const withdrawal = rule.action === "withdrawal";
+    // A cash withdrawal moves money from the bank account to your cash account of the same currency.
+    const cash = withdrawal ? accounts.find((a) => a.kind === "cash" && !a.archived && (!account || a.currency === account.currency)) : undefined;
     const suggestion = await withCategory({
-      direction: rule.action,
+      direction: rule.action === "withdrawal" ? "transfer" : rule.action,
       amountMinor: f.amountMinor,
       currency: f.currency ?? account?.currency,
       merchant: f.merchant,
@@ -86,22 +89,34 @@ async function classify(body: string, bank: Bank | null, accounts: Account[]): P
         ? f.last4
           ? `No ${bank.name} account ending ${f.last4}`
           : `Several ${bank.name} accounts: pick one`
-        : rule.action === "transfer"
-          ? "Pick the account the transfer goes to"
-          : null;
+        : withdrawal && !cash
+          ? "Add a Cash account first, then confirm this withdrawal"
+          : rule.action === "transfer"
+            ? "Pick the account the transfer goes to"
+            : null;
     if (missing) return { status: "needs_review", ruleId: rule.id, suggestion: { ...suggestion, reason: missing } };
     return {
       status: "parsed",
       ruleId: rule.id,
       suggestion,
-      tx: {
-        accountId: account!.id,
-        direction: rule.action,
-        amountMinor: f.amountMinor!,
-        currency: (f.currency ?? account!.currency) as TransactionInput["currency"],
-        merchant: f.merchant ?? null,
-        categoryId: suggestion.categoryId ?? null,
-      },
+      tx: withdrawal
+        ? {
+            accountId: account!.id,
+            direction: "transfer",
+            transferAccountId: cash!.id,
+            amountMinor: f.amountMinor!,
+            currency: (f.currency ?? account!.currency) as TransactionInput["currency"],
+            note: f.merchant ? `Cash withdrawal, ${f.merchant}` : "Cash withdrawal",
+          }
+        : {
+            accountId: account!.id,
+            direction: rule.action as "out" | "in" | "transfer",
+            amountMinor: f.amountMinor!,
+            currency: (f.currency ?? account!.currency) as TransactionInput["currency"],
+            merchant: f.merchant ?? null,
+            categoryId: suggestion.categoryId ?? null,
+          },
+      anchorBalanceMinor: withdrawal ? f.balanceMinor : undefined,
     };
   }
 
@@ -138,6 +153,8 @@ async function apply(row: Pick<SmsRow, "id" | "receivedAt">, bankId: string | nu
     return { id: row.id, status: "needs_review", transactionId: null };
   }
   const tx = await createTransaction({ ...outcome.tx, occurredAt: row.receivedAt.toISOString() }, "sms", { smsMessageId: row.id });
+  // The message states the bank's balance after the withdrawal: trust it over our running total.
+  if (outcome.anchorBalanceMinor !== undefined) await anchorBalance(outcome.tx.accountId, outcome.anchorBalanceMinor);
   await matchTransactionSafely(tx);
   await budgetAlertsFor(tx);
   await db.update(sms).set({ status: "parsed", suggestion: outcome.suggestion, bankId, ruleId: outcome.ruleId, transactionId: tx.id }).where(eq(sms.id, row.id));

@@ -26,7 +26,7 @@ export const subscriptionStatuses = ["active", "paused", "cancelled"] as const;
 export type SubscriptionStatus = (typeof subscriptionStatuses)[number];
 
 /** What a parser rule does with a matching SMS: make a transaction (out, in, transfer) or drop it unstored (ignore). */
-export const parserRuleActions = ["out", "in", "transfer", "ignore"] as const;
+export const parserRuleActions = ["out", "in", "transfer", "withdrawal", "ignore"] as const;
 export type ParserRuleAction = (typeof parserRuleActions)[number];
 
 /** parsed = a rule read it and made a transaction; needs_review = no rule could read it */

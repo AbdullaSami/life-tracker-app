@@ -7,7 +7,7 @@
  * e.g.  Purchase of (?<currency>[A-Z]{3}) (?<amount>[\d,.]+) at (?<merchant>.+) on card ending (?<last4>\d{4})
  */
 
-export type RuleAction = "out" | "in" | "transfer" | "ignore";
+export type RuleAction = "out" | "in" | "transfer" | "withdrawal" | "ignore";
 
 export const GROUP_NAMES = ["amount", "currency", "merchant", "last4", "balance"] as const;
 

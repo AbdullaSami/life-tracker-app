@@ -36,6 +36,13 @@
       "when": 1796834790132,
       "tag": "0004_account_card_last4",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797112464768,
+      "tag": "0005_withdrawal_rule_action",
+      "breakpoints": true
     }
   ]
 }

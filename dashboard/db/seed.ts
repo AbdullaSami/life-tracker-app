@@ -66,22 +66,31 @@ async function main() {
   }
 
   // Starter parser rules for the Arabic messages, only for a bank that has none yet.
-  const starterRules = async (bankName: string, rules: typeof CIB_RULES) => {
-    const [bank] = await db.select().from(schema.banks).where(sql`upper(${schema.banks.name}) = ${bankName.toUpperCase()}`).limit(1);
+  const starterRules = async (bankName: string, sender: string, rules: typeof CIB_RULES) => {
+    const [bank] = await db.select().from(schema.banks).where(sql`upper(${schema.banks.name}) = ${bankName.toUpperCase()} or ${sender}::text = any(${schema.banks.smsSenders})`).orderBy(schema.banks.createdAt).limit(1);
     if (!bank) return;
     const [{ n } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.parserRules).where(sql`${schema.parserRules.bankId} = ${bank.id}`);
-    if (n > 0) return;
+    if (n > 0) {
+      // The bank already has rules: bring the starter ones (matched by name) up to date, e.g. ATM withdrawal became a cash withdrawal.
+      for (const r of rules) {
+        const [row] = await db.select().from(schema.parserRules).where(sql`${schema.parserRules.bankId} = ${bank.id} and ${schema.parserRules.name} = ${r.name}`).limit(1);
+        if (!row || (row.action === r.action && row.pattern === r.pattern)) continue;
+        await db.update(schema.parserRules).set({ action: r.action, pattern: r.pattern, priority: r.priority, sample: r.sample }).where(sql`${schema.parserRules.id} = ${row.id}`);
+        console.log(`Updated the ${bankName} rule "${r.name}"`);
+      }
+      return;
+    }
     await db.insert(schema.parserRules).values(rules.map((r) => ({ bankId: bank.id, name: r.name, pattern: r.pattern, action: r.action, priority: r.priority, sample: r.sample })));
     console.log(`Added ${rules.length} ${bankName} parser rules`);
   };
-  const [ca] = await db.select().from(schema.banks).where(sql`upper(${schema.banks.name}) = 'CA EGYPT'`).limit(1);
+  const [ca] = await db.select().from(schema.banks).where(sql`upper(${schema.banks.name}) = 'CA EGYPT' or 'CAEGYPT' = any(${schema.banks.smsSenders})`).limit(1);
   if (!ca) {
     // Sender names are stored without punctuation: "CA-Egypt" -> "CAEGYPT"
     await db.insert(schema.banks).values({ name: "CA Egypt", color: "#007A4D", smsSenders: ["CAEGYPT"] });
     console.log("Added the CA Egypt bank (sender CA-Egypt)");
   }
-  await starterRules("CIB", CIB_RULES);
-  await starterRules("CA Egypt", CA_EGYPT_RULES);
+  await starterRules("CIB", "CIB", CIB_RULES);
+  await starterRules("CA Egypt", "CAEGYPT", CA_EGYPT_RULES);
 
   const [{ n: accountCount } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.accounts);
   if (accountCount === 0) {

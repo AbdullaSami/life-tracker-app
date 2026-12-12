@@ -25,7 +25,7 @@ export const CIB_RULES: StarterRule[] = [
   },
   {
     name: "ATM withdrawal",
-    action: "out",
+    action: "withdrawal",
     priority: 20,
     pattern: String.raw`تم سحب مبلغ\s*(?<currency>[A-Z]{3})\s*(?<amount>${NUM}) من بطاقة الخصم المباشر المنتهية بـ?\s*\*+(?<last4>\d{4}) من (?<merchant>.+?) في \d{1,2}/\d{1,2}/\d{2,4}.*?${BALANCE}`,
     sample: "تم سحب مبلغ  EGP 1000.00  من بطاقة الخصم المباشر المنتهية بـ **3416 من BM GAS STATION SADAT 2 في 03/12/26 09:45 ، الرصيد المتاح EGP 1880.70",

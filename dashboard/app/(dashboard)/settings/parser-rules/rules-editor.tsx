@@ -6,7 +6,7 @@ import { formatMoney, type Bank, type ParserRule, type ParserRuleAction } from "
 import { Badge, Button, Empty, Field, Input, LogoChip, PageHeader, Section, Select, Switch, Textarea } from "@/components/ui";
 import { deleteRuleAction, previewRuleAction, saveRuleAction } from "../actions";
 
-const actionLabel: Record<ParserRuleAction, string> = { out: "Out", in: "In", transfer: "Transfer", ignore: "Ignore" };
+const actionLabel: Record<ParserRuleAction, string> = { out: "Out", in: "In", transfer: "Transfer", withdrawal: "Cash withdrawal", ignore: "Ignore" };
 import { bankChip } from "@/lib/chip";
 
 interface Draft {
@@ -197,6 +197,7 @@ export function RulesEditor({
                       <option value="out">Out (money spent)</option>
                       <option value="in">In (money received)</option>
                       <option value="transfer">Transfer (confirm by hand)</option>
+                      <option value="withdrawal">Cash withdrawal (bank → Cash, bank balance from the message)</option>
                       <option value="ignore">Ignore (drop, never stored)</option>
                     </Select>
                   )}

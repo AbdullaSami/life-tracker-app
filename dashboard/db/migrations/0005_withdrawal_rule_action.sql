@@ -1,0 +1,1 @@
+ALTER TYPE "public"."parser_rule_action" ADD VALUE 'withdrawal' BEFORE 'ignore';

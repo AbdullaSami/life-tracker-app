@@ -154,3 +154,15 @@ export async function accountOptions(): Promise<AccountOption[]> {
     };
   });
 }
+
+/**
+ * Make an account's balance equal a figure the bank reported (an SMS "available balance").
+ * The balance is opening balance + transactions, so the gap is folded into the opening balance.
+ */
+export async function anchorBalance(accountId: string, balanceMinor: number): Promise<void> {
+  const account = await getAccount(accountId);
+  const gap = balanceMinor - account.balanceMinor;
+  if (gap === 0) return;
+  const db = await getDb();
+  await db.update(schema.accounts).set({ openingBalanceMinor: account.openingBalanceMinor + gap }).where(eq(schema.accounts.id, accountId));
+}

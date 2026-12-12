@@ -74,14 +74,15 @@ export async function previewRule(input: { pattern: string; sample: string; bank
   const f = test.fields;
   const [accounts, categories] = await Promise.all([listAccounts(), listCategories()]);
   const account = input.bankId ? resolveAccount(accounts, input.bankId, f.last4, f.currency) : undefined;
-  const categoryId = await guessCategory(f.merchant, input.action);
+  const categoryId = input.action === "out" || input.action === "in" ? await guessCategory(f.merchant, input.action) : undefined;
   const categoryName = categories.find((c) => c.id === categoryId)?.name;
   const accountLabel = account ? `${f.last4 ? `${f.last4} → ` : ""}${account.name}${account.last4 ? ` ••${account.last4}` : ""} (${account.currency})` : undefined;
 
   let summary: string;
   if (!f.amountMinor) summary = "Match, but no amount: it would go to the review inbox";
   else if (!account) summary = `Match, but no account${f.last4 ? ` ending ${f.last4}` : ""}: it would go to the review inbox`;
+  else if (input.action === "withdrawal") summary = `Match: would move ${formatMoney(f.amountMinor, f.currency ?? account.currency)} to your Cash account${f.balanceMinor ? ` and set the balance to ${formatMoney(f.balanceMinor, f.currency ?? account.currency)}` : ""}`;
   else if (input.action === "transfer") summary = "Match: transfers wait in the review inbox for the target account";
-  else summary = `Match: would save ${[formatMoney(f.amountMinor, f.currency ?? account.currency, { direction: input.action }), categoryName].filter(Boolean).join(", ")}`;
+  else summary = `Match: would save ${[formatMoney(f.amountMinor, f.currency ?? account.currency, { direction: input.action as "out" | "in" }), categoryName].filter(Boolean).join(", ")}`;
   return { ...test, accountLabel, categoryName, summary };
 }
