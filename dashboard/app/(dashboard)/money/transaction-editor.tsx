@@ -61,22 +61,28 @@ function TransactionForm({ tx, accounts, categories, timezone, onDone }: Lookups
   const cats = categories.filter((c) => c.kind === kind && (!c.archived || c.id === categoryId));
   const account = active.find((a) => a.id === accountId);
 
-  function save() {
+  // A bank message about an ATM withdrawal: the money moved to your cash account, it was not spent.
+  const cashAccount = active.find((a) => a.kind === "cash");
+  const canMarkWithdrawal = direction === "out" && !!cashAccount && account?.kind !== "cash" && tx?.source === "sms";
+
+  function save(asWithdrawal = false) {
     const amountMinor = parseAmountToMinor(amount);
     if (!amountMinor) return setError("Enter an amount, like 65 or 1,250.50");
     if (!accountId) return setError("Pick an account");
-    if (direction === "transfer" && !toAccountId) return setError("Pick the account the money goes to");
+    const dir: Direction = asWithdrawal ? "transfer" : direction;
+    const to = asWithdrawal ? (cashAccount?.id ?? "") : toAccountId;
+    if (dir === "transfer" && !to) return setError("Pick the account the money goes to");
     setError(null);
     start(async () => {
       const res = await saveTransactionAction(tx?.id ?? null, {
-        direction,
+        direction: dir,
         amountMinor,
         accountId,
-        transferAccountId: direction === "transfer" ? toAccountId : null,
-        categoryId: direction === "transfer" ? null : categoryId || null,
+        transferAccountId: dir === "transfer" ? to : null,
+        categoryId: dir === "transfer" ? null : categoryId || null,
         occurredAt: fromLocalInput(when, timezone),
-        merchant: merchant || null,
-        note: note || null,
+        merchant: dir === "transfer" ? null : merchant || null,
+        note: note || (asWithdrawal ? "Cash withdrawal" : null),
       });
       if (res.ok) onDone();
       else setError(res.error);
@@ -165,6 +171,11 @@ function TransactionForm({ tx, accounts, categories, timezone, onDone }: Lookups
           </Button>
         ) : (
           <span />
+        )}
+        {canMarkWithdrawal && (
+          <Button onClick={() => save(true)} disabled={pending}>
+            Mark as cash withdrawal
+          </Button>
         )}
         <Button type="submit" variant="primary" disabled={pending}>
           {pending ? "Saving…" : tx ? "Save changes" : direction === "in" ? "Save income" : direction === "transfer" ? "Save transfer" : "Save expense"}

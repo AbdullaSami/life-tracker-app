@@ -53,20 +53,26 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
     });
   }
 
-  function save() {
+  // A bank message about an ATM withdrawal: the money moved to your cash account, it was not spent.
+  const cashAccount = active.find((a) => a.kind === 'cash');
+  const canMarkWithdrawal = direction === 'out' && !!cashAccount && !!account && account.kind !== 'cash' && (!!review || tx?.source === 'sms');
+
+  function save(asWithdrawal = false) {
     const amountMinor = parseAmountToMinor(amount);
     if (!amountMinor) return Alert.alert('Enter an amount', 'For example 65 or 1,250.50');
     if (!account) return Alert.alert('Add an account first', 'Add one on the dashboard under Banks and accounts.');
-    if (direction === 'transfer' && !toAccount) return Alert.alert('Pick the account the money goes to');
+    const dir: Direction = asWithdrawal ? 'transfer' : direction;
+    const to = asWithdrawal ? cashAccount : toAccount;
+    if (dir === 'transfer' && !to) return Alert.alert('Pick the account the money goes to');
     const input = {
-      direction,
+      direction: dir,
       amountMinor,
       accountId: account.id,
-      transferAccountId: direction === 'transfer' ? toAccount!.id : null,
-      categoryId: direction === 'transfer' ? null : categoryId,
+      transferAccountId: dir === 'transfer' ? to!.id : null,
+      categoryId: dir === 'transfer' ? null : categoryId,
       occurredAt: when.toISOString(),
-      merchant: merchant.trim() || null,
-      note: note.trim() || null,
+      merchant: dir === 'transfer' ? null : merchant.trim() || null,
+      note: note.trim() || (asWithdrawal ? 'Cash withdrawal' : null) || null,
     };
     const onError = (e: Error) => Alert.alert('Could not save', e.message);
     if (review) resolve.mutate({ id: review.id, action: { action: 'confirm', transaction: input } }, { onError });
@@ -103,7 +109,7 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
           <Text variant="section" accessibilityRole="header">
             {review ? 'Confirm bank message' : tx ? 'Edit transaction' : 'Add transaction'}
           </Text>
-          <Button variant="ghost" onPress={save}>
+          <Button variant="ghost" onPress={() => save()}>
             Save
           </Button>
         </Row>
@@ -180,9 +186,14 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
           </View>
         </Panel>
 
-        <Button variant="primary" block onPress={save}>
+        <Button variant="primary" block onPress={() => save()}>
           {saveLabel}
         </Button>
+        {canMarkWithdrawal ? (
+          <Button block onPress={() => save(true)}>
+            Mark as cash withdrawal
+          </Button>
+        ) : null}
         {tx ? (
           <Button variant="danger" block onPress={confirmDelete}>
             Delete transaction
