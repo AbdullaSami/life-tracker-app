@@ -3,6 +3,7 @@ export * from "./money";
 export * from "./dates";
 export * from "./allowance";
 export * from "./savings";
+export * from "./fees";
 export * from "./subscriptions";
 export * from "./messages";
 export * from "./tasks";

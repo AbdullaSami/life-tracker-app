@@ -8,3 +8,4 @@ export * from "./rates";
 export * from "./context";
 export * from "./category-guess";
 export * from "./budget-alerts";
+export * from "./fees";

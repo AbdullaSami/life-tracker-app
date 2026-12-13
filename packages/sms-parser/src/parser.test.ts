@@ -102,3 +102,12 @@ describe("CA Egypt salary rule", () => {
     for (const c of CIB_RULES) expect(testRule(rule.pattern, c.sample).matched).toBe(false);
   });
 });
+
+describe("isInstaPay", async () => {
+  const { isInstaPay } = await import("./index");
+  it("spots InstaPay messages in Arabic and English", () => {
+    expect(isInstaPay("تم تنفيذ تحويل لحظي بمبلغ 75.00 جم من حسابك")).toBe(true);
+    expect(isInstaPay("InstaPay transfer of EGP 500 sent")).toBe(true);
+    expect(isInstaPay("تم خصم EGP 48.90 من بطاقة الخصم المباشر")).toBe(false);
+  });
+});

@@ -178,3 +178,8 @@ export function dedupeKey(sender: string, body: string, receivedAt: Date): strin
 }
 
 export { CA_EGYPT_RULES, CIB_RULES, type StarterRule } from "./cib-rules";
+
+/** An InstaPay transfer message ("تحويل لحظي" in CIB's Arabic messages, or "InstaPay"). */
+export function isInstaPay(body: string): boolean {
+  return /تحويل لحظي|insta\s?pay|ا?نستا\s?باي|إنستا\s?باي/i.test(normalizeBody(body));
+}

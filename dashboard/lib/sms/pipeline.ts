@@ -17,7 +17,7 @@ import type { SmsSuggestion } from "@/db/schema";
 import { badRequest, notFound } from "@/lib/api";
 import { sha256 } from "@/lib/crypto";
 import { bankForSender, listBanks } from "@/lib/banks";
-import { anchorBalance, budgetAlertsFor, createTransaction, guessCategory, listAccounts } from "@/lib/money";
+import { anchorBalance, budgetAlertsFor, createTransaction, guessCategory, listAccounts, recordInstapayFeeSafely } from "@/lib/money";
 import { sendPush } from "@/lib/push";
 import { matchTransactionSafely } from "@/lib/subscriptions";
 
@@ -142,7 +142,7 @@ async function withCategory(s: SmsSuggestion): Promise<SmsSuggestion> {
 }
 
 /** Apply an outcome to a stored message: create the transaction, or drop the text, or keep it for review. */
-async function apply(row: Pick<SmsRow, "id" | "receivedAt">, bankId: string | null, outcome: Outcome): Promise<SmsIngestResult> {
+async function apply(row: Pick<SmsRow, "id" | "receivedAt" | "body">, bankId: string | null, outcome: Outcome): Promise<SmsIngestResult> {
   const db = await getDb();
   if (outcome.status === "ignored") {
     await db.update(sms).set({ status: "ignored", body: "", suggestion: null, bankId, ruleId: outcome.ruleId }).where(eq(sms.id, row.id));
@@ -155,6 +155,8 @@ async function apply(row: Pick<SmsRow, "id" | "receivedAt">, bankId: string | nu
   const tx = await createTransaction({ ...outcome.tx, occurredAt: row.receivedAt.toISOString() }, "sms", { smsMessageId: row.id });
   // The message states the bank's balance after the withdrawal: trust it over our running total.
   if (outcome.anchorBalanceMinor !== undefined) await anchorBalance(outcome.tx.accountId, outcome.anchorBalanceMinor);
+  // InstaPay messages do not state the fee: record it so the balance matches the bank.
+  await recordInstapayFeeSafely(tx, row.body);
   await matchTransactionSafely(tx);
   await budgetAlertsFor(tx);
   await db.update(sms).set({ status: "parsed", suggestion: outcome.suggestion, bankId, ruleId: outcome.ruleId, transactionId: tx.id }).where(eq(sms.id, row.id));
@@ -195,7 +197,7 @@ export async function ingestSms(input: SmsIngestInput): Promise<SmsIngestResult>
       bankId: bank?.id ?? null,
     })
     .onConflictDoNothing()
-    .returning({ id: sms.id, receivedAt: sms.receivedAt });
+    .returning({ id: sms.id, receivedAt: sms.receivedAt, body: sms.body });
   const row = inserted[0];
   if (!row) {
     const [existing] = await db.select({ id: sms.id, transactionId: sms.transactionId }).from(sms).where(eq(sms.dedupeHash, hash));
@@ -274,6 +276,7 @@ export async function resolveReview(id: string, action: ReviewAction): Promise<S
   if (!input.accountId) throw badRequest("Pick the account first");
   if (!input.amountMinor) throw badRequest("Enter the amount first");
   const tx = await createTransaction({ ...input, occurredAt: input.occurredAt ?? row.receivedAt.toISOString() }, "sms", { smsMessageId: id });
+  await recordInstapayFeeSafely(tx, row.body);
   await matchTransactionSafely(tx);
   await budgetAlertsFor(tx);
   const [updated] = await db.update(sms).set({ status: "confirmed", transactionId: tx.id }).where(eq(sms.id, id)).returning();
