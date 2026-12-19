@@ -12,6 +12,8 @@ function toApi(row: typeof schema.settings.$inferSelect): Settings {
     expectedMonthlyIncomeMinor: row.expectedMonthlyIncomeMinor,
     notifications: { ...defaultNotifications, ...row.notifications },
     studyGoalMinutesPerWeek: row.studyGoalMinutesPerWeek,
+    invoiceName: row.invoiceName,
+    invoiceDetails: row.invoiceDetails,
   };
 }
 

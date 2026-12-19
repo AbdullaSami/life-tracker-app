@@ -2,6 +2,8 @@
 
 import type { CollectInput, CollectionInput, CollectionPatch, MilestoneInput, MilestonePatch } from "@life/domain";
 import { runAction } from "@/lib/actions";
+import { shareProject, unshareProject } from "@/lib/share";
+import { updateSettings } from "@/lib/settings";
 import { collect, createCollection, createMilestone, deleteCollection, deleteMilestone, updateCollection, updateMilestone } from "@/lib/collections";
 
 export async function saveMilestoneAction(projectId: string, id: string | null, input: MilestoneInput | MilestonePatch) {
@@ -22,4 +24,16 @@ export async function deleteCollectionAction(id: string) {
 
 export async function collectAction(id: string, input: CollectInput) {
   return runAction(() => collect(id, input));
+}
+
+export async function shareProjectAction(id: string) {
+  return runAction(() => shareProject(id));
+}
+
+export async function unshareProjectAction(id: string) {
+  return runAction(() => unshareProject(id));
+}
+
+export async function saveInvoiceSettingsAction(invoiceName: string, invoiceDetails: string) {
+  return runAction(() => updateSettings({ invoiceName: invoiceName.trim() || null, invoiceDetails: invoiceDetails.trim() || null }));
 }

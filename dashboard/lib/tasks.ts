@@ -44,6 +44,7 @@ export const toApiProject = (row: typeof schema.projects.$inferSelect, openTaskC
   budgetMinor: row.budgetMinor,
   incomeMinor: row.incomeMinor,
   currency: row.currency as Project["currency"],
+  shareToken: row.shareToken,
   ...f,
 });
 

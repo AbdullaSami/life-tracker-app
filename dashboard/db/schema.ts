@@ -65,6 +65,9 @@ export const settings = pgTable("settings", {
   notifications: jsonb("notifications").$type<Partial<Record<E.NotificationModule, boolean>>>().notNull().default({}),
   /** Learning goal: 6 hours a week */
   studyGoalMinutesPerWeek: integer("study_goal_minutes_per_week").notNull().default(360),
+  /** Your name on invoices, and how to pay you (account, IBAN, notes). */
+  invoiceName: text("invoice_name"),
+  invoiceDetails: text("invoice_details"),
   updatedAt: updatedAt(),
 });
 
@@ -306,6 +309,8 @@ export const projects = pgTable("projects", {
   budgetMinor: money("budget_minor"),
   incomeMinor: money("income_minor"),
   currency: text("currency").notNull().default("EGP"),
+  /** The secret in the client's read-only link (/p/<token>); null = not shared. */
+  shareToken: text("share_token").unique(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

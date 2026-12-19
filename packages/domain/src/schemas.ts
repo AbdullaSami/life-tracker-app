@@ -530,6 +530,8 @@ export const project = z.object({
   plannedMinor: z.number().int(),
   milestoneCount: z.number().int(),
   milestonesDone: z.number().int(),
+  /** The secret of the client's read-only link; null while the project is not shared. */
+  shareToken: z.string().nullable(),
 });
 const projectMoney = z.number().int().positive().max(1_000_000_000_00);
 export const projectInput = z.object({
@@ -831,9 +833,14 @@ export const settings = z.object({
   expectedMonthlyIncomeMinor: minor,
   notifications: z.record(z.enum(E.notificationModules), z.boolean()),
   studyGoalMinutesPerWeek: z.number().int().min(0).max(100 * 60),
+  /** Your name on invoices, and how to pay you */
+  invoiceName: z.string().nullable(),
+  invoiceDetails: z.string().nullable(),
 });
 /** Any subset; notifications too: { notifications: { money: false } } changes only that module. */
-export const settingsPatch = settings.omit({ notifications: true }).partial().extend({
+export const settingsPatch = settings.omit({ notifications: true, invoiceName: true, invoiceDetails: true }).partial().extend({
+  invoiceName: z.string().trim().max(120).nullable().optional(),
+  invoiceDetails: z.string().trim().max(1000).nullable().optional(),
   notifications: z.partialRecord(z.enum(E.notificationModules), z.boolean()).optional(),
 });
 

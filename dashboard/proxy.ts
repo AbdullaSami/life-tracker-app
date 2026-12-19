@@ -6,7 +6,8 @@ import { clerkMiddleware } from "@clerk/nextjs/server";
  * (Clerk token, API key or cron secret) and answer 401 as JSON, so they are not redirected here.
  */
 const startsWith = (req: NextRequest, prefix: string) => req.nextUrl.pathname === prefix || req.nextUrl.pathname.startsWith(`${prefix}/`);
-const isPublicPage = (req: NextRequest) => startsWith(req, "/sign-in");
+/** /p/<token>: a client's read-only view of one project and its invoice. The token is the secret. */
+const isPublicPage = (req: NextRequest) => startsWith(req, "/sign-in") || startsWith(req, "/p");
 const isApi = (req: NextRequest) => startsWith(req, "/api");
 /** The web app (tracker-app at /app) signs in on its own screen, like the iPhone app. */
 const isWebApp = (req: NextRequest) => startsWith(req, "/app");

@@ -3,6 +3,7 @@ import { schema } from "@/db";
 import { freshDb } from "@/test/db";
 import { createAccount, createTransaction, getAccount, getTransaction, updateTransaction } from "./money";
 import { collect, createCollection, updateCollection, createMilestone, deleteMilestone, listCollections, listMilestones, updateMilestone } from "./collections";
+import { sharedView, shareProject, unshareProject } from "./share";
 import { createAgentTasks, agentContext } from "./agent";
 import { createProject, createTask, deleteProject, getProject, listProjects, listTasks } from "./tasks";
 
@@ -136,5 +137,29 @@ describe("agent tasks", () => {
     expect(ctx.projects[0]).toMatchObject({ name: "Silver Screen site" });
     expect((await listProjects())[0]!.openTaskCount).toBe(1);
     expect(await listTasks({})).toHaveLength(2);
+  });
+});
+
+describe("client link", () => {
+  it("shows the client tasks and payments only, and stops when switched off", async () => {
+    const p = (await createProject({ name: "Shared site", area: "freelance", budgetMinor: 100_000, incomeMinor: 900_000 })).id;
+    await createTask({ title: "Draft homepage", projectId: p, notes: "private note", ctaPhone: "+201001234567" });
+    await createCollection(p, { title: "Deposit", amountMinor: 300_000, accountId: cib });
+    expect(await sharedView("not-a-token-at-all")).toBeNull();
+
+    const shared = await shareProject(p);
+    const view = (await sharedView(shared.shareToken!))!;
+    expect(view.project.name).toBe("Shared site");
+    expect(view.board.todo.map((t) => t.title)).toEqual(["Draft homepage"]);
+    expect(view.payments).toMatchObject([{ title: "Deposit", amountMinor: 300_000, paid: false }]);
+    const json = JSON.stringify(view);
+    expect(json).not.toMatch(/private note|201001234567|100000|900000|accountId/);
+
+    const next = await shareProject(p);
+    expect(next.shareToken).not.toBe(shared.shareToken);
+    expect(await sharedView(shared.shareToken!)).toBeNull();
+    await unshareProject(p);
+    expect(await sharedView(next.shareToken!)).toBeNull();
+    await deleteProject(p);
   });
 });

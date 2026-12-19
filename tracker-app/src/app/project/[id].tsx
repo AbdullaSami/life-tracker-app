@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Linking, Platform, ScrollView, Share, View } from 'react-native';
 import { DateTimePicker } from '@/components/ui/date-picker';
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -7,7 +7,10 @@ import { currencies, formatMoney, parseAmountToMinor, projectAreaLabel, projectA
 import { Badge, Button, Empty, ListRow, Panel, Row, Section, TaskRow, Text } from '@/components/ui';
 import { QueryState } from '@/components/shell/query-state';
 import { accountLabel, useAccounts, useBanks, useTransactions } from '@/lib/money';
-import { phoneTz, useAddCollection, useCollect, useDeleteCollection, useDeleteMilestone, useDeleteProject, useUpdateCollection, useCollections, useMilestones, useProject, useSaveMilestone, useSaveProject, useSetTaskDone, useTasks } from '@/lib/tasks';
+import { phoneTz, useAddCollection, useCollect, useDeleteCollection, useDeleteMilestone, useDeleteProject, useUpdateCollection, useCollections, useMilestones, useProject, useSaveMilestone, useSaveProject, useSetTaskDone, useShareProject, useTasks } from '@/lib/tasks';
+import { config } from '@/lib/config';
+import { useApi } from '@/lib/api';
+import { useSettings } from '@/lib/settings';
 import { useTheme } from '@/theme';
 
 /** One project: what it pays and costs, its milestones, the payments to collect, and its tasks. */
@@ -42,6 +45,9 @@ function Detail({ project: p }: { project: Project }) {
   const updateCollection = useUpdateCollection();
   const deleteCollection = useDeleteCollection();
   const deleteProject = useDeleteProject();
+  const share = useShareProject();
+  const api = useApi();
+  const settings = useSettings();
   const expenses = (useTransactions({ projectId: p.id, direction: 'out', limit: 20 }).data?.pages ?? []).flatMap((page) => page.items);
   /** The due date picker: shown at the top while you choose a date for a milestone or a payment. */
   const [datePick, setDatePick] = useState<{ title: string; value: Date; onSave: (iso: string | null) => void } | null>(null);
@@ -67,10 +73,46 @@ function Detail({ project: p }: { project: Project }) {
     return a ? accountLabel(a, banks) : null;
   };
 
+  const site = Platform.OS === 'web' ? window.location.origin : config.apiUrl;
+
+  /** The invoice lives behind the client link: your name goes on it, and the link is turned on if it is off. */
+  function openInvoice() {
+    const go = async () => {
+      try {
+        const token = p.shareToken ?? (await share.mutateAsync({ id: p.id, on: true }))?.shareToken;
+        if (token) await Linking.openURL(`${site}/p/${token}/invoice`);
+      } catch (e) {
+        onError('Could not open the invoice')(e as Error);
+      }
+    };
+    if (settings.data?.invoiceName) return void go();
+    Alert.prompt('Your name on invoices', 'It is printed at the top. You can change it later on the dashboard.', (v) => {
+      const name = v?.trim();
+      if (!name) return;
+      api.settings.update({ invoiceName: name }).then(() => settings.refetch()).then(go, onError('Could not save'));
+    });
+  }
+
+  /** Copy or open the client's read-only link, make a new one, or stop sharing. */
+  function clientLink() {
+    if (!p.shareToken) return share.mutate({ id: p.id, on: true }, { onSuccess: (r) => r?.shareToken && Alert.alert('Client link is on', 'Open the project menu, Client link, to copy it.'), onError: onError('Could not share') });
+    const url = `${site}/p/${p.shareToken}`;
+    const options = ['Share or copy link', 'Open client view', 'New link', 'Stop sharing', 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: 'Client link', options, cancelButtonIndex: 4, destructiveButtonIndex: 3, tintColor: colors.nile }, (i) => {
+      if (i === 0) {
+        if (Platform.OS === 'web') void navigator.clipboard.writeText(url).then(() => Alert.alert('Link copied'));
+        else void Share.share({ message: url });
+      }
+      else if (i === 1) void Linking.openURL(url);
+      else if (i === 2) Alert.alert('Make a new link?', 'The old one stops working.', [{ text: 'Cancel', style: 'cancel' }, { text: 'New link', onPress: () => share.mutate({ id: p.id, on: true }, { onError: onError('Could not share') }) }]);
+      else if (i === 3) Alert.alert('Stop sharing?', 'The link stops working.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Stop sharing', style: 'destructive', onPress: () => share.mutate({ id: p.id, on: false }, { onError: onError('Could not stop sharing') }) }]);
+    });
+  }
+
   /** The project's own details: name, status, area, due date, currency, or delete it. */
   function editProject() {
-    const options = ['Rename', 'Status', 'Area', 'Due date', 'Currency', 'Delete project', 'Cancel'];
-    ActionSheetIOS.showActionSheetWithOptions({ title: p.name, options, cancelButtonIndex: 6, destructiveButtonIndex: 5, tintColor: colors.nile }, (i) => {
+    const options = ['Rename', 'Status', 'Area', 'Due date', 'Currency', 'Invoice', p.shareToken ? 'Client link' : 'Create client link', 'Delete project', 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: p.name, options, cancelButtonIndex: 8, destructiveButtonIndex: 7, tintColor: colors.nile }, (i) => {
       const save = (input: Parameters<typeof saveProject.mutate>[0]['input']) => saveProject.mutate({ id: p.id, input }, { onError: onError('Could not save') });
       const choose = <T extends string>(title: string, values: readonly T[], label: (v: T) => string, set: (v: T) => void) => {
         const names = [...values.map(label), 'Cancel'];
@@ -84,7 +126,9 @@ function Detail({ project: p }: { project: Project }) {
       else if (i === 2) choose('Area', projectAreas, (v) => projectAreaLabel[v], (area) => save({ area }));
       else if (i === 3) pickDate('Project due date', p.dueOn, (dueOn) => save({ dueOn }));
       else if (i === 4) choose('Currency', currencies, (v) => v, (currency) => save({ currency }));
-      else if (i === 5) {
+      else if (i === 5) openInvoice();
+      else if (i === 6) clientLink();
+      else if (i === 7) {
         Alert.alert(`Delete “${p.name}”?`, `Its ${p.openTaskCount} open tasks stay, without a project. Milestones and payments go with it; money already collected stays in your accounts.`, [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Delete', style: 'destructive', onPress: () => deleteProject.mutate(p.id, { onSuccess: () => router.back(), onError: onError('Could not delete') }) },
@@ -233,6 +277,9 @@ function Detail({ project: p }: { project: Project }) {
         </Button>
         <Row gap={8}>
           <Badge tone={p.status === 'active' ? 'nile' : 'neutral'}>{projectStatusLabel[p.status]}</Badge>
+          <Button variant="ghost" onPress={openInvoice} disabled={share.isPending}>
+            Invoice
+          </Button>
           <Button variant="ghost" onPress={editProject}>
             Edit
           </Button>

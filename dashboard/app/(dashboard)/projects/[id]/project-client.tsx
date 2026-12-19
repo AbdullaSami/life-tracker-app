@@ -5,7 +5,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import { formatMoney, parseAmountToMinor, projectAreaLabel, projectStatusLabel, taskMeta, type Collection, type IsoDate, type Milestone, type Project, type Task, type Transaction } from "@life/domain";
 import { Badge, Button, Drawer, Empty, Field, Input, PageHeader, Select, StatTile, Stats, TaskRow, Textarea } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
-import { collectAction, deleteCollectionAction, deleteMilestoneAction, saveCollectionAction, saveMilestoneAction } from "../actions";
+import { collectAction, deleteCollectionAction, deleteMilestoneAction, saveCollectionAction, saveInvoiceSettingsAction, saveMilestoneAction, shareProjectAction, unshareProjectAction } from "../actions";
 import { saveTaskAction } from "../../tasks/actions";
 import { TaskForm } from "../../tasks/tasks-client";
 
@@ -19,6 +19,8 @@ export function ProjectView({
   expenses,
   today,
   tz,
+  invoiceName,
+  invoiceDetails,
 }: {
   project: Project;
   milestones: Milestone[];
@@ -28,6 +30,8 @@ export function ProjectView({
   expenses: Transaction[];
   today: IsoDate;
   tz: string;
+  invoiceName: string | null;
+  invoiceDetails: string | null;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -52,6 +56,33 @@ export function ProjectView({
     for (const c of list) by.set(c.currency, (by.get(c.currency) ?? 0) + c.amountMinor);
     return by.size ? [...by].map(([cur, n]) => formatMoney(n, cur as Project["currency"])).join(" + ") : formatMoney(0, cur);
   };
+  const [copied, setCopied] = useState(false);
+  const [name, setName] = useState(invoiceName ?? "");
+  const [details, setDetails] = useState(invoiceDetails ?? "");
+  const linkOf = (token: string) => `${window.location.origin}/p/${token}`;
+
+  /** The invoice lives behind the client link: turn the link on if it is off, then open it. */
+  function openInvoice() {
+    if (!name.trim()) return setError("Add your name under Client link and invoice first: it goes on the invoice.");
+    start(async () => {
+      let token = project.shareToken;
+      if (!token) {
+        const r = await shareProjectAction(project.id);
+        if (!r.ok) return setError(r.error);
+        token = r.data.shareToken;
+      }
+      setError(null);
+      if (token) window.open(`/p/${token}/invoice`, "_blank");
+    });
+  }
+
+  async function copyLink() {
+    if (!project.shareToken) return;
+    await navigator.clipboard.writeText(linkOf(project.shareToken));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
   const outstanding = Math.max(0, (project.incomeMinor ?? project.plannedMinor) - project.collectedMinor);
   const left = project.budgetMinor === null ? null : project.budgetMinor - project.spentMinor;
 
@@ -65,6 +96,9 @@ export function ProjectView({
             <Link className="btn" href={`/tasks?scope=projects&project=${project.id}`}>
               Edit project
             </Link>
+            <Button onClick={openInvoice} disabled={pending}>
+              Invoice
+            </Button>
             <Button onClick={() => setMilestoneForm((s) => ({ open: true, key: s.key + 1 }))}>Add milestone</Button>
             <Button variant="primary" icon="plus" onClick={() => setPaymentForm((s) => ({ open: true, key: s.key + 1 }))}>
               Add payment
@@ -87,6 +121,48 @@ export function ProjectView({
           {error}
         </p>
       )}
+
+      <section className="section" aria-labelledby="client-link">
+        <div className="section-header">
+          <h2 className="section-header__title" id="client-link">
+            Client link and invoice
+          </h2>
+        </div>
+        <div className="panel panel--padded stack stack-16">
+          <p className="t-label muted">
+            The client sees this project&apos;s tasks (To do, Doing, Done this week), the milestones and payments that are done, and the invoice. Never your notes, phone numbers, budget or accounts.
+          </p>
+          <div className="field-row">
+            <Field label="Your name on the invoice">{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />}</Field>
+            <Field label="How to pay you" hint="Bank, IBAN, notes: printed on the invoice">
+              {(id) => <Textarea id={id} value={details} onChange={(e) => setDetails(e.target.value)} rows={3} maxLength={1000} />}
+            </Field>
+          </div>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <Button disabled={pending} onClick={() => run(() => saveInvoiceSettingsAction(name, details))}>
+              Save name and details
+            </Button>
+            {project.shareToken ? (
+              <>
+                <Button onClick={copyLink}>{copied ? "Copied" : "Copy client link"}</Button>
+                <a className="btn" href={`/p/${project.shareToken}`} target="_blank" rel="noreferrer">
+                  Open client view
+                </a>
+                <Button disabled={pending} onClick={() => confirm("Make a new link? The old one stops working.") && run(() => shareProjectAction(project.id))}>
+                  New link
+                </Button>
+                <Button variant="danger" disabled={pending} onClick={() => confirm("Stop sharing? The link stops working.") && run(() => unshareProjectAction(project.id))}>
+                  Stop sharing
+                </Button>
+              </>
+            ) : (
+              <Button disabled={pending} onClick={() => run(() => shareProjectAction(project.id))}>
+                Create client link
+              </Button>
+            )}
+          </div>
+        </div>
+      </section>
 
       <section className="section" aria-labelledby="milestones">
         <div className="section-header">

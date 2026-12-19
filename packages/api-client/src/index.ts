@@ -146,6 +146,10 @@ export function createApiClient(opts: ApiClientOptions) {
       ...crud<T.Project, T.ProjectInput, T.ProjectPatch>("/projects"),
       milestones: (projectId: string) => get<T.List<T.Milestone>>(`/projects/${projectId}/milestones`),
       addMilestone: (projectId: string, input: T.MilestoneInput) => post<T.Milestone>(`/projects/${projectId}/milestones`, input),
+      /** Turn on the client's read-only link, or replace it. The project comes back with shareToken: the link is <site>/p/<shareToken>, the invoice <site>/p/<shareToken>/invoice */
+      share: (projectId: string) => post<T.Project>(`/projects/${projectId}/share`),
+      /** Turn the link off */
+      unshare: (projectId: string) => del(`/projects/${projectId}/share`),
       collections: (projectId: string) => get<T.List<T.Collection>>(`/projects/${projectId}/collections`),
       addCollection: (projectId: string, input: T.CollectionInput) => post<T.Collection>(`/projects/${projectId}/collections`, input),
     },

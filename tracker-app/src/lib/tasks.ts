@@ -156,3 +156,10 @@ export function useDeleteProject() {
   const invalidate = useInvalidate();
   return useMutation({ mutationFn: (id: string) => api.projects.remove(id), onSettled: invalidate });
 }
+
+/** The client's read-only link: turn it on (or replace it), or off. The project comes back with its shareToken. */
+export function useShareProject() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: ({ id, on }: { id: string; on: boolean }) => (on ? api.projects.share(id) : api.projects.unshare(id).then(() => null)), onSettled: invalidate });
+}

@@ -57,6 +57,13 @@
       "when": 1797703863459,
       "tag": "0007_learning_phases",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797704209777,
+      "tag": "0008_project_share_invoice",
+      "breakpoints": true
     }
   ]
 }
