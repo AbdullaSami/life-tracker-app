@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { schema } from "@/db";
 import { freshDb } from "@/test/db";
 import { createAccount, createTransaction, getAccount, getTransaction, updateTransaction } from "./money";
-import { collect, createCollection, createMilestone, deleteMilestone, listCollections, listMilestones, updateMilestone } from "./collections";
+import { collect, createCollection, updateCollection, createMilestone, deleteMilestone, listCollections, listMilestones, updateMilestone } from "./collections";
 import { createAgentTasks, agentContext } from "./agent";
 import { createProject, createTask, getProject, listProjects, listTasks } from "./tasks";
 
@@ -69,6 +69,14 @@ describe("milestones and collections", () => {
     const out = await createTransaction({ accountId: cib, direction: "out", amountMinor: 50_000 });
     await expect(updateTransaction(out.id, { collectionId: pay.id })).rejects.toThrow(/coming in/);
     await expect(collect(pay.id)).rejects.toThrow(/Pick the account/);
+  });
+
+  it("edits a payment until it is collected, then only its labels", async () => {
+    const pay = await createCollection(project, { title: "Draft", amountMinor: 10_000 });
+    expect((await updateCollection(pay.id, { title: "Final", amountMinor: 20_000, dueOn: "2026-12-30", accountId: cib })).amountMinor).toBe(20_000);
+    await collect(pay.id, { accountId: cib });
+    expect((await updateCollection(pay.id, { title: "Final payment", dueOn: null })).title).toBe("Final payment");
+    await expect(updateCollection(pay.id, { amountMinor: 1 })).rejects.toThrow(/collected/);
   });
 
   it("completes and removes milestones", async () => {

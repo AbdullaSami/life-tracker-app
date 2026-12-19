@@ -5,7 +5,7 @@ import { formatMoney, parseAmountToMinor, projectAreaLabel, projectStatusLabel, 
 import { Badge, Button, Empty, ListRow, Panel, Row, Section, TaskRow, Text } from '@/components/ui';
 import { QueryState } from '@/components/shell/query-state';
 import { accountLabel, useAccounts, useBanks } from '@/lib/money';
-import { phoneTz, useAddCollection, useCollect, useDeleteMilestone, useCollections, useMilestones, useProject, useSaveMilestone, useSaveProject, useSetTaskDone, useTasks } from '@/lib/tasks';
+import { phoneTz, useAddCollection, useCollect, useDeleteCollection, useDeleteMilestone, useUpdateCollection, useCollections, useMilestones, useProject, useSaveMilestone, useSaveProject, useSetTaskDone, useTasks } from '@/lib/tasks';
 import { useTheme } from '@/theme';
 
 /** One project: what it pays and costs, its milestones, the payments to collect, and its tasks. */
@@ -37,6 +37,8 @@ function Detail({ project: p }: { project: Project }) {
   const addCollection = useAddCollection(p.id);
   const collect = useCollect();
   const deleteMilestone = useDeleteMilestone();
+  const updateCollection = useUpdateCollection();
+  const deleteCollection = useDeleteCollection();
   const setDone = useSetTaskDone();
 
   const money = (n: number) => formatMoney(n, p.currency);
@@ -122,6 +124,43 @@ function Detail({ project: p }: { project: Project }) {
     });
   }
 
+  /** Tap a payment: collect it, or rename it, change its amount, date or account, or delete it. A collected one keeps its amount and account. */
+  function editPayment(c: Collection) {
+    const open = !c.transactionId;
+    const labels = [...(open ? ['Collect…'] : []), 'Rename', 'Change due date', ...(open ? ['Change amount', 'Change landing account'] : []), 'Delete', 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: `${c.title} · ${money(c.amountMinor)}`, options: labels, cancelButtonIndex: labels.length - 1, destructiveButtonIndex: labels.length - 2, tintColor: colors.nile }, (i) => {
+      const choice = labels[i];
+      const save = (input: Parameters<typeof updateCollection.mutate>[0]['input']) => updateCollection.mutate({ id: c.id, input }, { onError: onError('Could not save') });
+      if (choice === 'Collect…') collectPayment(c);
+      else if (choice === 'Rename') {
+        Alert.prompt('Rename payment', undefined, (v) => v?.trim() && save({ title: v.trim() }), 'plain-text', c.title);
+      } else if (choice === 'Change due date') {
+        Alert.prompt('Due date', 'Year-month-day, like 2026-12-31. Leave empty for no date.', (v) => {
+          const text = v?.trim() ?? '';
+          if (text && !/^\d{4}-\d{2}-\d{2}$/.test(text)) return Alert.alert('Use the form 2026-12-31');
+          save({ dueOn: text || null });
+        }, 'plain-text', c.dueOn ?? '');
+      } else if (choice === 'Change amount') {
+        Alert.prompt(`Amount (${p.currency})`, c.title, (v) => {
+          const minor = parseAmountToMinor(v ?? '');
+          if (!minor) return Alert.alert('Enter an amount', 'For example 15000');
+          save({ amountMinor: minor });
+        }, 'plain-text', String(c.amountMinor / 100), 'decimal-pad');
+      } else if (choice === 'Change landing account') {
+        const names = [...accounts.map((a) => accountLabel(a, banks)), 'Cancel'];
+        ActionSheetIOS.showActionSheetWithOptions({ title: 'Lands in', options: names, cancelButtonIndex: names.length - 1, tintColor: colors.nile }, (k) => {
+          const a = accounts[k];
+          if (a) save({ accountId: a.id });
+        });
+      } else if (choice === 'Delete') {
+        Alert.alert(`Delete “${c.title}”?`, c.transactionId ? 'The money stays in your account; only the plan goes.' : undefined, [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Delete', style: 'destructive', onPress: () => deleteCollection.mutate(c.id, { onError: onError('Could not delete') }) },
+        ]);
+      }
+    });
+  }
+
   /** Where the money landed: the account you choose adds it as income. */
   function collectPayment(c: Collection) {
     if (c.transactionId) return;
@@ -184,8 +223,8 @@ function Detail({ project: p }: { project: Project }) {
             <ListRow
               key={c.id}
               label={`${c.title}${c.dueOn && !c.transactionId ? ` · ${c.dueOn}` : ''}`}
-              value={c.transactionId ? `${money(c.amountMinor)} · collected${accountName(c.accountId) ? ` in ${accountName(c.accountId)}` : ''}` : `${money(c.amountMinor)} · tap to collect`}
-              onPress={c.transactionId ? undefined : () => collectPayment(c)}
+              value={c.transactionId ? `${money(c.amountMinor)} · collected${accountName(c.accountId) ? ` in ${accountName(c.accountId)}` : ''}` : `${money(c.amountMinor)} · tap to edit or collect`}
+              onPress={() => editPayment(c)}
             />
           ))}
           <ListRow icon="plus" label="Add payment" onPress={addPayment} />

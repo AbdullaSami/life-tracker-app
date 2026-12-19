@@ -109,6 +109,12 @@ export async function createCollection(projectId: string, input: CollectionInput
 export async function updateCollection(id: string, patch: CollectionPatch): Promise<Collection> {
   const data = schemas.collectionPatch.parse(patch);
   const db = await getDb();
+  const [current] = await db.select().from(c).where(eq(c.id, id));
+  if (!current) throw notFound("Collection");
+  // Once the money is in your account, its amount and account are the transaction's: change those there.
+  if (current.transactionId && (data.amountMinor !== undefined || data.accountId !== undefined || data.currency !== undefined)) {
+    throw badRequest("This payment is collected. Change the amount or account on its transaction.");
+  }
   const [row] = await db.update(c).set(data).where(eq(c.id, id)).returning();
   if (!row) throw notFound("Collection");
   return toCollection(row);

@@ -34,7 +34,7 @@ import { cx } from "@/lib/cx";
 import { useSetParams } from "../money/toolbar";
 import { deleteProjectAction, deleteTaskAction, saveProjectAction, saveTaskAction, setTaskStatusAction } from "./actions";
 
-type Ctx = { today: IsoDate; tz: string; projectName: (id: string | null) => string | null };
+export type Ctx = { today: IsoDate; tz: string; projectName: (id: string | null) => string | null };
 
 /** Projects and tasks: a board you drag cards across, or a list by due date. */
 export function TasksView({
@@ -367,7 +367,7 @@ function ProjectsTable({ projects, onOpen }: { projects: Project[]; onOpen: (p: 
 
 // ---------- Forms ----------
 
-function TaskForm({ task, projects, milestones, defaultProject, ctx, onDone }: { task?: Task; projects: Project[]; milestones: Milestone[]; defaultProject: string | null; ctx: Ctx; onDone: () => void }) {
+export function TaskForm({ task, projects, milestones, defaultProject, ctx, onDone }: { task?: Task; projects: Project[]; milestones: Milestone[]; defaultProject: string | null; ctx: Ctx; onDone: () => void }) {
   const local = task?.dueAt ? toLocalInput(task.dueAt, ctx.tz) : "";
   const [title, setTitle] = useState(task?.title ?? "");
   const [projectId, setProjectId] = useState(task ? (task.projectId ?? "") : (defaultProject ?? ""));

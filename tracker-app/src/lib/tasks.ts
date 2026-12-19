@@ -2,7 +2,7 @@
  * Tasks and projects for the iOS app (TanStack Query, cached on the device for offline use).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CollectInput, CollectionInput, MilestoneInput, MilestonePatch, ProjectInput, ProjectPatch, Task, TaskInput, TaskPatch } from '@life/domain';
+import type { CollectInput, CollectionInput, CollectionPatch, MilestoneInput, MilestonePatch, ProjectInput, ProjectPatch, Task, TaskInput, TaskPatch } from '@life/domain';
 import { useApi } from './api';
 import { dashboardKey } from './dashboard';
 import { moneyKeys } from './money';
@@ -136,4 +136,16 @@ export function useDeleteMilestone() {
   const api = useApi();
   const invalidate = useInvalidate();
   return useMutation({ mutationFn: (id: string) => api.milestones.remove(id), onSettled: invalidate });
+}
+
+export function useUpdateCollection() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: ({ id, input }: { id: string; input: CollectionPatch }) => api.collections.update(id, input), onSettled: invalidate });
+}
+
+export function useDeleteCollection() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: (id: string) => api.collections.remove(id), onSettled: invalidate });
 }

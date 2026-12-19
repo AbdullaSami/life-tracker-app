@@ -7,6 +7,7 @@ import { Badge, Button, Drawer, Empty, Field, Input, PageHeader, Select, StatTil
 import type { AccountOption } from "@/lib/money/accounts";
 import { collectAction, deleteCollectionAction, deleteMilestoneAction, saveCollectionAction, saveMilestoneAction } from "../actions";
 import { saveTaskAction } from "../../tasks/actions";
+import { TaskForm } from "../../tasks/tasks-client";
 
 /** One project: what it pays and costs, its milestones, the payments to collect, and its tasks. */
 export function ProjectView({
@@ -31,7 +32,8 @@ export function ProjectView({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [milestoneForm, setMilestoneForm] = useState<{ open: boolean; key: number; milestone?: Milestone }>({ open: false, key: 0 });
-  const [paymentForm, setPaymentForm] = useState<{ open: boolean; key: number }>({ open: false, key: 0 });
+  const [paymentForm, setPaymentForm] = useState<{ open: boolean; key: number; payment?: Collection }>({ open: false, key: 0 });
+  const [taskForm, setTaskForm] = useState<{ open: boolean; key: number; task?: Task }>({ open: false, key: 0 });
   const [collecting, setCollecting] = useState<Collection | null>(null);
   const cur = project.currency;
   const money = (n: number) => formatMoney(n, cur);
@@ -138,7 +140,11 @@ export function ProjectView({
               <tbody>
                 {collections.map((c) => (
                   <tr key={c.id}>
-                    <td>{c.title}</td>
+                    <td>
+                      <button type="button" className="task-row__title task-row__open" onClick={() => setPaymentForm((s) => ({ open: true, key: s.key + 1, payment: c }))}>
+                        {c.title}
+                      </button>
+                    </td>
                     <td>{milestoneName(c.milestoneId) ?? "—"}</td>
                     <td>{c.dueOn ?? "—"}</td>
                     <td>{accountName(c.accountId) ?? "Choose when it arrives"}</td>
@@ -187,6 +193,7 @@ export function ProjectView({
                 meta={[taskMeta(t, milestoneName(t.milestoneId), today, tz)].join("")}
                 done={t.status === "done"}
                 onToggle={(done) => run(() => saveTaskAction(t.id, { status: done ? "done" : "todo" }))}
+                onOpen={() => setTaskForm((s) => ({ open: true, key: s.key + 1, task: t }))}
                 phone={t.ctaPhone}
                 phoneLabel={t.ctaLabel}
               />
@@ -219,8 +226,19 @@ export function ProjectView({
       <Drawer open={milestoneForm.open} onClose={() => setMilestoneForm((s) => ({ ...s, open: false }))} title={milestoneForm.milestone ? "Edit milestone" : "Add milestone"}>
         <MilestoneForm key={milestoneForm.key} projectId={project.id} milestone={milestoneForm.milestone} onDone={() => setMilestoneForm((s) => ({ ...s, open: false }))} />
       </Drawer>
-      <Drawer open={paymentForm.open} onClose={() => setPaymentForm((s) => ({ ...s, open: false }))} title="Add payment">
-        <PaymentForm key={paymentForm.key} project={project} milestones={milestones} accounts={accounts} onDone={() => setPaymentForm((s) => ({ ...s, open: false }))} />
+      <Drawer open={paymentForm.open} onClose={() => setPaymentForm((s) => ({ ...s, open: false }))} title={paymentForm.payment ? "Edit payment" : "Add payment"}>
+        <PaymentForm key={paymentForm.key} project={project} payment={paymentForm.payment} milestones={milestones} accounts={accounts} onDone={() => setPaymentForm((s) => ({ ...s, open: false }))} />
+      </Drawer>
+      <Drawer open={taskForm.open} onClose={() => setTaskForm((s) => ({ ...s, open: false }))} title="Edit task">
+        <TaskForm
+          key={taskForm.key}
+          task={taskForm.task}
+          projects={[project]}
+          milestones={milestones.filter((m) => !m.done || m.id === taskForm.task?.milestoneId)}
+          defaultProject={project.id}
+          ctx={{ today, tz, projectName: (id) => (id === project.id ? project.name : null) }}
+          onDone={() => setTaskForm((s) => ({ ...s, open: false }))}
+        />
       </Drawer>
       <Drawer open={!!collecting} onClose={() => setCollecting(null)} title={collecting ? `Collect ${collecting.title}` : "Collect"}>
         {collecting && <CollectForm key={collecting.id} collection={collecting} accounts={accounts} onDone={() => setCollecting(null)} />}
@@ -259,12 +277,13 @@ function MilestoneForm({ projectId, milestone, onDone }: { projectId: string; mi
   );
 }
 
-function PaymentForm({ project, milestones, accounts, onDone }: { project: Project; milestones: Milestone[]; accounts: AccountOption[]; onDone: () => void }) {
-  const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
-  const [dueOn, setDueOn] = useState("");
-  const [milestoneId, setMilestoneId] = useState("");
-  const [accountId, setAccountId] = useState("");
+function PaymentForm({ project, payment, milestones, accounts, onDone }: { project: Project; payment?: Collection; milestones: Milestone[]; accounts: AccountOption[]; onDone: () => void }) {
+  const collected = !!payment?.transactionId;
+  const [title, setTitle] = useState(payment?.title ?? "");
+  const [amount, setAmount] = useState(payment ? String(payment.amountMinor / 100) : "");
+  const [dueOn, setDueOn] = useState(payment?.dueOn ?? "");
+  const [milestoneId, setMilestoneId] = useState(payment?.milestoneId ?? "");
+  const [accountId, setAccountId] = useState(payment?.accountId ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   function submit(e: FormEvent) {
@@ -272,7 +291,8 @@ function PaymentForm({ project, milestones, accounts, onDone }: { project: Proje
     const amountMinor = parseAmountToMinor(amount);
     if (!amountMinor) return setError("Enter an amount, like 15000");
     start(async () => {
-      const r = await saveCollectionAction(project.id, null, { title, amountMinor, currency: project.currency, dueOn: dueOn || null, milestoneId: milestoneId || null, accountId: accountId || null });
+      const labels = { title, dueOn: dueOn || null, milestoneId: milestoneId || null };
+      const r = await saveCollectionAction(project.id, payment?.id ?? null, payment && collected ? labels : { ...labels, amountMinor, currency: project.currency, accountId: accountId || null });
       if (r.ok) onDone();
       else setError(r.error);
     });
@@ -281,7 +301,7 @@ function PaymentForm({ project, milestones, accounts, onDone }: { project: Proje
     <form className="stack stack-16" onSubmit={submit}>
       <Field label="Payment">{(id) => <Input id={id} value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} autoFocus placeholder="First half" />}</Field>
       <div className="field-row">
-        <Field label={`Amount (${project.currency})`}>{(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required placeholder="15000" />}</Field>
+        <Field label={`Amount (${project.currency})`} hint={collected ? "Collected: change it on the transaction" : undefined}>{(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required placeholder="15000" disabled={collected} />}</Field>
         <Field label="Due (optional)">{(id) => <Input id={id} type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} />}</Field>
       </div>
       <Field label="Milestone (optional)">
@@ -298,7 +318,7 @@ function PaymentForm({ project, milestones, accounts, onDone }: { project: Proje
       </Field>
       <Field label="Lands in" hint="You can change it when the money arrives">
         {(id) => (
-          <Select id={id} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+          <Select id={id} value={accountId} onChange={(e) => setAccountId(e.target.value)} disabled={collected}>
             <option value="">Choose when it arrives</option>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
@@ -312,7 +332,7 @@ function PaymentForm({ project, milestones, accounts, onDone }: { project: Proje
       <div className="row-between">
         <span />
         <Button variant="primary" type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Add payment"}
+          {pending ? "Saving…" : payment ? "Save" : "Add payment"}
         </Button>
       </div>
     </form>
