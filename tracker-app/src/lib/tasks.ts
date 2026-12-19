@@ -149,3 +149,10 @@ export function useDeleteCollection() {
   const invalidate = useInvalidate();
   return useMutation({ mutationFn: (id: string) => api.collections.remove(id), onSettled: invalidate });
 }
+
+/** Deletes the project; its tasks stay, without a project. */
+export function useDeleteProject() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: (id: string) => api.projects.remove(id), onSettled: invalidate });
+}

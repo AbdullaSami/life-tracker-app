@@ -3,11 +3,11 @@ import { ScrollView, View } from 'react-native';
 import { DateTimePicker } from '@/components/ui/date-picker';
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import { router, useLocalSearchParams } from 'expo-router';
-import { formatMoney, parseAmountToMinor, projectAreaLabel, projectStatusLabel, taskMeta, todayIn, type Collection, type Project } from '@life/domain';
+import { currencies, formatMoney, parseAmountToMinor, projectAreaLabel, projectAreas, projectStatusLabel, projectStatuses, taskMeta, todayIn, type Collection, type Project } from '@life/domain';
 import { Badge, Button, Empty, ListRow, Panel, Row, Section, TaskRow, Text } from '@/components/ui';
 import { QueryState } from '@/components/shell/query-state';
-import { accountLabel, useAccounts, useBanks } from '@/lib/money';
-import { phoneTz, useAddCollection, useCollect, useDeleteCollection, useDeleteMilestone, useUpdateCollection, useCollections, useMilestones, useProject, useSaveMilestone, useSaveProject, useSetTaskDone, useTasks } from '@/lib/tasks';
+import { accountLabel, useAccounts, useBanks, useTransactions } from '@/lib/money';
+import { phoneTz, useAddCollection, useCollect, useDeleteCollection, useDeleteMilestone, useDeleteProject, useUpdateCollection, useCollections, useMilestones, useProject, useSaveMilestone, useSaveProject, useSetTaskDone, useTasks } from '@/lib/tasks';
 import { useTheme } from '@/theme';
 
 /** One project: what it pays and costs, its milestones, the payments to collect, and its tasks. */
@@ -41,6 +41,8 @@ function Detail({ project: p }: { project: Project }) {
   const deleteMilestone = useDeleteMilestone();
   const updateCollection = useUpdateCollection();
   const deleteCollection = useDeleteCollection();
+  const deleteProject = useDeleteProject();
+  const expenses = (useTransactions({ projectId: p.id, direction: 'out', limit: 20 }).data?.pages ?? []).flatMap((page) => page.items);
   /** The due date picker: shown at the top while you choose a date for a milestone or a payment. */
   const [datePick, setDatePick] = useState<{ title: string; value: Date; onSave: (iso: string | null) => void } | null>(null);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -64,6 +66,32 @@ function Detail({ project: p }: { project: Project }) {
     const a = accounts.find((x) => x.id === id);
     return a ? accountLabel(a, banks) : null;
   };
+
+  /** The project's own details: name, status, area, due date, currency, or delete it. */
+  function editProject() {
+    const options = ['Rename', 'Status', 'Area', 'Due date', 'Currency', 'Delete project', 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: p.name, options, cancelButtonIndex: 6, destructiveButtonIndex: 5, tintColor: colors.nile }, (i) => {
+      const save = (input: Parameters<typeof saveProject.mutate>[0]['input']) => saveProject.mutate({ id: p.id, input }, { onError: onError('Could not save') });
+      const choose = <T extends string>(title: string, values: readonly T[], label: (v: T) => string, set: (v: T) => void) => {
+        const names = [...values.map(label), 'Cancel'];
+        ActionSheetIOS.showActionSheetWithOptions({ title, options: names, cancelButtonIndex: names.length - 1, tintColor: colors.nile }, (k) => {
+          const v = values[k];
+          if (v) set(v);
+        });
+      };
+      if (i === 0) Alert.prompt('Rename project', undefined, (v) => v?.trim() && save({ name: v.trim() }), 'plain-text', p.name);
+      else if (i === 1) choose('Status', projectStatuses, (v) => projectStatusLabel[v], (status) => save({ status }));
+      else if (i === 2) choose('Area', projectAreas, (v) => projectAreaLabel[v], (area) => save({ area }));
+      else if (i === 3) pickDate('Project due date', p.dueOn, (dueOn) => save({ dueOn }));
+      else if (i === 4) choose('Currency', currencies, (v) => v, (currency) => save({ currency }));
+      else if (i === 5) {
+        Alert.alert(`Delete “${p.name}”?`, `Its ${p.openTaskCount} open tasks stay, without a project. Milestones and payments go with it; money already collected stays in your accounts.`, [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Delete', style: 'destructive', onPress: () => deleteProject.mutate(p.id, { onSuccess: () => router.back(), onError: onError('Could not delete') }) },
+        ]);
+      }
+    });
+  }
 
   function setMoney(field: 'incomeMinor' | 'budgetMinor') {
     const label = field === 'incomeMinor' ? 'Income' : 'Budget';
@@ -92,8 +120,8 @@ function Detail({ project: p }: { project: Project }) {
 
   /** Tap a milestone: rename it, change its date, or delete it. */
   function editMilestone(m: (typeof milestones)[number]) {
-    const options = ['Rename', 'Change due date', 'Delete', 'Cancel'];
-    ActionSheetIOS.showActionSheetWithOptions({ title: m.title, options, cancelButtonIndex: 3, destructiveButtonIndex: 2, tintColor: colors.nile }, (i) => {
+    const options = ['Rename', 'Change due date', 'Edit notes', 'Delete', 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: m.title, options, cancelButtonIndex: 4, destructiveButtonIndex: 3, tintColor: colors.nile }, (i) => {
       if (i === 0) {
         Alert.prompt('Rename milestone', undefined, (value) => {
           const title = value?.trim();
@@ -102,6 +130,8 @@ function Detail({ project: p }: { project: Project }) {
       } else if (i === 1) {
         pickDate(`Due date · ${m.title}`, m.dueOn, (dueOn) => saveMilestone.mutate({ id: m.id, input: { dueOn } }, { onError: onError('Could not save') }));
       } else if (i === 2) {
+        Alert.prompt('Milestone notes', m.title, (value) => saveMilestone.mutate({ id: m.id, input: { notes: value?.trim() || null } }, { onError: onError('Could not save') }), 'plain-text', m.notes ?? '');
+      } else if (i === 3) {
         Alert.alert(`Delete “${m.title}”?`, 'Its tasks and payments stay, without the milestone.', [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Delete', style: 'destructive', onPress: () => deleteMilestone.mutate(m.id, { onError: onError('Could not delete') }) },
@@ -121,8 +151,15 @@ function Detail({ project: p }: { project: Project }) {
           const amountMinor = parseAmountToMinor(amount ?? '');
           if (!amountMinor) return Alert.alert('Enter an amount', 'For example 15000');
           // Last step: the due date. "No date" adds it without one; Cancel drops the new payment.
-          const create = (milestoneId: string | null) =>
-            pickDate(`Due date · ${title}`, null, (dueOn) => addCollection.mutate({ title, amountMinor, currency: p.currency, milestoneId, dueOn }, { onError: onError('Could not add the payment') }));
+          const create = (milestoneId: string | null) => {
+            // Where it should land: pick an account now, or leave it for when the money arrives
+            const names = [...accounts.map((a) => accountLabel(a, banks)), 'Choose when it arrives', 'Cancel'];
+            ActionSheetIOS.showActionSheetWithOptions({ title: 'Lands in', options: names, cancelButtonIndex: names.length - 1, tintColor: colors.nile }, (k) => {
+              if (k === names.length - 1) return;
+              const accountId = accounts[k]?.id ?? null;
+              pickDate(`Due date · ${title}`, null, (dueOn) => addCollection.mutate({ title, amountMinor, currency: p.currency, milestoneId, dueOn, accountId }, { onError: onError('Could not add the payment') }));
+            });
+          };
           const pick = milestones.filter((m) => !m.done);
           if (!pick.length) return create(null);
           // Tie it to a milestone, or leave it loose
@@ -179,7 +216,12 @@ function Detail({ project: p }: { project: Project }) {
     ActionSheetIOS.showActionSheetWithOptions({ title: `${c.title} · ${money(c.amountMinor)} landed in`, options, cancelButtonIndex: options.length - 1, tintColor: colors.nile }, (i) => {
       const account = accounts[i];
       if (!account) return;
-      collect.mutate({ id: c.id, input: { accountId: account.id } }, { onError: onError('Could not collect it') });
+      // What actually arrived may differ from the plan
+      Alert.prompt(`Amount received (${c.currency})`, `${c.title} · into ${accountLabel(account, banks)}`, (value) => {
+        const amountMinor = parseAmountToMinor(value ?? '');
+        if (!amountMinor) return Alert.alert('Enter an amount', 'For example 15000');
+        collect.mutate({ id: c.id, input: { accountId: account.id, amountMinor } }, { onError: onError('Could not collect it') });
+      }, 'plain-text', String(c.amountMinor / 100), 'decimal-pad');
     });
   }
 
@@ -189,7 +231,12 @@ function Detail({ project: p }: { project: Project }) {
         <Button variant="ghost" onPress={() => router.back()}>
           Close
         </Button>
-        <Badge tone={p.status === 'active' ? 'nile' : 'neutral'}>{projectStatusLabel[p.status]}</Badge>
+        <Row gap={8}>
+          <Badge tone={p.status === 'active' ? 'nile' : 'neutral'}>{projectStatusLabel[p.status]}</Badge>
+          <Button variant="ghost" onPress={editProject}>
+            Edit
+          </Button>
+        </Row>
       </Row>
       <View style={{ gap: 2 }}>
         <Text variant="section" accessibilityRole="header">
@@ -286,6 +333,16 @@ function Detail({ project: p }: { project: Project }) {
           Money that arrived by bank message: open it in Money and choose “Project payment”.
         </Text>
       </Section>
+
+      {expenses.length ? (
+        <Section title="Expenses">
+          <Panel list>
+            {expenses.map((x) => (
+              <ListRow key={x.id} label={x.merchant ?? x.note ?? 'Expense'} value={formatMoney(x.amountMinor, x.currency)} onPress={() => router.push({ pathname: '/transaction/[id]', params: { id: x.id } })} />
+            ))}
+          </Panel>
+        </Section>
+      ) : null}
 
       <Section title="Tasks">
         <Panel list>
