@@ -127,6 +127,15 @@ export async function deleteCollection(id: string): Promise<void> {
   if (!gone.length) throw notFound("Collection");
 }
 
+/** A milestone is done once every payment tied to it has landed. Called whenever a payment is collected. */
+async function completeMilestoneIfPaid(milestoneId: string | null) {
+  if (!milestoneId) return;
+  const db = await getDb();
+  const [open] = await db.select({ id: c.id }).from(c).where(and(eq(c.milestoneId, milestoneId), isNull(c.transactionId))).limit(1);
+  if (open) return;
+  await db.update(m).set({ done: true, completedAt: new Date() }).where(and(eq(m.id, milestoneId), eq(m.done, false)));
+}
+
 /** Mark a payment collected by an existing income transaction (an SMS, usually). Also tags the transaction with the project. */
 export async function linkCollectionPayment(collectionId: string, tx: { id: string; direction: string; accountId: string; occurredAt: Date }): Promise<Collection> {
   const db = await getDb();
@@ -140,6 +149,7 @@ export async function linkCollectionPayment(collectionId: string, tx: { id: stri
     .where(eq(c.id, collectionId))
     .returning();
   await db.update(schema.transactions).set({ projectId: row.projectId }).where(eq(schema.transactions.id, tx.id));
+  await completeMilestoneIfPaid(row.milestoneId);
   return toCollection(updated!);
 }
 
@@ -174,5 +184,6 @@ export async function collect(id: string, input: CollectInput = {}): Promise<{ c
     "manual",
   );
   const [updated] = await db.update(c).set({ transactionId: transaction.id, collectedAt: new Date(transaction.occurredAt), accountId }).where(eq(c.id, id)).returning();
+  await completeMilestoneIfPaid(row.milestoneId);
   return { collection: toCollection(updated!), transaction };
 }

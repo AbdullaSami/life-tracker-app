@@ -42,9 +42,11 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
   const [projectId, setProjectId] = useState<string | null>(tx?.projectId ?? null);
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const projects = (useProjects().data ?? []).filter((p) => p.status === 'active' || p.status === 'on_hold' || p.id === tx?.projectId);
-  const payments = useOpenCollections().data ?? [];
+  const allPayments = useOpenCollections().data ?? [];
+  // With a project picked, only its payments are offered
+  const payments = projectId ? allPayments.filter((c) => c.projectId === projectId) : allPayments;
   const project = projects.find((p) => p.id === projectId);
-  const payment = payments.find((c) => c.id === collectionId);
+  const payment = allPayments.find((c) => c.id === collectionId);
 
   // Default account: the cash account, else the first one
   const account = active.find((a) => a.id === accountId) ?? active.find((a) => a.kind === 'cash') ?? active[0];
@@ -67,8 +69,11 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
   function pickProject() {
     const options = ['No project', ...projects.map((p) => p.name), 'Cancel'];
     ActionSheetIOS.showActionSheetWithOptions({ title: 'Project', options, cancelButtonIndex: options.length - 1 }, (i) => {
-      if (i === 0) setProjectId(null);
-      else if (i <= projects.length) setProjectId(projects[i - 1]!.id);
+      const next = i === 0 ? null : i <= projects.length ? projects[i - 1]!.id : undefined;
+      if (next === undefined) return;
+      setProjectId(next);
+      // A payment belongs to one project: drop it when you switch to another
+      if (collectionId && allPayments.find((c) => c.id === collectionId)?.projectId !== next) setCollectionId(null);
     });
   }
 

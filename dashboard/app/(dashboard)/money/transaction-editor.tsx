@@ -59,6 +59,8 @@ function TransactionForm({ tx, accounts, categories, timezone, projects = [], pa
   const [note, setNote] = useState(tx?.note ?? "");
   const [projectId, setProjectId] = useState(tx?.projectId ?? "");
   const [paymentId, setPaymentId] = useState("");
+  // With a project picked, only its payments are offered
+  const shownPayments = projectId ? payments.filter((p) => p.projectId === projectId) : payments;
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -162,7 +164,12 @@ function TransactionForm({ tx, accounts, categories, timezone, projects = [], pa
       {direction !== "transfer" && projects.length > 0 && (
         <Field label="Project" hint={direction === "out" ? "Counts against the project's budget" : "The project this money is for"}>
           {(id) => (
-            <Select id={id} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+            <Select id={id} value={projectId} onChange={(e) => {
+                setProjectId(e.target.value);
+                // A payment belongs to one project: drop it when you switch to another
+                if (paymentId && payments.find((p) => p.id === paymentId)?.projectId !== e.target.value) setPaymentId("");
+              }}
+            >
               <option value="">No project</option>
               {projects
                 .filter((p) => p.status === "active" || p.status === "on_hold" || p.id === tx?.projectId)
@@ -175,8 +182,8 @@ function TransactionForm({ tx, accounts, categories, timezone, projects = [], pa
           )}
         </Field>
       )}
-      {direction === "in" && payments.length > 0 && (
-        <Field label="Project payment" hint="Marks the payment collected: pick it when this money is one you were waiting for">
+      {direction === "in" && shownPayments.length > 0 && (
+        <Field label="Project payment" hint="Marks the payment collected, and the milestone done once all its payments are in">
           {(id) => (
             <Select
               id={id}
@@ -188,7 +195,7 @@ function TransactionForm({ tx, accounts, categories, timezone, projects = [], pa
               }}
             >
               <option value="">Not a project payment</option>
-              {payments.map((p) => (
+              {shownPayments.map((p) => (
                 <option key={p.id} value={p.id}>
                   {`${projects.find((x) => x.id === p.projectId)?.name ?? "Project"}: ${p.title} · ${formatMoney(p.amountMinor, p.currency)}`}
                 </option>

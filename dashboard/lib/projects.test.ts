@@ -4,7 +4,7 @@ import { freshDb } from "@/test/db";
 import { createAccount, createTransaction, getAccount, getTransaction, updateTransaction } from "./money";
 import { collect, createCollection, updateCollection, createMilestone, deleteMilestone, listCollections, listMilestones, updateMilestone } from "./collections";
 import { createAgentTasks, agentContext } from "./agent";
-import { createProject, createTask, getProject, listProjects, listTasks } from "./tasks";
+import { createProject, createTask, deleteProject, getProject, listProjects, listTasks } from "./tasks";
 
 vi.useFakeTimers({ toFake: ["Date"] });
 vi.setSystemTime(new Date("2026-12-09T10:00:00Z"));
@@ -46,8 +46,23 @@ describe("milestones and collections", () => {
     expect((await getAccount(cash)).balanceMinor).toBe(1_500_000);
 
     const p = (await getProject(project))!;
-    expect(p).toMatchObject({ plannedMinor: 1_500_000, collectedMinor: 1_500_000, milestoneCount: 1, milestonesDone: 0 });
+    expect(p).toMatchObject({ plannedMinor: 1_500_000, collectedMinor: 1_500_000, milestoneCount: 1, milestonesDone: 1 });
     await expect(collect(pay.id, { accountId: cib })).rejects.toThrow(/already collected/);
+  });
+
+  it("marks the milestone done only once all its payments have landed", async () => {
+    const other = (await createProject({ name: "Other site", area: "freelance" })).id;
+    const ms = await createMilestone(other, { title: "Launch" });
+    const a = await createCollection(other, { milestoneId: ms.id, title: "Deposit", amountMinor: 100_000, accountId: cib });
+    const b = await createCollection(other, { milestoneId: ms.id, title: "Balance", amountMinor: 200_000, accountId: cib });
+    await collect(a.id, { accountId: cib });
+    expect((await listMilestones(other))[0]!.done).toBe(false);
+    const sms = await createTransaction({ accountId: cib, direction: "in", amountMinor: 200_000, merchant: "Client" }, "sms");
+    await updateTransaction(sms.id, { collectionId: b.id });
+    const done = (await listMilestones(other))[0]!;
+    expect(done.done).toBe(true);
+    expect(done.completedAt).not.toBeNull();
+    await deleteProject(other);
   });
 
   it("marks an incoming bank message as a payment, from the transaction", async () => {
