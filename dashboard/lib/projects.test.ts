@@ -4,8 +4,9 @@ import { freshDb } from "@/test/db";
 import { createAccount, createTransaction, getAccount, getTransaction, updateTransaction } from "./money";
 import { collect, createCollection, updateCollection, createMilestone, deleteMilestone, listCollections, listMilestones, updateMilestone } from "./collections";
 import { sharedView, shareProject, unshareProject } from "./share";
+import { implausibleBalance } from "./sms/pipeline";
 import { createAgentTasks, agentContext } from "./agent";
-import { createProject, createTask, deleteProject, getProject, listProjects, listTasks } from "./tasks";
+import { createProject, createTask, deleteProject, getProject, listProjects, listTasks, projectForKey } from "./tasks";
 
 vi.useFakeTimers({ toFake: ["Date"] });
 vi.setSystemTime(new Date("2026-12-09T10:00:00Z"));
@@ -161,5 +162,31 @@ describe("client link", () => {
     await unshareProject(p);
     expect(await sharedView(next.shareToken!)).toBeNull();
     await deleteProject(p);
+  });
+});
+
+describe("api key view of a project", () => {
+  it("never hands the client link to a key, and hides money from a task-planning key", async () => {
+    const p = (await createProject({ name: "Keyed", area: "freelance", budgetMinor: 100_000, incomeMinor: 900_000 })).id;
+    const shared = await shareProject(p);
+    const full = (await getProject(p))!;
+    expect(full.shareToken).toBe(shared.shareToken);
+    const reader = projectForKey(full, ["read"]);
+    expect(reader.shareToken).toBeNull();
+    expect(reader.incomeMinor).toBe(900_000);
+    const planner = projectForKey(full, ["tasks:write"]);
+    expect(planner).toMatchObject({ shareToken: null, budgetMinor: null, incomeMinor: null });
+    expect(JSON.stringify((await agentContext(["tasks:write"])).projects)).not.toContain(shared.shareToken!);
+    await deleteProject(p);
+  });
+
+  it("sends a withdrawal with a far-off balance to review", () => {
+    // balance 10,000.00, withdrawing 500.00: the bank should say about 9,500.00
+    expect(implausibleBalance(1_000_000, 50_000, 950_000)).toBe(false);
+    expect(implausibleBalance(1_000_000, 50_000, 940_000)).toBe(false); // missed small spends
+    expect(implausibleBalance(1_000_000, 50_000, 9_999_999)).toBe(true);
+    expect(implausibleBalance(1_000_000, 50_000, 300_000)).toBe(false); // real drift is allowed
+    expect(implausibleBalance(1_000_000, 50_000, 3_000_000)).toBe(true);
+    expect(implausibleBalance(1_000_000, 50_000, undefined)).toBe(false);
   });
 });

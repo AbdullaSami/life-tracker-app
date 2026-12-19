@@ -4,7 +4,7 @@ import { todayIn, type AgentTasksInput, type Task } from "@life/domain";
 import { getDb, schema } from "@/db";
 import { getSettings } from "@/lib/settings";
 import { listCollections, listMilestones } from "@/lib/collections";
-import { createTask, listProjects, listTasks } from "@/lib/tasks";
+import { createTask, listProjects, listTasks, projectForKey } from "@/lib/tasks";
 
 /** Create the tasks an agent planned. Same title and deadline as an open task: skipped, so retries do not double up. */
 export async function createAgentTasks(input: AgentTasksInput): Promise<{ created: Task[]; skipped: { title: string; reason: string }[] }> {
@@ -29,7 +29,7 @@ export async function createAgentTasks(input: AgentTasksInput): Promise<{ create
 }
 
 /** Everything an agent needs to plan your days: dates, open tasks, projects with their milestones and payments. */
-export async function agentContext() {
+export async function agentContext(keyScopes?: readonly string[]) {
   const { timezone } = await getSettings();
   const [tasks, projects, openPayments] = await Promise.all([listTasks({ doneDays: 0 }), listProjects(), listCollections({ openOnly: true })]);
   const active = projects.filter((p) => p.status === "active" || p.status === "on_hold");
@@ -38,6 +38,6 @@ export async function agentContext() {
     timezone,
     dailyTasks: tasks.filter((t) => !t.projectId),
     projectTasks: tasks.filter((t) => t.projectId),
-    projects: await Promise.all(active.map(async (p) => ({ ...p, milestones: await listMilestones(p.id), openPayments: openPayments.filter((c) => c.projectId === p.id) }))),
+    projects: await Promise.all(active.map(async (p) => ({ ...(keyScopes ? projectForKey(p, keyScopes) : p), milestones: await listMilestones(p.id), openPayments: openPayments.filter((c) => c.projectId === p.id) }))),
   };
 }

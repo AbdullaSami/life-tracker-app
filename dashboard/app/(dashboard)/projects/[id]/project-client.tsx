@@ -141,7 +141,7 @@ export function ProjectView({
               {(id) => <Textarea id={id} value={details} onChange={(e) => setDetails(e.target.value)} rows={3} maxLength={1000} />}
             </Field>
           </div>
-          <Field label="Payment link" hint="An InstaPay link or a payment page. The client gets a Pay now button on the invoice and the project page.">
+          <Field label="Payment link" hint="An InstaPay link or a payment page, starting with https://. It is a clickable link and a Pay now button on the invoice, and a Pay now button on the project page.">
             {(id) => <Input id={id} type="url" inputMode="url" value={payLink} onChange={(e) => setPayLink(e.target.value)} placeholder="https://ipn.eg/S/…" maxLength={500} />}
           </Field>
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>

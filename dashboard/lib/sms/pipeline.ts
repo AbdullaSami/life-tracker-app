@@ -91,7 +91,9 @@ async function classify(body: string, bank: Bank | null, accounts: Account[]): P
           : `Several ${bank.name} accounts: pick one`
         : withdrawal && !cash
           ? "Add a Cash account first, then confirm this withdrawal"
-          : rule.action === "transfer"
+          : withdrawal && implausibleBalance(account!.balanceMinor, f.amountMinor!, f.balanceMinor)
+            ? "The balance in the message is far from your balance: check it, then confirm"
+            : rule.action === "transfer"
             ? "Pick the account the transfer goes to"
             : null;
     if (missing) return { status: "needs_review", ruleId: rule.id, suggestion: { ...suggestion, reason: missing } };
@@ -128,6 +130,18 @@ async function classify(body: string, bank: Bank | null, accounts: Account[]): P
     ruleId: null,
     suggestion: await withCategory({ ...stripGuess(guess), accountId: account?.id, currency: guess.currency ?? account?.currency, from: "guess", reason: "No rule matched" }),
   };
+}
+
+/**
+ * A withdrawal re-anchors the account to the balance in the text. A figure far from what we expect
+ * (balance minus the amount, by a wide margin) goes to review: a forged or misread message cannot silently reset a balance.
+ */
+export function implausibleBalance(currentMinor: number, amountMinor: number, statedMinor: number | undefined): boolean {
+  if (statedMinor === undefined) return false;
+  const expected = currentMinor - amountMinor;
+  // Drift is normal (that is why the message re-anchors the balance), an absurd figure is not: allow 5,000 or as much as the expected balance.
+  const tolerance = Math.max(500_000, Math.abs(expected));
+  return Math.abs(statedMinor - expected) > tolerance;
 }
 
 function stripGuess(g: ReturnType<typeof guessFromSms>): SmsSuggestion {

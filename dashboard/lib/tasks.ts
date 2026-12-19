@@ -34,6 +34,16 @@ export const toApiTask = (row: typeof schema.tasks.$inferSelect): Task => ({
 type Finance = { spentMinor: number; collectedMinor: number; plannedMinor: number; milestoneCount: number; milestonesDone: number };
 const noFinance: Finance = { spentMinor: 0, collectedMinor: 0, plannedMinor: 0, milestoneCount: 0, milestonesDone: 0 };
 
+/**
+ * What an API key may see of a project. The client link is a secret of the owner, so no key gets it.
+ * A key without the `read` scope (a task-planning key) gets no money figures either.
+ */
+export function projectForKey(p: Project, scopes: readonly string[]): Project {
+  const hidden: Project = { ...p, shareToken: null };
+  if (scopes.includes("read")) return hidden;
+  return { ...hidden, budgetMinor: null, incomeMinor: null, spentMinor: 0, collectedMinor: 0, plannedMinor: 0 };
+}
+
 export const toApiProject = (row: typeof schema.projects.$inferSelect, openTaskCount = 0, f: Finance = noFinance): Project => ({
   id: row.id,
   name: row.name,

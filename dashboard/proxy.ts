@@ -16,7 +16,10 @@ const isDevOnlyPublic = (req: NextRequest) => startsWith(req, "/design-system");
 
 const clerk = clerkMiddleware(async (auth, req) => {
   if (isApi(req) || isPublicPage(req)) return;
-  await auth.protect();
+  const session = await auth.protect();
+  // Single owner: any other Clerk user (sign-up open, or a second user) is refused on pages too, like in the API.
+  const owner = process.env.OWNER_USER_ID;
+  if (owner && session.userId !== owner) return new NextResponse("Forbidden", { status: 403 });
 });
 
 /** Phones get the app (the web build of the iPhone app) instead of the desktop dashboard. */
@@ -33,7 +36,8 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
 export const config = {
   matcher: [
     // Skip Next.js internals and static files
-    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
+    // Static files only at the root or under /app: a dotted last segment of a page path (/projects/x.png) still gets the checks.
+    "/((?!_next|app/|[^/?]+\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)$).*)",
     "/(api|trpc)(.*)",
   ],
 };

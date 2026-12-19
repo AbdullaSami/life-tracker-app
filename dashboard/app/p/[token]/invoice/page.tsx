@@ -115,7 +115,7 @@ async function Invoice({ params }: { params: Promise<{ token: string }> }) {
       ) : null}
       {v.paymentLink ? (
         <p className="pv-paylink">
-          Pay online: <a href={v.paymentLink}>{v.paymentLink}</a>
+          Pay online: <a href={v.paymentLink} target="_blank" rel="noopener noreferrer">{v.paymentLink}</a>
         </p>
       ) : null}
       <h2>Follow the project</h2>
