@@ -125,6 +125,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .task-row__title { font: var(--text-body); }
 .task-row__meta { font: var(--text-label); color: var(--color-ink-muted); }
 .task-row--overdue .task-row__meta { color: var(--color-coral); }
+.task-row__call { flex-shrink: 0; text-decoration: none; }
+.card__call { align-self: flex-start; text-decoration: none; }
 
 /* ---------- Message row (portfolio contact form) ---------- */
 .message-row { display: flex; gap: var(--space-12); padding-block: 12px; }

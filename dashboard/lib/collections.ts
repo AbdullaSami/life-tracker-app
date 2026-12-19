@@ -20,9 +20,9 @@ const toMilestone = (r: typeof m.$inferSelect): Milestone => ({
 });
 
 /** A project's milestones: open ones first, by date. */
-export async function listMilestones(projectId: string): Promise<Milestone[]> {
+export async function listMilestones(projectId?: string): Promise<Milestone[]> {
   const db = await getDb();
-  const rows = await db.select().from(m).where(eq(m.projectId, projectId)).orderBy(asc(m.done), sql`${m.dueOn} asc nulls last`, asc(m.sortOrder), asc(m.createdAt));
+  const rows = await db.select().from(m).where(projectId ? eq(m.projectId, projectId) : undefined).orderBy(asc(m.done), sql`${m.dueOn} asc nulls last`, asc(m.sortOrder), asc(m.createdAt));
   return rows.map(toMilestone);
 }
 

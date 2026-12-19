@@ -1,7 +1,11 @@
 "use client";
 
 import { useOptimistic, useState, useTransition, type FormEvent } from "react";
+import Link from "next/link";
 import {
+  formatMoney,
+  parseAmountToMinor,
+  currencies,
   fromLocalInput,
   groupTasks,
   projectAreaLabel,
@@ -17,6 +21,7 @@ import {
   taskStatusLabel,
   toLocalInput,
   type IsoDate,
+  type Milestone,
   type Project,
   type ProjectArea,
   type ProjectStatus,
@@ -35,6 +40,8 @@ type Ctx = { today: IsoDate; tz: string; projectName: (id: string | null) => str
 export function TasksView({
   tasks: initial,
   projects,
+  milestones,
+  scope,
   today,
   tz,
   view,
@@ -42,6 +49,9 @@ export function TasksView({
 }: {
   tasks: Task[];
   projects: Project[];
+  milestones: Milestone[];
+  /** daily: everyday tasks with no project; projects: project tasks, milestones and payments */
+  scope: "daily" | "projects";
   today: IsoDate;
   tz: string;
   view: "board" | "list";
@@ -58,7 +68,7 @@ export function TasksView({
 
   const names = new Map(projects.map((p) => [p.id, p.name]));
   const ctx: Ctx = { today, tz, projectName: (id) => (id ? (names.get(id) ?? null) : null) };
-  const shown = project ? tasks.filter((t) => t.projectId === project) : tasks;
+  const shown = scope === "daily" ? tasks.filter((t) => !t.projectId) : tasks.filter((t) => t.projectId && (!project || t.projectId === project));
   const selected = projects.find((p) => p.id === project);
   const openTask = (task?: Task) => setTaskForm((s) => ({ open: true, task, key: s.key + 1 }));
   const openProject = (p?: Project) => setProjectForm((s) => ({ open: true, project: p, key: s.key + 1 }));
@@ -77,9 +87,20 @@ export function TasksView({
   return (
     <>
       <PageHeader
-        title="Projects and tasks"
+        title={scope === "daily" ? "Daily tasks" : "Projects"}
         actions={
           <>
+            <div style={{ width: 220 }}>
+              <Segmented
+                label="Show"
+                value={scope}
+                onChange={(v) => setParams({ scope: v === "daily" ? null : v, project: null })}
+                options={[
+                  { value: "daily", label: "Daily" },
+                  { value: "projects", label: "Projects" },
+                ]}
+              />
+            </div>
             <div style={{ width: 200 }}>
               <Segmented
                 label="View"
@@ -91,9 +112,11 @@ export function TasksView({
                 ]}
               />
             </div>
-            <Button icon="folder" onClick={() => openProject()}>
-              New project
-            </Button>
+            {scope === "projects" && (
+              <Button icon="folder" onClick={() => openProject()}>
+                New project
+              </Button>
+            )}
             <Button variant="primary" icon="plus" onClick={() => openTask()}>
               Add task
             </Button>
@@ -101,6 +124,7 @@ export function TasksView({
         }
       />
 
+      {scope === "projects" && (
       <div className="row-between" style={{ flexWrap: "wrap" }}>
         <div className="chips" role="radiogroup" aria-label="Project">
           {[{ id: null as string | null, name: "All projects" }, ...chips].map((p) => (
@@ -122,6 +146,7 @@ export function TasksView({
           </Button>
         )}
       </div>
+      )}
 
       {error && (
         <p className="t-label c-coral" role="alert">
@@ -135,14 +160,15 @@ export function TasksView({
         <TaskList tasks={shown} ctx={ctx} onOpen={openTask} onToggle={(id, done) => setStatus(id, done ? "done" : "todo")} />
       )}
 
-      {view === "list" && <ProjectsTable projects={projects} onOpen={openProject} />}
+      {scope === "projects" && <ProjectsTable projects={projects} onOpen={openProject} />}
 
       <Drawer open={taskForm.open} onClose={() => setTaskForm((s) => ({ ...s, open: false }))} title={taskForm.task ? "Edit task" : "Add task"}>
         <TaskForm
           key={taskForm.key}
           task={taskForm.task}
           projects={projects}
-          defaultProject={project}
+          milestones={milestones}
+          defaultProject={scope === "projects" ? project : null}
           ctx={ctx}
           onDone={() => setTaskForm((s) => ({ ...s, open: false }))}
         />
@@ -225,7 +251,7 @@ function Board({ tasks, ctx, onOpen, onMove }: { tasks: Task[]; ctx: Ctx; onOpen
                 >
                   <span className="card__title">{t.title}</span>
                   <span className="row-between">
-                    <span className="t-label muted">{taskMeta(t, ctx.projectName(t.projectId), ctx.today, ctx.tz)}</span>
+                    <span className="t-label muted">{[taskMeta(t, ctx.projectName(t.projectId), ctx.today, ctx.tz), t.ctaPhone ? `☎ ${t.ctaPhone}` : ""].filter(Boolean).join(" · ")}</span>
                     {bucket === "overdue" ? <Badge tone="coral">Overdue</Badge> : bucket === "today" ? <Badge tone="brass">Today</Badge> : t.priority === "high" && t.status !== "done" ? <Badge tone="coral">High</Badge> : null}
                   </span>
                 </button>
@@ -263,11 +289,13 @@ function TaskList({ tasks, ctx, onOpen, onToggle }: { tasks: Task[]; ctx: Ctx; o
               <TaskRow
                 key={t.id}
                 title={t.title}
-                meta={taskMeta(t, ctx.projectName(t.projectId), ctx.today, ctx.tz)}
+                meta={taskMeta(t, ctx.projectName(t.projectId), ctx.today, ctx.tz) + (t.startAt && t.status !== "done" ? ` · starts ${taskDueLabel({ status: "todo", priority: t.priority, completedAt: null, dueAt: t.startAt }, ctx.today, ctx.tz)}` : "")}
                 done={t.status === "done"}
                 overdue={s.title === "Overdue"}
                 onToggle={(done) => onToggle(t.id, done)}
                 onOpen={() => onOpen(t)}
+                phone={t.ctaPhone}
+                phoneLabel={t.ctaLabel}
                 badge={t.status === "doing" ? <Badge tone="lapis">Doing</Badge> : t.priority === "high" && t.status !== "done" ? <Badge tone="coral">High</Badge> : undefined}
               />
             ))}
@@ -294,9 +322,13 @@ function ProjectsTable({ projects, onOpen }: { projects: Project[]; onOpen: (p: 
             <thead>
               <tr>
                 <th>Project</th>
-                <th>Area</th>
                 <th>Status</th>
                 <th>Due</th>
+                <th className="num">Income</th>
+                <th className="num">Collected</th>
+                <th className="num">Budget</th>
+                <th className="num">Spent</th>
+                <th className="num">Milestones</th>
                 <th className="num">Open tasks</th>
                 <th className="num" />
               </tr>
@@ -304,12 +336,19 @@ function ProjectsTable({ projects, onOpen }: { projects: Project[]; onOpen: (p: 
             <tbody>
               {projects.map((p) => (
                 <tr key={p.id}>
-                  <td>{p.name}</td>
-                  <td>{projectAreaLabel[p.area]}</td>
+                  <td>
+                    <Link href={`/projects/${p.id}`}>{p.name}</Link>
+                    <div className="t-label muted">{projectAreaLabel[p.area]}</div>
+                  </td>
                   <td>
                     <Badge tone={p.status === "active" ? "nile" : p.status === "on_hold" ? "brass" : "neutral"}>{projectStatusLabel[p.status]}</Badge>
                   </td>
                   <td>{p.dueOn ?? "—"}</td>
+                  <td className="num">{p.incomeMinor ? formatMoney(p.incomeMinor, p.currency) : "—"}</td>
+                  <td className="num">{p.plannedMinor || p.collectedMinor ? formatMoney(p.collectedMinor, p.currency) : "—"}</td>
+                  <td className="num">{p.budgetMinor ? formatMoney(p.budgetMinor, p.currency) : "—"}</td>
+                  <td className={cx("num", p.budgetMinor && p.spentMinor > p.budgetMinor ? "c-coral" : undefined)}>{p.spentMinor ? formatMoney(p.spentMinor, p.currency) : "—"}</td>
+                  <td className="num">{p.milestoneCount ? `${p.milestonesDone}/${p.milestoneCount}` : "—"}</td>
                   <td className="num">{p.openTaskCount}</td>
                   <td className="num">
                     <Button size="sm" variant="ghost" onClick={() => onOpen(p)}>
@@ -328,12 +367,18 @@ function ProjectsTable({ projects, onOpen }: { projects: Project[]; onOpen: (p: 
 
 // ---------- Forms ----------
 
-function TaskForm({ task, projects, defaultProject, ctx, onDone }: { task?: Task; projects: Project[]; defaultProject: string | null; ctx: Ctx; onDone: () => void }) {
+function TaskForm({ task, projects, milestones, defaultProject, ctx, onDone }: { task?: Task; projects: Project[]; milestones: Milestone[]; defaultProject: string | null; ctx: Ctx; onDone: () => void }) {
   const local = task?.dueAt ? toLocalInput(task.dueAt, ctx.tz) : "";
   const [title, setTitle] = useState(task?.title ?? "");
   const [projectId, setProjectId] = useState(task ? (task.projectId ?? "") : (defaultProject ?? ""));
   const [day, setDay] = useState(local.slice(0, 10));
   const [time, setTime] = useState(local.slice(11, 16) === "00:00" ? "" : local.slice(11, 16));
+  const startLocal = task?.startAt ? toLocalInput(task.startAt, ctx.tz) : "";
+  const [startDay, setStartDay] = useState(startLocal.slice(0, 10));
+  const [startTime, setStartTime] = useState(startLocal.slice(11, 16) === "00:00" ? "" : startLocal.slice(11, 16));
+  const [milestoneId, setMilestoneId] = useState(task?.milestoneId ?? "");
+  const [phone, setPhone] = useState(task?.ctaPhone ?? "");
+  const [phoneLabel, setPhoneLabel] = useState(task?.ctaLabel ?? "");
   const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? "normal");
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? "todo");
   const [notes, setNotes] = useState(task?.notes ?? "");
@@ -344,7 +389,19 @@ function TaskForm({ task, projects, defaultProject, ctx, onDone }: { task?: Task
     e.preventDefault();
     const dueAt = day ? fromLocalInput(`${day}T${time || "00:00"}`, ctx.tz) : null;
     start(async () => {
-      const r = await saveTaskAction(task?.id ?? null, { title, projectId: projectId || null, dueAt, priority, status, notes: notes.trim() || null });
+      const startAt = startDay ? fromLocalInput(`${startDay}T${startTime || "00:00"}`, ctx.tz) : null;
+      const r = await saveTaskAction(task?.id ?? null, {
+        title,
+        projectId: projectId || null,
+        milestoneId: projectId && milestoneId ? milestoneId : null,
+        startAt,
+        dueAt,
+        ctaPhone: phone.trim() || null,
+        ctaLabel: phone.trim() ? phoneLabel.trim() || null : null,
+        priority,
+        status,
+        notes: notes.trim() || null,
+      });
       if (r.ok) onDone();
       else setError(r.error);
     });
@@ -375,11 +432,39 @@ function TaskForm({ task, projects, defaultProject, ctx, onDone }: { task?: Task
           </Select>
         )}
       </Field>
+      {projectId && milestones.some((m) => m.projectId === projectId) && (
+        <Field label="Milestone">
+          {(id) => (
+            <Select id={id} value={milestoneId} onChange={(e) => setMilestoneId(e.target.value)}>
+              <option value="">No milestone</option>
+              {milestones
+                .filter((m) => m.projectId === projectId)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.title}
+                  </option>
+                ))}
+            </Select>
+          )}
+        </Field>
+      )}
+      <div className="field-row">
+        <Field label="Start" hint="When to begin (optional)">
+          {(id) => <Input id={id} type="date" value={startDay} onChange={(e) => setStartDay(e.target.value)} />}
+        </Field>
+        <Field label="Start time (optional)">{(id) => <Input id={id} type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} disabled={!startDay} />}</Field>
+      </div>
       <div className="field-row">
         <Field label="Due" hint={day ? taskDueLabel({ status: "todo", priority, completedAt: null, dueAt: fromLocalInput(`${day}T${time || "00:00"}`, ctx.tz) }, ctx.today, ctx.tz) : "No date"}>
           {(id) => <Input id={id} type="date" value={day} onChange={(e) => setDay(e.target.value)} />}
         </Field>
         <Field label="Time (optional)">{(id) => <Input id={id} type="time" value={time} onChange={(e) => setTime(e.target.value)} disabled={!day} />}</Field>
+      </div>
+      <div className="field-row">
+        <Field label="Call button: number" hint="Shows a Call button on the task">
+          {(id) => <Input id={id} type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+20 100 123 4567" />}
+        </Field>
+        <Field label="Button says">{(id) => <Input id={id} value={phoneLabel} onChange={(e) => setPhoneLabel(e.target.value)} maxLength={40} placeholder="Call Hany" disabled={!phone.trim()} />}</Field>
       </div>
       <Field label="Priority">
         {() => <Segmented label="Priority" value={priority} onChange={setPriority} options={taskPriorities.map((p) => ({ value: p, label: taskPriorityLabel[p] }))} />}
@@ -412,13 +497,19 @@ function ProjectForm({ project, onDone }: { project?: Project; onDone: (deleted?
   const [area, setArea] = useState<ProjectArea>(project?.area ?? "freelance");
   const [status, setStatus] = useState<ProjectStatus>(project?.status ?? "active");
   const [dueOn, setDueOn] = useState(project?.dueOn ?? "");
+  const [currency, setCurrency] = useState<(typeof currencies)[number]>(project?.currency ?? "EGP");
+  const [income, setIncome] = useState(project?.incomeMinor ? String(project.incomeMinor / 100) : "");
+  const [budget, setBudget] = useState(project?.budgetMinor ? String(project.budgetMinor / 100) : "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    const incomeMinor = income.trim() ? parseAmountToMinor(income) : null;
+    const budgetMinor = budget.trim() ? parseAmountToMinor(budget) : null;
+    if ((income.trim() && !incomeMinor) || (budget.trim() && !budgetMinor)) return setError("Enter amounts like 30000 or 1,250.50");
     start(async () => {
-      const r = await saveProjectAction(project?.id ?? null, { name, area, status, dueOn: dueOn || null });
+      const r = await saveProjectAction(project?.id ?? null, { name, area, status, dueOn: dueOn || null, incomeMinor, budgetMinor, currency });
       if (r.ok) onDone();
       else setError(r.error);
     });
@@ -461,6 +552,25 @@ function ProjectForm({ project, onDone }: { project?: Project; onDone: (deleted?
         </Field>
       </div>
       <Field label="Due (optional)">{(id) => <Input id={id} type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} />}</Field>
+      <div className="field-row">
+        <Field label="Income" hint="What the project pays you">
+          {(id) => <Input id={id} inputMode="decimal" value={income} onChange={(e) => setIncome(e.target.value)} placeholder="30000" />}
+        </Field>
+        <Field label="Budget" hint="What it may cost you">
+          {(id) => <Input id={id} inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="5000" />}
+        </Field>
+        <Field label="Currency">
+          {(id) => (
+            <Select id={id} value={currency} onChange={(e) => setCurrency(e.target.value as (typeof currencies)[number])}>
+              {currencies.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      </div>
       {error && (
         <p className="t-label c-coral" role="alert">
           {error}

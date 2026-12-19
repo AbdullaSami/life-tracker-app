@@ -134,7 +134,7 @@ async function tasksForToday(tz: string) {
         const label = projectName ?? (area ? AREA_LABEL[area] : "Task");
         const time = formatTime(task.dueAt!.toISOString(), tz);
         const when = overdue ? `overdue since ${sinceLabel(dueLocal, today)}` : time === "00:00" ? "due today" : `due ${time}`;
-        return { id: task.id, title: task.title, meta: `${label} · ${when}`, overdue, done };
+        return { id: task.id, title: task.title, meta: `${label} · ${when}`, overdue, done, isProject: !!task.projectId, ctaPhone: task.ctaPhone, ctaLabel: task.ctaLabel };
       });
 }
 

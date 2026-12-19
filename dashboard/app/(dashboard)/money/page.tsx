@@ -3,6 +3,8 @@ import { io } from "next/cache";
 import Link from "next/link";
 import { addMonths, formatMoney, formatMonth, parseMonth, schemas } from "@life/domain";
 import { CategoryRow, Empty, Icon, PageHeader, Panel, Section, StatTile } from "@/components/ui";
+import { listCollections } from "@/lib/collections";
+import { listProjects } from "@/lib/tasks";
 import { accountOptions, listCategories, listTransactions, moneyContext, moneySummary } from "@/lib/money";
 import { MonthSelect, ShowMore, TransactionToolbar } from "./toolbar";
 import { TransactionTable } from "./transaction-table";
@@ -38,7 +40,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
     limit,
   });
 
-  const [summary, page, accounts, categories] = await Promise.all([moneySummary(month), listTransactions(filters), accountOptions(), listCategories()]);
+  const [summary, page, accounts, categories, projects, payments] = await Promise.all([moneySummary(month), listTransactions(filters), accountOptions(), listCategories(), listProjects(), listCollections({ openOnly: true })]);
 
   const months = Array.from({ length: 13 }, (_, i) => addMonths(ctx.month, -i)).map((m) => ({ value: m.slice(0, 7), label: formatMonth(m) }));
   const exportQuery = new URLSearchParams(Object.entries({ ...filters, limit: undefined }).filter(([, v]) => v) as [string, string][]);
@@ -46,7 +48,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
   const budgeted = summary.byCategory.filter((c) => c.budgetMinor);
 
   return (
-    <TransactionEditorProvider accounts={accounts} categories={categories} timezone={ctx.timezone}>
+    <TransactionEditorProvider accounts={accounts} categories={categories} timezone={ctx.timezone} projects={projects} payments={payments}>
       <PageHeader
         kicker={formatMonth(month)}
         title="Money"

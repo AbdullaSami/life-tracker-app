@@ -851,6 +851,10 @@ export const dashboardTask = z.object({
   meta: z.string(),
   overdue: z.boolean(),
   done: z.boolean(),
+  /** Belongs to a project (its tasks are listed apart from the daily ones) */
+  isProject: z.boolean(),
+  ctaPhone: z.string().nullable(),
+  ctaLabel: z.string().nullable(),
 });
 
 export const dashboard = z.object({

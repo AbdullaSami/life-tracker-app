@@ -11,6 +11,8 @@ export function TaskRow({
   onToggle,
   onOpen,
   badge,
+  phone,
+  phoneLabel,
 }: {
   title: string;
   meta?: ReactNode;
@@ -20,6 +22,9 @@ export function TaskRow({
   /** Click on the title opens the task (edit drawer) */
   onOpen?: () => void;
   badge?: ReactNode;
+  /** A "Call" button that dials this number */
+  phone?: string | null;
+  phoneLabel?: string | null;
 }) {
   return (
     <div className={cx("task-row", done && "task-row--done", overdue && !done && "task-row--overdue")}>
@@ -41,6 +46,16 @@ export function TaskRow({
         {meta && <span className="task-row__meta">{meta}</span>}
       </div>
       {badge}
+      {phone && !done && <CallButton phone={phone} label={phoneLabel} />}
     </div>
+  );
+}
+
+/** Dials the number: opens the phone on a phone, FaceTime or the default calling app on a computer. */
+export function CallButton({ phone, label }: { phone: string; label?: string | null }) {
+  return (
+    <a className="btn btn--primary btn--sm task-row__call" href={`tel:${phone.replace(/[^\d+]/g, "")}`} aria-label={`${label || "Call"}: ${phone}`}>
+      {label || "Call"}
+    </a>
   );
 }

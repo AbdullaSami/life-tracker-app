@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, useTransition, type ReactNode } from "react";
-import { formatMoney, fromLocalInput, parseAmountToMinor, toLocalInput, type Category, type Direction, type Transaction } from "@life/domain";
+import { formatMoney, fromLocalInput, parseAmountToMinor, toLocalInput, type Category, type Collection, type Direction, type Project, type Transaction } from "@life/domain";
 import { Button, Drawer, Field, Input, Segmented, Select, Textarea } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
 import { deleteTransactionAction, saveTransactionAction } from "./actions";
@@ -14,6 +14,9 @@ interface Lookups {
   accounts: AccountOption[];
   categories: Category[];
   timezone: string;
+  /** Projects an expense can be tagged to, and the project payments still to collect (an income can mark one as collected). */
+  projects?: Project[];
+  payments?: Collection[];
 }
 
 /** Holds the add/edit drawer for the Money page. Any child can call useTransactionEditor().open(tx). */
@@ -44,7 +47,7 @@ const directionOptions: { value: Direction; label: string }[] = [
   { value: "transfer", label: "Transfer" },
 ];
 
-function TransactionForm({ tx, accounts, categories, timezone, onDone }: Lookups & { tx?: Transaction; onDone: () => void }) {
+function TransactionForm({ tx, accounts, categories, timezone, projects = [], payments = [], onDone }: Lookups & { tx?: Transaction; onDone: () => void }) {
   const active = accounts.filter((a) => !a.archived || a.id === tx?.accountId || a.id === tx?.transferAccountId);
   const [direction, setDirection] = useState<Direction>(tx?.direction ?? "out");
   const [amount, setAmount] = useState(tx ? String(tx.amountMinor / 100) : "");
@@ -54,6 +57,8 @@ function TransactionForm({ tx, accounts, categories, timezone, onDone }: Lookups
   const [when, setWhen] = useState(toLocalInput(tx?.occurredAt ?? new Date().toISOString(), timezone));
   const [merchant, setMerchant] = useState(tx?.merchant ?? "");
   const [note, setNote] = useState(tx?.note ?? "");
+  const [projectId, setProjectId] = useState(tx?.projectId ?? "");
+  const [paymentId, setPaymentId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -83,6 +88,8 @@ function TransactionForm({ tx, accounts, categories, timezone, onDone }: Lookups
         occurredAt: fromLocalInput(when, timezone),
         merchant: dir === "transfer" ? null : merchant || null,
         note: note || (asWithdrawal ? "Cash withdrawal" : null),
+        projectId: dir === "transfer" ? null : projectId || null,
+        collectionId: dir === "in" && paymentId ? paymentId : null,
       });
       if (res.ok) onDone();
       else setError(res.error);
@@ -152,6 +159,44 @@ function TransactionForm({ tx, accounts, categories, timezone, onDone }: Lookups
           </Field>
         )}
       </div>
+      {direction !== "transfer" && projects.length > 0 && (
+        <Field label="Project" hint={direction === "out" ? "Counts against the project's budget" : "The project this money is for"}>
+          {(id) => (
+            <Select id={id} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+              <option value="">No project</option>
+              {projects
+                .filter((p) => p.status === "active" || p.status === "on_hold" || p.id === tx?.projectId)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+            </Select>
+          )}
+        </Field>
+      )}
+      {direction === "in" && payments.length > 0 && (
+        <Field label="Project payment" hint="Marks the payment collected: pick it when this money is one you were waiting for">
+          {(id) => (
+            <Select
+              id={id}
+              value={paymentId}
+              onChange={(e) => {
+                const next = payments.find((p) => p.id === e.target.value);
+                setPaymentId(e.target.value);
+                if (next) setProjectId(next.projectId);
+              }}
+            >
+              <option value="">Not a project payment</option>
+              {payments.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {`${projects.find((x) => x.id === p.projectId)?.name ?? "Project"}: ${p.title} · ${formatMoney(p.amountMinor, p.currency)}`}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
       <Field label="Date and time">{(id) => <Input id={id} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} required />}</Field>
       {direction !== "transfer" && (
         <Field label={direction === "in" ? "From" : "Merchant"}>

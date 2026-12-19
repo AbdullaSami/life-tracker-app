@@ -3,6 +3,8 @@ import { io } from "next/cache";
 import { describeGoal, formatLongDay, formatMoney, greeting } from "@life/domain";
 import { AllowanceBand, Banner, Button, CategoryRow, Empty, MessageRow, PageHeader, Panel, ProgressBar, Section, TodayItem } from "@/components/ui";
 import { getDashboard } from "@/lib/dashboard";
+import { listCollections } from "@/lib/collections";
+import { listProjects } from "@/lib/tasks";
 import { accountOptions, listCategories } from "@/lib/money";
 import { getSettings } from "@/lib/settings";
 import { firstName } from "@/lib/user";
@@ -29,7 +31,7 @@ function messageTime(iso: string, today: string, tz: string): string {
 
 async function Overview() {
   await io();
-  const [d, settings, accounts, categories, name] = await Promise.all([getDashboard(), getSettings(), accountOptions(), listCategories(), firstName()]);
+  const [d, settings, accounts, categories, name, projects, payments] = await Promise.all([getDashboard(), getSettings(), accountOptions(), listCategories(), firstName(), listProjects(), listCollections({ openOnly: true })]);
   const tz = settings.timezone;
   const a = d.allowance;
   const m = (minor: number) => formatMoney(minor, d.money.currency);
@@ -42,7 +44,7 @@ async function Overview() {
   const l = d.learning;
 
   return (
-    <TransactionEditorProvider accounts={accounts.filter((x) => !x.archived)} categories={categories} timezone={tz}>
+    <TransactionEditorProvider accounts={accounts.filter((x) => !x.archived)} categories={categories} timezone={tz} projects={projects} payments={payments}>
       <PageHeader
         kicker={formatLongDay(d.today)}
         title={`${greeting(d.hour)}${name ? `, ${name}` : ""}`}
