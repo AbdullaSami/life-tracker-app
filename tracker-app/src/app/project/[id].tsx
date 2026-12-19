@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import { DateTimePicker } from '@/components/ui/date-picker';
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import { router, useLocalSearchParams } from 'expo-router';
 import { formatMoney, parseAmountToMinor, projectAreaLabel, projectStatusLabel, taskMeta, todayIn, type Collection, type Project } from '@life/domain';
@@ -39,6 +41,12 @@ function Detail({ project: p }: { project: Project }) {
   const deleteMilestone = useDeleteMilestone();
   const updateCollection = useUpdateCollection();
   const deleteCollection = useDeleteCollection();
+  /** The due date picker: shown at the top while you choose a date for a milestone or a payment. */
+  const [datePick, setDatePick] = useState<{ title: string; value: Date; onSave: (iso: string | null) => void } | null>(null);
+  const pickDate = (title: string, current: string | null, onSave: (iso: string | null) => void) => {
+    const [y, m, d] = (current ?? '').split('-').map(Number);
+    setDatePick({ title, value: current && y ? new Date(y, m! - 1, d) : new Date(), onSave });
+  };
   const setDone = useSetTaskDone();
 
   const money = (n: number) => formatMoney(n, p.currency);
@@ -90,11 +98,7 @@ function Detail({ project: p }: { project: Project }) {
           if (title) saveMilestone.mutate({ id: m.id, input: { title } }, { onError: onError('Could not save') });
         }, 'plain-text', m.title);
       } else if (i === 1) {
-        Alert.prompt('Due date', 'Year-month-day, like 2026-12-31. Leave empty for no date.', (value) => {
-          const text = value?.trim() ?? '';
-          if (text && !/^\d{4}-\d{2}-\d{2}$/.test(text)) return Alert.alert('Use the form 2026-12-31');
-          saveMilestone.mutate({ id: m.id, input: { dueOn: text || null } }, { onError: onError('Could not save') });
-        }, 'plain-text', m.dueOn ?? '');
+        pickDate(`Due date · ${m.title}`, m.dueOn, (dueOn) => saveMilestone.mutate({ id: m.id, input: { dueOn } }, { onError: onError('Could not save') }));
       } else if (i === 2) {
         Alert.alert(`Delete “${m.title}”?`, 'Its tasks and payments stay, without the milestone.', [
           { text: 'Cancel', style: 'cancel' },
@@ -141,11 +145,7 @@ function Detail({ project: p }: { project: Project }) {
       else if (choice === 'Rename') {
         Alert.prompt('Rename payment', undefined, (v) => v?.trim() && save({ title: v.trim() }), 'plain-text', c.title);
       } else if (choice === 'Change due date') {
-        Alert.prompt('Due date', 'Year-month-day, like 2026-12-31. Leave empty for no date.', (v) => {
-          const text = v?.trim() ?? '';
-          if (text && !/^\d{4}-\d{2}-\d{2}$/.test(text)) return Alert.alert('Use the form 2026-12-31');
-          save({ dueOn: text || null });
-        }, 'plain-text', c.dueOn ?? '');
+        pickDate(`Due date · ${c.title}`, c.dueOn, (dueOn) => save({ dueOn }));
       } else if (choice === 'Change amount') {
         Alert.prompt(`Amount (${p.currency})`, c.title, (v) => {
           const minor = parseAmountToMinor(v ?? '');
@@ -194,6 +194,47 @@ function Detail({ project: p }: { project: Project }) {
           {[projectAreaLabel[p.area], p.dueOn ? `due ${p.dueOn}` : ''].filter(Boolean).join(' · ')}
         </Text>
       </View>
+
+      {datePick ? (
+        <Panel>
+          <Text variant="bodyMedium">{datePick.title}</Text>
+          <Row between>
+            <Text tone="muted">Date</Text>
+            <DateTimePicker
+              value={datePick.value}
+              mode="date"
+              display="compact"
+              onChange={(_, d) => d && setDatePick((cur) => (cur ? { ...cur, value: d } : cur))}
+              accentColor={colors.nile}
+              accessibilityLabel="Due date"
+            />
+          </Row>
+          <Row gap={8}>
+            <Button
+              variant="primary"
+              onPress={() => {
+                const d = datePick.value;
+                const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                datePick.onSave(iso);
+                setDatePick(null);
+              }}
+            >
+              Save date
+            </Button>
+            <Button
+              onPress={() => {
+                datePick.onSave(null);
+                setDatePick(null);
+              }}
+            >
+              No date
+            </Button>
+            <Button variant="ghost" onPress={() => setDatePick(null)}>
+              Cancel
+            </Button>
+          </Row>
+        </Panel>
+      ) : null}
 
       <Section title="Money">
         <Panel list>
