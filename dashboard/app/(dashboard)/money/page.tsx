@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { io } from "next/cache";
 import Link from "next/link";
 import { addMonths, formatMoney, formatMonth, parseMonth, schemas } from "@life/domain";
-import { Icon, PageHeader, Panel, Section, StatTile } from "@/components/ui";
+import { Empty, Icon, PageHeader, Panel, Section, StatTile } from "@/components/ui";
 import { listCollections } from "@/lib/collections";
 import { listProjects } from "@/lib/tasks";
 import { accountOptions, listCategories, listTransactions, moneyContext, moneySummary } from "@/lib/money";
