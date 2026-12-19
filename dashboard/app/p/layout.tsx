@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 export const metadata: Metadata = { title: "Project", robots: { index: false, follow: false } };
 
 const css = `
+.pv-root{background:#fff;color:#1b1b1f;color-scheme:light;min-height:100vh}
 .pv{max-width:960px;margin:0 auto;padding:32px 20px 64px;color:#1b1b1f;font:15px/1.5 var(--font-plex),system-ui,sans-serif}
 .pv h1{font-size:28px;margin:0 0 4px}.pv h2{font-size:17px;margin:32px 0 12px}
 .pv .muted{color:#6b6b73}.pv .kicker{font-size:13px;color:#6b6b73;text-transform:uppercase;letter-spacing:.06em}
@@ -17,14 +18,14 @@ const css = `
 .pv .totals{margin-left:auto;width:min(320px,100%);margin-top:16px}.pv .totals div{display:flex;justify-content:space-between;padding:4px 8px}.pv .totals .due{font-weight:600;border-top:2px solid #1b1b1f;margin-top:4px;padding-top:8px}
 .pv pre{white-space:pre-wrap;font:inherit;margin:0}
 @media(max-width:720px){.pv .cols{grid-template-columns:1fr}}
-@media print{.pv{padding:0;max-width:none}.pv .pv-actions{display:none}.pv .col,.pv .card{break-inside:avoid}}
+@media print{.pv-root{background:#fff}.pv{padding:0;max-width:none}.pv .pv-actions{display:none}.pv .col,.pv .card{break-inside:avoid}}
 `;
 
 export default function PublicLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <style>{css}</style>
-      {children}
+      <div className="pv-root">{children}</div>
     </>
   );
 }
