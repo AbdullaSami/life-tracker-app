@@ -4,6 +4,7 @@ import type { ApiKeyScope, NotificationModule } from "./enums";
 export const apiKeyScopeLabel: Record<ApiKeyScope, string> = {
   "ingest:sms": "can only send bank messages",
   "transactions:write": "can only add transactions",
+  "tasks:write": "can only add and read tasks and projects",
   read: "can read your data",
 };
 
@@ -11,6 +12,7 @@ export const apiKeyScopeLabel: Record<ApiKeyScope, string> = {
 export const apiKeyScopeUse: Record<ApiKeyScope, string> = {
   "ingest:sms": "Bank SMS",
   "transactions:write": "Log cash expense",
+  "tasks:write": "Agent tasks",
   read: "Read-only",
 };
 

@@ -6,6 +6,7 @@ import { badRequest, notFound } from "@/lib/api";
 import { getSettings } from "@/lib/settings";
 import { defaultCashAccountId } from "./accounts";
 import { toBaseMinor } from "./rates";
+import { linkCollectionPayment } from "@/lib/collections";
 
 const t = schema.transactions;
 type Row = typeof t.$inferSelect;
@@ -24,6 +25,7 @@ export const toApiTransaction = (r: Row): Transaction => ({
   source: r.source,
   transferAccountId: r.transferAccountId,
   smsMessageId: r.smsMessageId,
+  projectId: r.projectId,
 });
 
 /** Calendar date of a timestamp in your timezone, as SQL. */
@@ -48,6 +50,7 @@ async function filters(q: Omit<TransactionQuery, "cursor" | "limit">): Promise<S
     where.push(inArray(t.accountId, (await getDb()).select({ id: schema.accounts.id }).from(schema.accounts).where(eq(schema.accounts.bankId, q.bankId))));
   }
   if (q.categoryId) where.push(eq(t.categoryId, q.categoryId));
+  if (q.projectId) where.push(eq(t.projectId, q.projectId));
   if (q.direction) where.push(eq(t.direction, q.direction));
   if (q.source) where.push(eq(t.source, q.source));
   if (q.month) {
@@ -114,8 +117,10 @@ export async function createTransaction(input: TransactionInput, source: Row["so
       source,
       transferAccountId: data.direction === "transfer" ? data.transferAccountId! : null,
       smsMessageId: opts.smsMessageId ?? null,
+      projectId: data.direction === "transfer" ? null : (data.projectId ?? null),
     })
     .returning();
+  if (data.collectionId) await linkCollectionPayment(data.collectionId, row!);
   return toApiTransaction(row!);
 }
 
@@ -145,9 +150,11 @@ export async function updateTransaction(id: string, patch: TransactionPatch): Pr
       merchant: next.merchant?.trim() || null,
       note: next.note?.trim() || null,
       transferAccountId: next.direction === "transfer" ? next.transferAccountId : null,
+      projectId: next.direction === "transfer" ? null : next.projectId,
     })
     .where(eq(t.id, id))
     .returning();
+  if (data.collectionId) await linkCollectionPayment(data.collectionId, row!);
   return toApiTransaction(row!);
 }
 

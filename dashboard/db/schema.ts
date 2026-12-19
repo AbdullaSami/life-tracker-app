@@ -132,10 +132,13 @@ export const transactions = pgTable(
     source: transactionSource("source").notNull().default("manual"),
     transferAccountId: uuid("transfer_account_id").references(() => accounts.id, { onDelete: "set null" }),
     smsMessageId: uuid("sms_message_id"),
+    /** The project an expense belongs to (counts against its budget). */
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    index("transactions_project_idx").on(t.projectId),
     index("transactions_occurred_idx").on(t.occurredAt),
     index("transactions_account_idx").on(t.accountId, t.occurredAt),
     index("transactions_category_idx").on(t.categoryId, t.occurredAt),
@@ -299,9 +302,54 @@ export const projects = pgTable("projects", {
   area: projectArea("area").notNull(),
   status: projectStatus("status").notNull().default("active"),
   dueOn: date("due_on"),
+  /** What the project may cost you, and what it pays, in `currency`. */
+  budgetMinor: money("budget_minor"),
+  incomeMinor: money("income_minor"),
+  currency: text("currency").notNull().default("EGP"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** A stage of a project's delivery. */
+export const milestones = pgTable(
+  "milestones",
+  {
+    id: pk(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    notes: text("notes"),
+    dueOn: date("due_on"),
+    done: boolean("done").notNull().default(false),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("milestones_project_idx").on(t.projectId, t.sortOrder)],
+);
+
+/** A payment you expect from a project, optionally tied to a milestone. Collected = it landed as an income transaction. */
+export const collections = pgTable(
+  "collections",
+  {
+    id: pk(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    milestoneId: uuid("milestone_id").references(() => milestones.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    amountMinor: money("amount_minor").notNull(),
+    currency: text("currency").notNull().default("EGP"),
+    dueOn: date("due_on"),
+    /** Where the money should land (you can change it when you collect). */
+    accountId: uuid("account_id").references(() => accounts.id, { onDelete: "set null" }),
+    transactionId: uuid("transaction_id").references(() => transactions.id, { onDelete: "set null" }),
+    collectedAt: timestamp("collected_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("collections_project_idx").on(t.projectId, t.dueOn)],
+);
 
 export const contactMessages = pgTable(
   "contact_messages",
@@ -345,6 +393,14 @@ export const tasks = pgTable(
     dueAt: timestamp("due_at", { withTimezone: true }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     sortOrder: integer("sort_order").notNull().default(0),
+    /** When to start it (the due date is the deadline). */
+    startAt: timestamp("start_at", { withTimezone: true }),
+    milestoneId: uuid("milestone_id").references(() => milestones.id, { onDelete: "set null" }),
+    /** A "Call" button on the task: the number to dial and what the button says. */
+    ctaPhone: text("cta_phone"),
+    ctaLabel: text("cta_label"),
+    /** "agent" for tasks an API key created. */
+    source: text("source").notNull().default("manual"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -1,0 +1,117 @@
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { schema } from "@/db";
+import { freshDb } from "@/test/db";
+import { createAccount, createTransaction, getAccount, getTransaction, updateTransaction } from "./money";
+import { collect, createCollection, createMilestone, deleteMilestone, listCollections, listMilestones, updateMilestone } from "./collections";
+import { createAgentTasks, agentContext } from "./agent";
+import { createProject, createTask, getProject, listProjects, listTasks } from "./tasks";
+
+vi.useFakeTimers({ toFake: ["Date"] });
+vi.setSystemTime(new Date("2026-12-09T10:00:00Z"));
+
+let cib: string, cash: string, project: string;
+
+beforeAll(async () => {
+  const db = await freshDb();
+  await db.insert(schema.settings).values({ id: 1 });
+  cib = (await createAccount({ name: "CIB", kind: "bank", openingBalanceMinor: 0 })).id;
+  cash = (await createAccount({ name: "Cash", kind: "cash" })).id;
+  project = (await createProject({ name: "Silver Screen site", area: "freelance", budgetMinor: 500_000, incomeMinor: 3_000_000 })).id;
+});
+
+describe("project money", () => {
+  it("keeps the budget and the income of a project", async () => {
+    const p = await getProject(project);
+    expect(p).toMatchObject({ budgetMinor: 500_000, incomeMinor: 3_000_000, currency: "EGP", spentMinor: 0, collectedMinor: 0, plannedMinor: 0 });
+  });
+
+  it("counts expenses tagged to the project against its budget", async () => {
+    await createTransaction({ accountId: cib, direction: "out", amountMinor: 120_000, merchant: "Stock photos", projectId: project });
+    await createTransaction({ accountId: cib, direction: "out", amountMinor: 99_000, merchant: "Groceries" });
+    expect((await getProject(project))!.spentMinor).toBe(120_000);
+  });
+});
+
+describe("milestones and collections", () => {
+  it("collects a payment into the account you choose", async () => {
+    const ms = await createMilestone(project, { title: "Design approved", dueOn: "2026-12-20" });
+    const pay = await createCollection(project, { milestoneId: ms.id, title: "First half", amountMinor: 1_500_000, dueOn: "2026-12-20", accountId: cib });
+    expect(pay.collectedAt).toBeNull();
+
+    // The money landed in cash instead of the planned bank account
+    const { collection, transaction } = await collect(pay.id, { accountId: cash });
+    expect(collection.transactionId).toBe(transaction!.id);
+    expect(collection.accountId).toBe(cash);
+    expect(transaction).toMatchObject({ accountId: cash, direction: "in", amountMinor: 1_500_000, projectId: project });
+    expect((await getAccount(cash)).balanceMinor).toBe(1_500_000);
+
+    const p = (await getProject(project))!;
+    expect(p).toMatchObject({ plannedMinor: 1_500_000, collectedMinor: 1_500_000, milestoneCount: 1, milestonesDone: 0 });
+    await expect(collect(pay.id, { accountId: cib })).rejects.toThrow(/already collected/);
+  });
+
+  it("marks an incoming bank message as a payment, from the transaction", async () => {
+    const pay = await createCollection(project, { title: "Second half", amountMinor: 1_500_000, accountId: cib });
+    // What the bank SMS saved: income on the bank account, not tied to anything
+    const sms = await createTransaction({ accountId: cib, direction: "in", amountMinor: 1_500_000, merchant: "SAMY ABDEL FATTAH" }, "sms");
+    expect(sms.projectId).toBeNull();
+    await updateTransaction(sms.id, { collectionId: pay.id });
+    const open = await listCollections({ openOnly: true });
+    expect(open.find((c) => c.id === pay.id)).toBeUndefined();
+    const after = (await listCollections({ projectId: project })).find((c) => c.id === pay.id)!;
+    expect(after).toMatchObject({ transactionId: sms.id, accountId: cib });
+    expect((await getTransaction(sms.id)).projectId).toBe(project);
+    expect((await getProject(project))!.collectedMinor).toBe(3_000_000);
+  });
+
+  it("only income can collect a payment, and it needs an account", async () => {
+    const pay = await createCollection(project, { title: "Bonus", amountMinor: 50_000 });
+    const out = await createTransaction({ accountId: cib, direction: "out", amountMinor: 50_000 });
+    await expect(updateTransaction(out.id, { collectionId: pay.id })).rejects.toThrow(/coming in/);
+    await expect(collect(pay.id)).rejects.toThrow(/Pick the account/);
+  });
+
+  it("completes and removes milestones", async () => {
+    const [ms] = await listMilestones(project);
+    const done = await updateMilestone(ms!.id, { done: true });
+    expect(done.completedAt).not.toBeNull();
+    expect((await getProject(project))!.milestonesDone).toBe(1);
+    await deleteMilestone(ms!.id);
+    expect(await listMilestones(project)).toHaveLength(0);
+    // The payment stays, without the milestone
+    expect((await listCollections({ projectId: project })).every((c) => c.milestoneId === null)).toBe(true);
+  });
+});
+
+describe("agent tasks", () => {
+  it("creates daily tasks with a start, a deadline and a Call button", async () => {
+    const r = await createAgentTasks({
+      tasks: [
+        { title: "Call Mr Hany about the invoice", startAt: "2026-12-10T08:00:00+02:00", dueAt: "2026-12-10T12:00:00+02:00", ctaPhone: "+20 100 123 4567", ctaLabel: "Call Hany", priority: "high" },
+        { title: "Send the design", projectId: project, dueAt: "2026-12-11T17:00:00+02:00" },
+      ],
+    });
+    expect(r.created).toHaveLength(2);
+    expect(r.created[0]).toMatchObject({ source: "agent", ctaPhone: "+20 100 123 4567", ctaLabel: "Call Hany", startAt: "2026-12-10T06:00:00.000Z" });
+  });
+
+  it("skips what already exists, so a retry is safe", async () => {
+    const again = await createAgentTasks({ tasks: [{ title: "Send the design", projectId: project, dueAt: "2026-12-11T17:00:00+02:00" }] });
+    expect(again.created).toHaveLength(0);
+    expect(again.skipped).toHaveLength(1);
+  });
+
+  it("rejects a phone number that is not one", async () => {
+    await expect(createTask({ title: "x", ctaPhone: "call me" })).rejects.toThrow();
+  });
+
+  it("gives the agent today's picture, daily and project work apart", async () => {
+    const ctx = await agentContext();
+    expect(ctx.today).toBe("2026-12-09");
+    expect(ctx.dailyTasks.map((t) => t.title)).toEqual(["Call Mr Hany about the invoice"]);
+    expect(ctx.projectTasks.map((t) => t.title)).toEqual(["Send the design"]);
+    expect(ctx.projects[0]).toMatchObject({ name: "Silver Screen site" });
+    expect((await listProjects())[0]!.openTaskCount).toBe(1);
+    expect(await listTasks({})).toHaveLength(2);
+  });
+});

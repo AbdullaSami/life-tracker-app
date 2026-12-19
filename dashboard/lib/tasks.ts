@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, ne, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { schemas, type Project, type ProjectInput, type ProjectPatch, type Task, type TaskInput, type TaskPatch, type TaskQuery } from "@life/domain";
 import { notFound } from "@/lib/api";
@@ -18,36 +18,97 @@ export async function setTaskDone(id: string, done: boolean): Promise<void> {
 export const toApiTask = (row: typeof schema.tasks.$inferSelect): Task => ({
   id: row.id,
   projectId: row.projectId,
+  milestoneId: row.milestoneId,
   title: row.title,
   notes: row.notes,
   status: row.status,
   priority: row.priority,
+  startAt: row.startAt?.toISOString() ?? null,
   dueAt: row.dueAt?.toISOString() ?? null,
   completedAt: row.completedAt?.toISOString() ?? null,
+  ctaPhone: row.ctaPhone,
+  ctaLabel: row.ctaLabel,
+  source: row.source,
 });
 
-export const toApiProject = (row: typeof schema.projects.$inferSelect, openTaskCount = 0): Project => ({
+type Finance = { spentMinor: number; collectedMinor: number; plannedMinor: number; milestoneCount: number; milestonesDone: number };
+const noFinance: Finance = { spentMinor: 0, collectedMinor: 0, plannedMinor: 0, milestoneCount: 0, milestonesDone: 0 };
+
+export const toApiProject = (row: typeof schema.projects.$inferSelect, openTaskCount = 0, f: Finance = noFinance): Project => ({
   id: row.id,
   name: row.name,
   area: row.area,
   status: row.status,
   dueOn: row.dueOn,
   openTaskCount,
+  budgetMinor: row.budgetMinor,
+  incomeMinor: row.incomeMinor,
+  currency: row.currency as Project["currency"],
+  ...f,
 });
+
+/** Money and milestone counts per project: expenses tagged to it, payments collected and planned, milestones done. */
+async function financeByProject(): Promise<Map<string, Finance>> {
+  const db = await getDb();
+  const t = schema.transactions;
+  const [spent, pays, miles] = await Promise.all([
+    db
+      .select({
+        projectId: t.projectId,
+        v: sql<string>`coalesce(sum(case when ${t.currency} = ${schema.projects.currency} then ${t.amountMinor} else ${t.baseAmountMinor} end), 0)::bigint`,
+      })
+      .from(t)
+      .innerJoin(schema.projects, eq(schema.projects.id, t.projectId))
+      .where(and(isNotNull(t.projectId), eq(t.direction, "out")))
+      .groupBy(t.projectId),
+    db
+      .select({
+        projectId: schema.collections.projectId,
+        planned: sql<string>`coalesce(sum(${schema.collections.amountMinor}), 0)::bigint`,
+        collected: sql<string>`coalesce(sum(case when ${schema.collections.transactionId} is not null then ${schema.collections.amountMinor} else 0 end), 0)::bigint`,
+      })
+      .from(schema.collections)
+      .groupBy(schema.collections.projectId),
+    db
+      .select({ projectId: schema.milestones.projectId, n: sql<number>`count(*)::int`, done: sql<number>`count(*) filter (where ${schema.milestones.done})::int` })
+      .from(schema.milestones)
+      .groupBy(schema.milestones.projectId),
+  ]);
+  const out = new Map<string, Finance>();
+  const at = (id: string) => out.get(id) ?? { ...noFinance };
+  for (const r of spent) if (r.projectId) out.set(r.projectId, { ...at(r.projectId), spentMinor: Number(r.v) });
+  for (const r of pays) out.set(r.projectId, { ...at(r.projectId), plannedMinor: Number(r.planned), collectedMinor: Number(r.collected) });
+  for (const r of miles) out.set(r.projectId, { ...at(r.projectId), milestoneCount: r.n, milestonesDone: r.done });
+  return out;
+}
 
 export async function createProject(input: ProjectInput): Promise<Project> {
   const data = schemas.projectInput.parse(input);
   const db = await getDb();
-  const [row] = await db.insert(schema.projects).values({ ...data, dueOn: data.dueOn ?? null }).returning();
+  const [row] = await db
+    .insert(schema.projects)
+    .values({ ...data, dueOn: data.dueOn ?? null, budgetMinor: data.budgetMinor ?? null, incomeMinor: data.incomeMinor ?? null, currency: data.currency ?? "EGP" })
+    .returning();
   return toApiProject(row!);
 }
 
-export async function createTask(input: TaskInput): Promise<Task> {
+export async function createTask(input: TaskInput, source: "manual" | "agent" = "manual"): Promise<Task> {
   const data = schemas.taskInput.parse(input);
   const db = await getDb();
   const [row] = await db
     .insert(schema.tasks)
-    .values({ ...data, notes: data.notes ?? null, projectId: data.projectId ?? null, dueAt: data.dueAt ? new Date(data.dueAt) : null, completedAt: data.status === "done" ? new Date() : null })
+    .values({
+      ...data,
+      notes: data.notes ?? null,
+      projectId: data.projectId ?? null,
+      milestoneId: data.milestoneId ?? null,
+      startAt: data.startAt ? new Date(data.startAt) : null,
+      dueAt: data.dueAt ? new Date(data.dueAt) : null,
+      ctaPhone: data.ctaPhone?.trim() || null,
+      ctaLabel: data.ctaLabel?.trim() || null,
+      source,
+      completedAt: data.status === "done" ? new Date() : null,
+    })
     .returning();
   return toApiTask(row!);
 }
@@ -58,7 +119,10 @@ export async function updateTask(id: string, patch: TaskPatch): Promise<Task> {
   const db = await getDb();
   const values: Partial<typeof schema.tasks.$inferInsert> = {
     ...data,
+    startAt: data.startAt === undefined ? undefined : data.startAt ? new Date(data.startAt) : null,
     dueAt: data.dueAt === undefined ? undefined : data.dueAt ? new Date(data.dueAt) : null,
+    ctaPhone: data.ctaPhone === undefined ? undefined : data.ctaPhone?.trim() || null,
+    ctaLabel: data.ctaLabel === undefined ? undefined : data.ctaLabel?.trim() || null,
   };
   if (data.status) values.completedAt = data.status === "done" ? new Date() : null;
   const [row] = await db.update(schema.tasks).set(values).where(eq(schema.tasks.id, id)).returning();
@@ -67,9 +131,7 @@ export async function updateTask(id: string, patch: TaskPatch): Promise<Task> {
 }
 
 export async function getProject(id: string): Promise<Project | null> {
-  const db = await getDb();
-  const [row] = await db.select().from(schema.projects).where(eq(schema.projects.id, id));
-  return row ? toApiProject(row) : null;
+  return (await listProjects()).find((p) => p.id === id) ?? null;
 }
 
 // ---------- Projects ----------
@@ -77,7 +139,7 @@ export async function getProject(id: string): Promise<Project | null> {
 /** Projects with their open task counts: active first, then on hold, done and archived; by due date, then name. */
 export async function listProjects(): Promise<Project[]> {
   const db = await getDb();
-  const [rows, counts] = await Promise.all([
+  const [rows, counts, finance] = await Promise.all([
     db
       .select()
       .from(schema.projects)
@@ -91,9 +153,10 @@ export async function listProjects(): Promise<Project[]> {
       .from(schema.tasks)
       .where(ne(schema.tasks.status, "done"))
       .groupBy(schema.tasks.projectId),
+    financeByProject(),
   ]);
   const open = new Map(counts.map((c) => [c.projectId, c.n]));
-  return rows.map((p) => toApiProject(p, open.get(p.id) ?? 0));
+  return rows.map((p) => toApiProject(p, open.get(p.id) ?? 0, finance.get(p.id)));
 }
 
 export async function updateProject(id: string, patch: ProjectPatch): Promise<Project> {

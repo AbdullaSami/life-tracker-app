@@ -142,7 +142,29 @@ export function createApiClient(opts: ApiClientOptions) {
     },
     contactSites: crud<T.ContactSite, T.ContactSiteInput, T.ContactSitePatch>("/contact-sites"),
 
-    projects: crud<T.Project, T.ProjectInput, T.ProjectPatch>("/projects"),
+    projects: {
+      ...crud<T.Project, T.ProjectInput, T.ProjectPatch>("/projects"),
+      milestones: (projectId: string) => get<T.List<T.Milestone>>(`/projects/${projectId}/milestones`),
+      addMilestone: (projectId: string, input: T.MilestoneInput) => post<T.Milestone>(`/projects/${projectId}/milestones`, input),
+      collections: (projectId: string) => get<T.List<T.Collection>>(`/projects/${projectId}/collections`),
+      addCollection: (projectId: string, input: T.CollectionInput) => post<T.Collection>(`/projects/${projectId}/collections`, input),
+    },
+    milestones: {
+      update: (id: string, input: T.MilestonePatch) => patch<T.Milestone>(`/milestones/${id}`, input),
+      remove: (id: string) => del(`/milestones/${id}`),
+    },
+    collections: {
+      /** open: only the payments still to collect, across projects */
+      list: (open = false) => get<T.List<T.Collection>>("/collections", open ? { open: "1" } : undefined),
+      update: (id: string, input: T.CollectionPatch) => patch<T.Collection>(`/collections/${id}`, input),
+      remove: (id: string) => del(`/collections/${id}`),
+      /** The money arrived: income in the chosen account, or link an existing transaction */
+      collect: (id: string, input: T.CollectInput = {}) => post<{ collection: T.Collection; transaction: T.Transaction | null }>(`/collections/${id}/collect`, input),
+    },
+    agent: {
+      /** For an agent that plans your days */
+      addTasks: (input: T.AgentTasksInput) => post<{ created: T.Task[]; skipped: { title: string; reason: string }[] }>("/agent/tasks", input),
+    },
     tasks: {
       ...crud<T.Task, T.TaskInput, T.TaskPatch>("/tasks"),
       /** Open tasks plus those done in the last doneDays (7) days; project for one project */

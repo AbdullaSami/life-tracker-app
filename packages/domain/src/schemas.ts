@@ -137,6 +137,7 @@ export const transaction = z.object({
   source: z.enum(E.transactionSources),
   transferAccountId: id.nullable(),
   smsMessageId: id.nullable(),
+  projectId: id.nullable(),
 });
 export const transactionInput = z
   .object({
@@ -149,6 +150,9 @@ export const transactionInput = z
     merchant: z.string().max(120).nullable().optional(),
     note: z.string().max(500).nullable().optional(),
     transferAccountId: id.nullable().optional(),
+    projectId: id.nullable().optional(),
+    /** Income only: mark this project payment (collection) as collected by this transaction. */
+    collectionId: id.nullable().optional(),
   })
   .refine((t) => t.direction !== "transfer" || !!t.transferAccountId, {
     message: "A transfer needs the account it goes to",
@@ -164,12 +168,15 @@ export const transactionPatch = z.object({
   merchant: z.string().max(120).nullable().optional(),
   note: z.string().max(500).nullable().optional(),
   transferAccountId: id.nullable().optional(),
+  projectId: id.nullable().optional(),
+  collectionId: id.nullable().optional(),
 });
 export const transactionQuery = listQuery.extend({
   q: z.string().optional(),
   accountId: id.optional(),
   bankId: id.optional(),
   categoryId: id.optional(),
+  projectId: id.optional(),
   direction: z.enum(E.directions).optional(),
   source: z.enum(E.transactionSources).optional(),
   /** Month filter "2026-12" (overrides from/to). */
@@ -512,33 +519,115 @@ export const project = z.object({
   status: z.enum(E.projectStatuses),
   dueOn: dateString.nullable(),
   openTaskCount: z.number().int(),
+  /** What the project may cost, and what it pays, in `currency`. */
+  budgetMinor: z.number().int().nullable(),
+  incomeMinor: z.number().int().nullable(),
+  currency,
+  /** Expenses tagged to the project. */
+  spentMinor: z.number().int(),
+  /** Collections that landed, and the whole of what was planned. */
+  collectedMinor: z.number().int(),
+  plannedMinor: z.number().int(),
+  milestoneCount: z.number().int(),
+  milestonesDone: z.number().int(),
 });
+const projectMoney = z.number().int().positive().max(1_000_000_000_00);
 export const projectInput = z.object({
   name: z.string().trim().min(1).max(120),
   area: z.enum(E.projectAreas),
   status: z.enum(E.projectStatuses).default("active"),
   dueOn: dateString.nullable().optional(),
+  budgetMinor: projectMoney.nullable().optional(),
+  incomeMinor: projectMoney.nullable().optional(),
+  currency: currency.optional(),
 });
 export const projectPatch = patchOf(projectInput);
+
+export const milestone = z.object({
+  id,
+  projectId: id,
+  title: z.string(),
+  notes: z.string().nullable(),
+  dueOn: dateString.nullable(),
+  done: z.boolean(),
+  completedAt: timestamp.nullable(),
+});
+export const milestoneInput = z.object({
+  title: z.string().trim().min(1).max(200),
+  notes: z.string().max(2000).nullable().optional(),
+  dueOn: dateString.nullable().optional(),
+  done: z.boolean().optional(),
+});
+export const milestonePatch = patchOf(milestoneInput);
+
+export const collection = z.object({
+  id,
+  projectId: id,
+  milestoneId: id.nullable(),
+  title: z.string(),
+  amountMinor: z.number().int(),
+  currency,
+  dueOn: dateString.nullable(),
+  /** Where it should land / where it landed. */
+  accountId: id.nullable(),
+  transactionId: id.nullable(),
+  collectedAt: timestamp.nullable(),
+});
+export const collectionInput = z.object({
+  milestoneId: id.nullable().optional(),
+  title: z.string().trim().min(1).max(200),
+  amountMinor: projectMoney,
+  currency: currency.optional(),
+  dueOn: dateString.nullable().optional(),
+  accountId: id.nullable().optional(),
+});
+export const collectionPatch = patchOf(collectionInput);
+/** Collect: the money arrived. Creates an income transaction in the chosen account (default: the collection's), or links one that already exists (an SMS). */
+export const collectInput = z.object({
+  accountId: id.optional(),
+  amountMinor: projectMoney.optional(),
+  occurredAt: timestamp.optional(),
+  /** Link an income transaction you already have instead of creating one. */
+  transactionId: id.optional(),
+});
+
 export const task = z.object({
   id,
   projectId: id.nullable(),
+  milestoneId: id.nullable(),
   title: z.string(),
   notes: z.string().nullable(),
   status: z.enum(E.taskStatuses),
   priority: z.enum(E.taskPriorities),
+  startAt: timestamp.nullable(),
   dueAt: timestamp.nullable(),
   completedAt: timestamp.nullable(),
+  /** "Call" button: a phone number to dial and the label on the button. */
+  ctaPhone: z.string().nullable(),
+  ctaLabel: z.string().nullable(),
+  source: z.string(),
 });
+const phone = z
+  .string()
+  .trim()
+  .regex(/^\+?[0-9 ()-]{5,20}$/, "Use digits, like +20 100 123 4567");
 export const taskInput = z.object({
   projectId: id.nullable().optional(),
+  milestoneId: id.nullable().optional(),
   title: z.string().trim().min(1).max(200),
   notes: z.string().max(5000).nullable().optional(),
   status: z.enum(E.taskStatuses).default("todo"),
   priority: z.enum(E.taskPriorities).default("normal"),
+  startAt: timestamp.nullable().optional(),
   dueAt: timestamp.nullable().optional(),
+  ctaPhone: phone.nullable().optional(),
+  ctaLabel: z.string().trim().max(40).nullable().optional(),
 });
 export const taskPatch = patchOf(taskInput);
+/** What an agent sends to plan your day: several tasks at once. */
+export const agentTasksInput = z.object({
+  tasks: z.array(taskInput).min(1).max(50),
+});
 /** Open tasks, plus tasks done in the last `doneDays` days (7 by default: the board's "Done this week"). */
 export const taskQuery = z.object({
   project: id.optional(),
@@ -852,6 +941,14 @@ export type ReminderPatch = z.input<typeof reminderPatch>;
 export type ReminderQuery = z.input<typeof reminderQuery>;
 export type ReminderLinkKind = (typeof reminderLinkKinds)[number];
 export type AutoReminder = z.infer<typeof autoReminder>;
+export type Milestone = z.infer<typeof milestone>;
+export type MilestoneInput = z.input<typeof milestoneInput>;
+export type MilestonePatch = z.input<typeof milestonePatch>;
+export type Collection = z.infer<typeof collection>;
+export type CollectionInput = z.input<typeof collectionInput>;
+export type CollectionPatch = z.input<typeof collectionPatch>;
+export type CollectInput = z.input<typeof collectInput>;
+export type AgentTasksInput = z.input<typeof agentTasksInput>;
 export type Task = z.infer<typeof task>;
 export type TaskInput = z.input<typeof taskInput>;
 export type TaskPatch = z.input<typeof taskPatch>;

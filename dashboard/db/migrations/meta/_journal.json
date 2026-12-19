@@ -43,6 +43,13 @@
       "when": 1797112464768,
       "tag": "0005_withdrawal_rule_action",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797699624971,
+      "tag": "0006_projects_money_milestones_agent",
+      "breakpoints": true
     }
   ]
 }
