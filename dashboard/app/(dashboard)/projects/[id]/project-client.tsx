@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
 import { formatMoney, parseAmountToMinor, projectAreaLabel, projectStatusLabel, taskMeta, type Collection, type IsoDate, type Milestone, type Project, type Task, type Transaction } from "@life/domain";
-import { Badge, Button, Drawer, Empty, Field, Input, PageHeader, Select, StatTile, Stats, TaskRow } from "@/components/ui";
+import { Badge, Button, Drawer, Empty, Field, Input, PageHeader, Select, StatTile, Stats, TaskRow, Textarea } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
 import { collectAction, deleteCollectionAction, deleteMilestoneAction, saveCollectionAction, saveMilestoneAction } from "../actions";
 import { saveTaskAction } from "../../tasks/actions";
@@ -30,7 +30,7 @@ export function ProjectView({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const [milestoneForm, setMilestoneForm] = useState<{ open: boolean; key: number }>({ open: false, key: 0 });
+  const [milestoneForm, setMilestoneForm] = useState<{ open: boolean; key: number; milestone?: Milestone }>({ open: false, key: 0 });
   const [paymentForm, setPaymentForm] = useState<{ open: boolean; key: number }>({ open: false, key: 0 });
   const [collecting, setCollecting] = useState<Collection | null>(null);
   const cur = project.currency;
@@ -101,6 +101,7 @@ export function ProjectView({
                 done={m.done}
                 overdue={!m.done && !!m.dueOn && m.dueOn < today}
                 onToggle={(done) => run(() => saveMilestoneAction(project.id, m.id, { done }))}
+                onOpen={() => setMilestoneForm((s) => ({ open: true, key: s.key + 1, milestone: m }))}
                 badge={
                   <Button size="sm" variant="ghost" onClick={() => confirm(`Delete the milestone “${m.title}”? Its tasks and payments stay.`) && run(() => deleteMilestoneAction(m.id))} disabled={pending}>
                     Delete
@@ -215,8 +216,8 @@ export function ProjectView({
         </section>
       )}
 
-      <Drawer open={milestoneForm.open} onClose={() => setMilestoneForm((s) => ({ ...s, open: false }))} title="Add milestone">
-        <MilestoneForm key={milestoneForm.key} projectId={project.id} onDone={() => setMilestoneForm((s) => ({ ...s, open: false }))} />
+      <Drawer open={milestoneForm.open} onClose={() => setMilestoneForm((s) => ({ ...s, open: false }))} title={milestoneForm.milestone ? "Edit milestone" : "Add milestone"}>
+        <MilestoneForm key={milestoneForm.key} projectId={project.id} milestone={milestoneForm.milestone} onDone={() => setMilestoneForm((s) => ({ ...s, open: false }))} />
       </Drawer>
       <Drawer open={paymentForm.open} onClose={() => setPaymentForm((s) => ({ ...s, open: false }))} title="Add payment">
         <PaymentForm key={paymentForm.key} project={project} milestones={milestones} accounts={accounts} onDone={() => setPaymentForm((s) => ({ ...s, open: false }))} />
@@ -228,15 +229,16 @@ export function ProjectView({
   );
 }
 
-function MilestoneForm({ projectId, onDone }: { projectId: string; onDone: () => void }) {
-  const [title, setTitle] = useState("");
-  const [dueOn, setDueOn] = useState("");
+function MilestoneForm({ projectId, milestone, onDone }: { projectId: string; milestone?: Milestone; onDone: () => void }) {
+  const [title, setTitle] = useState(milestone?.title ?? "");
+  const [dueOn, setDueOn] = useState(milestone?.dueOn ?? "");
+  const [notes, setNotes] = useState(milestone?.notes ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   function submit(e: FormEvent) {
     e.preventDefault();
     start(async () => {
-      const r = await saveMilestoneAction(projectId, null, { title, dueOn: dueOn || null });
+      const r = await saveMilestoneAction(projectId, milestone?.id ?? null, { title, dueOn: dueOn || null, notes: notes.trim() || null });
       if (r.ok) onDone();
       else setError(r.error);
     });
@@ -245,11 +247,12 @@ function MilestoneForm({ projectId, onDone }: { projectId: string; onDone: () =>
     <form className="stack stack-16" onSubmit={submit}>
       <Field label="Milestone">{(id) => <Input id={id} value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} autoFocus placeholder="Design approved" />}</Field>
       <Field label="Due (optional)">{(id) => <Input id={id} type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} />}</Field>
+      <Field label="Notes (optional)">{(id) => <Textarea id={id} value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} />}</Field>
       {error && <p className="t-label c-coral" role="alert">{error}</p>}
       <div className="row-between">
         <span />
         <Button variant="primary" type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Add milestone"}
+          {pending ? "Saving…" : milestone ? "Save" : "Add milestone"}
         </Button>
       </div>
     </form>

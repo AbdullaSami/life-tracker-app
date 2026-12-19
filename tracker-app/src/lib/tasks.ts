@@ -131,3 +131,9 @@ export function useCollect() {
     onSettled: () => Promise.all([invalidate(), qc.invalidateQueries({ queryKey: moneyKeys.all })]),
   });
 }
+
+export function useDeleteMilestone() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: (id: string) => api.milestones.remove(id), onSettled: invalidate });
+}

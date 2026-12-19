@@ -5,7 +5,7 @@ import { formatMoney, parseAmountToMinor, projectAreaLabel, projectStatusLabel, 
 import { Badge, Button, Empty, ListRow, Panel, Row, Section, TaskRow, Text } from '@/components/ui';
 import { QueryState } from '@/components/shell/query-state';
 import { accountLabel, useAccounts, useBanks } from '@/lib/money';
-import { phoneTz, useAddCollection, useCollect, useCollections, useMilestones, useProject, useSaveMilestone, useSaveProject, useSetTaskDone, useTasks } from '@/lib/tasks';
+import { phoneTz, useAddCollection, useCollect, useDeleteMilestone, useCollections, useMilestones, useProject, useSaveMilestone, useSaveProject, useSetTaskDone, useTasks } from '@/lib/tasks';
 import { useTheme } from '@/theme';
 
 /** One project: what it pays and costs, its milestones, the payments to collect, and its tasks. */
@@ -36,6 +36,7 @@ function Detail({ project: p }: { project: Project }) {
   const saveMilestone = useSaveMilestone(p.id);
   const addCollection = useAddCollection(p.id);
   const collect = useCollect();
+  const deleteMilestone = useDeleteMilestone();
   const setDone = useSetTaskDone();
 
   const money = (n: number) => formatMoney(n, p.currency);
@@ -68,6 +69,30 @@ function Detail({ project: p }: { project: Project }) {
     Alert.prompt('New milestone', 'For example “Design approved”.', (value) => {
       const title = value?.trim();
       if (title) saveMilestone.mutate({ input: { title } }, { onError: onError('Could not add the milestone') });
+    });
+  }
+
+  /** Tap a milestone: rename it, change its date, or delete it. */
+  function editMilestone(m: (typeof milestones)[number]) {
+    const options = ['Rename', 'Change due date', 'Delete', 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: m.title, options, cancelButtonIndex: 3, destructiveButtonIndex: 2, tintColor: colors.nile }, (i) => {
+      if (i === 0) {
+        Alert.prompt('Rename milestone', undefined, (value) => {
+          const title = value?.trim();
+          if (title) saveMilestone.mutate({ id: m.id, input: { title } }, { onError: onError('Could not save') });
+        }, 'plain-text', m.title);
+      } else if (i === 1) {
+        Alert.prompt('Due date', 'Year-month-day, like 2026-12-31. Leave empty for no date.', (value) => {
+          const text = value?.trim() ?? '';
+          if (text && !/^\d{4}-\d{2}-\d{2}$/.test(text)) return Alert.alert('Use the form 2026-12-31');
+          saveMilestone.mutate({ id: m.id, input: { dueOn: text || null } }, { onError: onError('Could not save') });
+        }, 'plain-text', m.dueOn ?? '');
+      } else if (i === 2) {
+        Alert.alert(`Delete “${m.title}”?`, 'Its tasks and payments stay, without the milestone.', [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Delete', style: 'destructive', onPress: () => deleteMilestone.mutate(m.id, { onError: onError('Could not delete') }) },
+        ]);
+      }
     });
   }
 
@@ -146,6 +171,7 @@ function Detail({ project: p }: { project: Project }) {
               done={m.done}
               overdue={!m.done && !!m.dueOn && m.dueOn < today}
               onToggle={(done) => saveMilestone.mutate({ id: m.id, input: { done } }, { onError: onError('Could not save') })}
+              onPress={() => editMilestone(m)}
             />
           ))}
           <ListRow icon="plus" label="Add milestone" onPress={addMilestone} />
