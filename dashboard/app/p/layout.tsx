@@ -18,7 +18,8 @@ const css = `
 .pv .totals{margin-left:auto;width:min(320px,100%);margin-top:16px}.pv .totals div{display:flex;justify-content:space-between;padding:4px 8px}.pv .totals .due{font-weight:600;border-top:2px solid #1b1b1f;margin-top:4px;padding-top:8px}
 .pv pre{white-space:pre-wrap;font:inherit;margin:0}
 @media(max-width:720px){.pv .cols{grid-template-columns:1fr}}
-@media print{.pv-root{background:#fff}.pv{padding:0;max-width:none}.pv .pv-actions{display:none}.pv .col,.pv .card{break-inside:avoid}}
+.pv .pv-paylink{display:none}
+@media print{.pv .pv-paylink{display:block}.pv-root{background:#fff}.pv{padding:0;max-width:none}.pv .pv-actions{display:none}.pv .col,.pv .card{break-inside:avoid}}
 `;
 
 export default function PublicLayout({ children }: { children: ReactNode }) {

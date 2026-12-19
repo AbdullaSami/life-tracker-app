@@ -93,6 +93,22 @@ function Detail({ project: p }: { project: Project }) {
     });
   }
 
+  /** The link on the invoice's Pay now button: an InstaPay link or a payment page. */
+  function paymentLink() {
+    Alert.prompt(
+      'Payment link',
+      'An InstaPay link or a payment page, starting with https://. The client gets a Pay now button. Leave empty to remove it.',
+      (v) => {
+        const link = v?.trim() ?? '';
+        if (link && !/^https:\/\/\S+$/i.test(link)) return Alert.alert('Use a link that starts with https://');
+        api.settings.update({ invoicePaymentLink: link || null }).then(() => settings.refetch(), onError('Could not save'));
+      },
+      'plain-text',
+      settings.data?.invoicePaymentLink ?? '',
+      'url',
+    );
+  }
+
   /** Copy or open the client's read-only link, make a new one, or stop sharing. */
   function clientLink() {
     if (!p.shareToken) return share.mutate({ id: p.id, on: true }, { onSuccess: (r) => r?.shareToken && Alert.alert('Client link is on', 'Open the project menu, Client link, to copy it.'), onError: onError('Could not share') });
@@ -111,8 +127,8 @@ function Detail({ project: p }: { project: Project }) {
 
   /** The project's own details: name, status, area, due date, currency, or delete it. */
   function editProject() {
-    const options = ['Rename', 'Status', 'Area', 'Due date', 'Currency', 'Invoice', p.shareToken ? 'Client link' : 'Create client link', 'Delete project', 'Cancel'];
-    ActionSheetIOS.showActionSheetWithOptions({ title: p.name, options, cancelButtonIndex: 8, destructiveButtonIndex: 7, tintColor: colors.nile }, (i) => {
+    const options = ['Rename', 'Status', 'Area', 'Due date', 'Currency', 'Invoice', 'Payment link', p.shareToken ? 'Client link' : 'Create client link', 'Delete project', 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: p.name, options, cancelButtonIndex: 9, destructiveButtonIndex: 8, tintColor: colors.nile }, (i) => {
       const save = (input: Parameters<typeof saveProject.mutate>[0]['input']) => saveProject.mutate({ id: p.id, input }, { onError: onError('Could not save') });
       const choose = <T extends string>(title: string, values: readonly T[], label: (v: T) => string, set: (v: T) => void) => {
         const names = [...values.map(label), 'Cancel'];
@@ -127,8 +143,9 @@ function Detail({ project: p }: { project: Project }) {
       else if (i === 3) pickDate('Project due date', p.dueOn, (dueOn) => save({ dueOn }));
       else if (i === 4) choose('Currency', currencies, (v) => v, (currency) => save({ currency }));
       else if (i === 5) openInvoice();
-      else if (i === 6) clientLink();
-      else if (i === 7) {
+      else if (i === 6) paymentLink();
+      else if (i === 7) clientLink();
+      else if (i === 8) {
         Alert.alert(`Delete “${p.name}”?`, `Its ${p.openTaskCount} open tasks stay, without a project. Milestones and payments go with it; money already collected stays in your accounts.`, [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Delete', style: 'destructive', onPress: () => deleteProject.mutate(p.id, { onSuccess: () => router.back(), onError: onError('Could not delete') }) },

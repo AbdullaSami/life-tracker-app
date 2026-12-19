@@ -33,6 +33,11 @@ async function Shared({ params }: { params: Promise<{ token: string }> }) {
       <h1>{v.project.name}</h1>
       <p className="muted">Updated {niceDate(v.today)}{v.project.dueOn ? ` · due ${niceDate(v.project.dueOn)}` : ""}</p>
       <div className="pv-actions">
+        {v.paymentLink ? (
+          <a className="pvbtn primary" href={v.paymentLink} target="_blank" rel="noopener noreferrer">
+            Pay now
+          </a>
+        ) : null}
         <a className="pvbtn" href={`/p/${token}/invoice`}>
           View invoice
         </a>

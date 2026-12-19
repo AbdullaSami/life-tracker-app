@@ -44,6 +44,7 @@ async function Project({ params }: { params: Promise<{ id: string }> }) {
       tz={settings.timezone}
       invoiceName={settings.invoiceName}
       invoiceDetails={settings.invoiceDetails}
+      invoicePaymentLink={settings.invoicePaymentLink}
     />
   );
 }

@@ -21,6 +21,7 @@ export function ProjectView({
   tz,
   invoiceName,
   invoiceDetails,
+  invoicePaymentLink,
 }: {
   project: Project;
   milestones: Milestone[];
@@ -32,6 +33,7 @@ export function ProjectView({
   tz: string;
   invoiceName: string | null;
   invoiceDetails: string | null;
+  invoicePaymentLink: string | null;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -59,6 +61,7 @@ export function ProjectView({
   const [copied, setCopied] = useState(false);
   const [name, setName] = useState(invoiceName ?? "");
   const [details, setDetails] = useState(invoiceDetails ?? "");
+  const [payLink, setPayLink] = useState(invoicePaymentLink ?? "");
   const linkOf = (token: string) => `${window.location.origin}/p/${token}`;
 
   /** The invoice lives behind the client link: turn the link on if it is off, then open it. */
@@ -138,8 +141,11 @@ export function ProjectView({
               {(id) => <Textarea id={id} value={details} onChange={(e) => setDetails(e.target.value)} rows={3} maxLength={1000} />}
             </Field>
           </div>
+          <Field label="Payment link" hint="An InstaPay link or a payment page. The client gets a Pay now button on the invoice and the project page.">
+            {(id) => <Input id={id} type="url" inputMode="url" value={payLink} onChange={(e) => setPayLink(e.target.value)} placeholder="https://ipn.eg/S/…" maxLength={500} />}
+          </Field>
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <Button disabled={pending} onClick={() => run(() => saveInvoiceSettingsAction(name, details))}>
+            <Button disabled={pending} onClick={() => run(() => saveInvoiceSettingsAction(name, details, payLink))}>
               Save name and details
             </Button>
             {project.shareToken ? (

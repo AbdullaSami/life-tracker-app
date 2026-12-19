@@ -32,6 +32,11 @@ async function Invoice({ params }: { params: Promise<{ token: string }> }) {
   return (
     <main className="pv">
       <div className="pv-actions">
+        {v.paymentLink ? (
+          <a className="pvbtn primary" href={v.paymentLink} target="_blank" rel="noopener noreferrer">
+            Pay now
+          </a>
+        ) : null}
         <PrintButton />
         <a className="pvbtn" href={`/p/${token}`}>
           Project status
@@ -107,6 +112,11 @@ async function Invoice({ params }: { params: Promise<{ token: string }> }) {
           <h2>How to pay</h2>
           <pre>{v.paymentDetails}</pre>
         </>
+      ) : null}
+      {v.paymentLink ? (
+        <p className="pv-paylink">
+          Pay online: <a href={v.paymentLink}>{v.paymentLink}</a>
+        </p>
       ) : null}
       <h2>Follow the project</h2>
       <p className="muted">Tasks, milestones and payments are kept up to date at this link:</p>

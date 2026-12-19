@@ -30,6 +30,7 @@ export type SharedView = {
   today: string;
   owner: string | null;
   paymentDetails: string | null;
+  paymentLink: string | null;
   project: { id: string; name: string; dueOn: string | null; currency: Project["currency"] };
   milestones: { id: string; title: string; dueOn: string | null; done: boolean; doneOn: string | null }[];
   payments: { id: string; title: string; milestone: string | null; amountMinor: number; currency: Collection["currency"]; dueOn: string | null; paid: boolean; paidOn: string | null }[];
@@ -61,6 +62,7 @@ export async function sharedView(token: string): Promise<SharedView | null> {
     today: todayIn(settings.timezone),
     owner: settings.invoiceName,
     paymentDetails: settings.invoiceDetails,
+    paymentLink: settings.invoicePaymentLink,
     project: { id: project.id, name: project.name, dueOn: project.dueOn, currency: project.currency },
     milestones: milestones.map((m) => ({ id: m.id, title: m.title, dueOn: m.dueOn, done: m.done, doneOn: m.completedAt?.slice(0, 10) ?? null })),
     payments: collections.map((c) => ({

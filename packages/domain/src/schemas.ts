@@ -836,11 +836,20 @@ export const settings = z.object({
   /** Your name on invoices, and how to pay you */
   invoiceName: z.string().nullable(),
   invoiceDetails: z.string().nullable(),
+  /** A link the client opens to pay: an InstaPay link or a payment page */
+  invoicePaymentLink: z.string().nullable(),
 });
 /** Any subset; notifications too: { notifications: { money: false } } changes only that module. */
-export const settingsPatch = settings.omit({ notifications: true, invoiceName: true, invoiceDetails: true }).partial().extend({
+export const settingsPatch = settings.omit({ notifications: true, invoiceName: true, invoiceDetails: true, invoicePaymentLink: true }).partial().extend({
   invoiceName: z.string().trim().max(120).nullable().optional(),
   invoiceDetails: z.string().trim().max(1000).nullable().optional(),
+  invoicePaymentLink: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((v) => /^https:\/\/[^\s]+$/i.test(v), "Use a link that starts with https://")
+    .nullable()
+    .optional(),
   notifications: z.partialRecord(z.enum(E.notificationModules), z.boolean()).optional(),
 });
 

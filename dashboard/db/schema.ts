@@ -68,6 +68,8 @@ export const settings = pgTable("settings", {
   /** Your name on invoices, and how to pay you (account, IBAN, notes). */
   invoiceName: text("invoice_name"),
   invoiceDetails: text("invoice_details"),
+  /** A link the client opens to pay you (an InstaPay link, a payment page). https only. */
+  invoicePaymentLink: text("invoice_payment_link"),
   updatedAt: updatedAt(),
 });
 

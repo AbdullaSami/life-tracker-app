@@ -64,6 +64,13 @@
       "when": 1797704209777,
       "tag": "0008_project_share_invoice",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797706210123,
+      "tag": "0009_invoice_payment_link",
+      "breakpoints": true
     }
   ]
 }

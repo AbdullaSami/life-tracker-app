@@ -14,6 +14,7 @@ function toApi(row: typeof schema.settings.$inferSelect): Settings {
     studyGoalMinutesPerWeek: row.studyGoalMinutesPerWeek,
     invoiceName: row.invoiceName,
     invoiceDetails: row.invoiceDetails,
+    invoicePaymentLink: row.invoicePaymentLink,
   };
 }
 

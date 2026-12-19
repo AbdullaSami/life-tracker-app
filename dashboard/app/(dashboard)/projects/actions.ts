@@ -34,6 +34,6 @@ export async function unshareProjectAction(id: string) {
   return runAction(() => unshareProject(id));
 }
 
-export async function saveInvoiceSettingsAction(invoiceName: string, invoiceDetails: string) {
-  return runAction(() => updateSettings({ invoiceName: invoiceName.trim() || null, invoiceDetails: invoiceDetails.trim() || null }));
+export async function saveInvoiceSettingsAction(invoiceName: string, invoiceDetails: string, invoicePaymentLink: string) {
+  return runAction(() => updateSettings({ invoiceName: invoiceName.trim() || null, invoiceDetails: invoiceDetails.trim() || null, invoicePaymentLink: invoicePaymentLink.trim() || null }));
 }
