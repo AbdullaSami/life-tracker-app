@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, View } from 'react-native';
 import { DateTimePicker } from '@/components/ui/date-picker';
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
@@ -43,7 +43,7 @@ function Detail({ project: p }: { project: Project }) {
   const deleteCollection = useDeleteCollection();
   /** The due date picker: shown at the top while you choose a date for a milestone or a payment. */
   const [datePick, setDatePick] = useState<{ title: string; value: Date; onSave: (iso: string | null) => void } | null>(null);
-  const scroller = useRef<ScrollView>(null);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const pickDate = (title: string, current: string | null, onSave: (iso: string | null) => void) => {
     scroller.current?.scrollTo({ y: 0, animated: true }); // the panel is at the top
     const [y, m, d] = (current ?? '').split('-').map(Number);
