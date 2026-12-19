@@ -43,7 +43,7 @@ export function AddTransactionButton() {
 
 const directionOptions: { value: Direction; label: string }[] = [
   { value: "out", label: "Expense" },
-  { value: "in", label: "Income" },
+  { value: "in", label: "Money in" },
   { value: "transfer", label: "Transfer" },
 ];
 
@@ -230,7 +230,7 @@ function TransactionForm({ tx, accounts, categories, timezone, projects = [], pa
           </Button>
         )}
         <Button type="submit" variant="primary" disabled={pending}>
-          {pending ? "Saving…" : tx ? "Save changes" : direction === "in" ? "Save income" : direction === "transfer" ? "Save transfer" : "Save expense"}
+          {pending ? "Saving…" : tx ? "Save changes" : direction === "in" ? "Save money in" : direction === "transfer" ? "Save transfer" : "Save expense"}
         </Button>
       </div>
     </form>

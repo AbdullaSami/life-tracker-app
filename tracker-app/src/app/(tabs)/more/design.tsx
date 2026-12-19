@@ -118,7 +118,7 @@ export default function DesignScreen() {
 
       <Section title="Controls">
         <Panel>
-          <Segmented label="Kind" value={kind} onChange={setKind} options={[{ value: 'out', label: 'Expense' }, { value: 'in', label: 'Income' }, { value: 'transfer', label: 'Transfer' }]} />
+          <Segmented label="Kind" value={kind} onChange={setKind} options={[{ value: 'out', label: 'Expense' }, { value: 'in', label: 'Money in' }, { value: 'transfer', label: 'Transfer' }]} />
           <Chips label="Category" value={cats} onChange={setCats} options={[{ value: 'out', label: 'Eating out' }, { value: 'food', label: 'Food & groceries' }, { value: 'transport', label: 'Transport' }]} />
           <Row between>
             <Text>Bill reminders</Text>

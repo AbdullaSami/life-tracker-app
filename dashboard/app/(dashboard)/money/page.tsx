@@ -2,11 +2,12 @@ import { Suspense } from "react";
 import { io } from "next/cache";
 import Link from "next/link";
 import { addMonths, formatMoney, formatMonth, parseMonth, schemas } from "@life/domain";
-import { CategoryRow, Empty, Icon, PageHeader, Panel, Section, StatTile } from "@/components/ui";
+import { Icon, PageHeader, Panel, Section, StatTile } from "@/components/ui";
 import { listCollections } from "@/lib/collections";
 import { listProjects } from "@/lib/tasks";
 import { accountOptions, listCategories, listTransactions, moneyContext, moneySummary } from "@/lib/money";
 import { MonthSelect, ShowMore, TransactionToolbar } from "./toolbar";
+import { CategorySpendList } from "./category-spend";
 import { TransactionTable } from "./transaction-table";
 import { AddTransactionButton, TransactionEditorProvider } from "./transaction-editor";
 
@@ -45,7 +46,14 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
   const months = Array.from({ length: 13 }, (_, i) => addMonths(ctx.month, -i)).map((m) => ({ value: m.slice(0, 7), label: formatMonth(m) }));
   const exportQuery = new URLSearchParams(Object.entries({ ...filters, limit: undefined }).filter(([, v]) => v) as [string, string][]);
   const m = (minor: number) => formatMoney(minor, summary.currency);
-  const budgeted = summary.byCategory.filter((c) => c.budgetMinor);
+  const f = (minor: number) => formatMoney(minor, summary.currency, { currency: false });
+  const spendRows = summary.byCategory.map((c) => ({
+    key: c.categoryId ?? "none",
+    name: c.name,
+    amount: c.budgetMinor ? `${f(c.spentMinor)} of ${f(c.budgetMinor)}` : `${f(c.spentMinor)} · ${c.sharePercent}%`,
+    share: c.budgetMinor ? (c.budgetPercent ?? 0) : c.sharePercent,
+    budget: !!c.budgetMinor,
+  }));
 
   return (
     <TransactionEditorProvider accounts={accounts} categories={categories} timezone={ctx.timezone} projects={projects} payments={payments}>
@@ -66,7 +74,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
 
       <div className="stats" style={{ gridTemplateColumns: "repeat(4, 1fr)" }}>
         <StatTile
-          label="Income"
+          label="Money in"
           value={<span className="c-nile">{m(summary.incomeMinor)}</span>}
           unit={summary.foreignIncome.length ? summary.foreignIncome.map((f) => `+${formatMoney(f.amountMinor, f.currency)}`).join(", ") + " included" : undefined}
         />
@@ -92,23 +100,9 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
         </section>
 
         <div className="stack stack-24">
-          <Section title="Budgets" action={{ label: "Edit budgets", href: "/money/budgets" }}>
+          <Section title="Where it went" action={{ label: "Edit budgets", href: "/money/budgets" }}>
             <Panel padded>
-              {budgeted.length === 0 ? (
-                <Empty>
-                  No budgets yet. <Link href="/money/budgets">Set a budget</Link> per category; it carries into the next months.
-                </Empty>
-              ) : (
-                budgeted.map((c) => (
-                  <CategoryRow
-                    key={c.categoryId ?? "none"}
-                    name={c.name}
-                    amount={`${formatMoney(c.spentMinor, summary.currency, { currency: false })} of ${formatMoney(c.budgetMinor!, summary.currency, { currency: false })}`}
-                    share={c.budgetPercent ?? 0}
-                    budget
-                  />
-                ))
-              )}
+              <CategorySpendList rows={spendRows} />
             </Panel>
           </Section>
 
@@ -146,7 +140,7 @@ function MoneySkeleton() {
     <>
       <PageHeader title="Money" />
       <div className="stats" style={{ gridTemplateColumns: "repeat(4, 1fr)" }} aria-busy="true">
-        {["Income", "Spent", "Saved", "Fixed bills"].map((l) => (
+        {["Money in", "Spent", "Saved", "Fixed bills"].map((l) => (
           <StatTile key={l} label={l} value="—" />
         ))}
       </div>

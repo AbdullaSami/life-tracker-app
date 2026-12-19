@@ -52,7 +52,7 @@ export function TransactionTable({
             const from = account.get(tx.accountId);
             const to = tx.transferAccountId ? account.get(tx.transferAccountId) : undefined;
             const cat = tx.categoryId ? category.get(tx.categoryId) : undefined;
-            const title = tx.merchant ?? (tx.direction === "transfer" ? `Transfer to ${to?.name ?? "account"}` : (tx.note ?? cat?.name ?? (tx.direction === "in" ? "Income" : "Expense")));
+            const title = tx.merchant ?? (tx.direction === "transfer" ? `Transfer to ${to?.name ?? "account"}` : (tx.note ?? cat?.name ?? (tx.direction === "in" ? "Money in" : "Expense")));
             const src = sourceBadge[tx.source];
             return (
               <tr

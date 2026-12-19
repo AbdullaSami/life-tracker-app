@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, RefreshControl } from 'react-native';
 import { ActionSheetIOS } from '@/lib/dialogs';
 import { addMonths, formatMoney, formatMonth, percent } from '@life/domain';
-import { Banner, CategoryRow, Empty, Panel, Screen, ScreenHeader, Section, StatTile, Stats, Text } from '@/components/ui';
+import { Banner, Button, CategoryRow, Empty, Panel, Screen, ScreenHeader, Section, StatTile, Stats, Text } from '@/components/ui';
 import { AccountRow, sortAccounts, totalsByCurrency } from '@/components/money/account-row';
 import { BalanceToggle, maskedMoney } from '@/components/money/balance-toggle';
 import { GoalRow } from '@/components/money/goal-row';
@@ -13,6 +13,7 @@ import { useHideBalances } from '@/lib/preferences';
 import { makeStyles } from '@/theme';
 
 export default function MoneyScreen() {
+  const [showAll, setShowAll] = useState(false);
   const [month, setMonth] = useState<string | undefined>(undefined); // "2026-12"; undefined = this month
   const summary = useMoneySummary(month);
   const recent = useTransactions({ limit: 4, month });
@@ -43,7 +44,8 @@ export default function MoneyScreen() {
   };
   const m = (minor: number) => formatMoney(minor, data?.currency ?? 'EGP', { currency: false });
   const alert = data?.budgetAlerts[0];
-  const spent = data?.byCategory.filter((c) => c.spentMinor > 0).slice(0, 5) ?? [];
+  const spent = data?.byCategory ?? [];
+  const shownSpent = showAll ? spent : spent.slice(0, 5);
   const items = recent.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
@@ -62,7 +64,7 @@ export default function MoneyScreen() {
       ) : (
         <>
           <Stats>
-            <StatTile label="Income" value={m(data.incomeMinor)} unit={data.currency} />
+            <StatTile label="Money in" value={m(data.incomeMinor)} unit={data.currency} />
             <StatTile label="Spent" value={m(data.spentMinor)} unit={data.currency} />
             <StatTile label="Saved" value={m(data.savedMinor)} unit={data.currency} />
           </Stats>
@@ -100,9 +102,22 @@ export default function MoneyScreen() {
               {spent.length === 0 ? (
                 <Empty>Nothing spent yet this month.</Empty>
               ) : (
-                spent.map((c) => (
-                  <CategoryRow key={c.categoryId ?? 'none'} name={c.name} amount={`${formatMoney(c.spentMinor, data.currency)} · ${c.sharePercent}%`} share={c.sharePercent} />
-                ))
+                <>
+                  {shownSpent.map((c) => (
+                    <CategoryRow
+                      key={c.categoryId ?? 'none'}
+                      name={c.name}
+                      amount={c.budgetMinor ? `${formatMoney(c.spentMinor, data.currency)} of ${formatMoney(c.budgetMinor, data.currency)}` : `${formatMoney(c.spentMinor, data.currency)} · ${c.sharePercent}%`}
+                      share={c.budgetMinor ? (c.budgetPercent ?? 0) : c.sharePercent}
+                      budget={!!c.budgetMinor}
+                    />
+                  ))}
+                  {spent.length > 5 ? (
+                    <Button size="sm" variant="ghost" onPress={() => setShowAll((v) => !v)} accessibilityLabel={showAll ? 'Show fewer categories' : 'Show all categories'}>
+                      {showAll ? 'Show less' : `Show ${spent.length - 5} more`}
+                    </Button>
+                  ) : null}
+                </>
               )}
             </Panel>
           </Section>
