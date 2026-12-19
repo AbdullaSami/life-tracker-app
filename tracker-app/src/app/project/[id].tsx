@@ -42,6 +42,12 @@ function Detail({ project: p }: { project: Project }) {
   const setDone = useSetTaskDone();
 
   const money = (n: number) => formatMoney(n, p.currency);
+  /** Sum of payments, per currency: "45,000 EGP" or "30,000 EGP + 500 USD" */
+  const totalOf = (list: Collection[]) => {
+    const by = new Map<string, number>();
+    for (const c of list) by.set(c.currency, (by.get(c.currency) ?? 0) + c.amountMinor);
+    return [...by].map(([cur, n]) => formatMoney(n, cur as Project['currency'])).join(' + ');
+  };
   const outstanding = Math.max(0, (p.incomeMinor ?? p.plannedMinor) - p.collectedMinor);
   const onError = (title: string) => (e: Error) => Alert.alert(title, e.message);
   const accountName = (id: string | null) => {
@@ -227,6 +233,7 @@ function Detail({ project: p }: { project: Project }) {
               onPress={() => editPayment(c)}
             />
           ))}
+          {collections.length ? <ListRow label="Total expected" value={totalOf(collections)} /> : null}
           <ListRow icon="plus" label="Add payment" onPress={addPayment} />
         </Panel>
         <Text variant="label" tone="muted">

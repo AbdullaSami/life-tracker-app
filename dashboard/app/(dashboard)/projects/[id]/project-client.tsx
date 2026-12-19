@@ -46,6 +46,12 @@ export function ProjectView({
       setError(r.ok ? null : (r.error ?? "Could not save"));
     });
 
+  /** Sum of payments, per currency: "45,000 EGP" or "30,000 EGP + 500 USD" */
+  const totals = (list: Collection[]) => {
+    const by = new Map<string, number>();
+    for (const c of list) by.set(c.currency, (by.get(c.currency) ?? 0) + c.amountMinor);
+    return by.size ? [...by].map(([cur, n]) => formatMoney(n, cur as Project["currency"])).join(" + ") : formatMoney(0, cur);
+  };
   const outstanding = Math.max(0, (project.incomeMinor ?? project.plannedMinor) - project.collectedMinor);
   const left = project.budgetMinor === null ? null : project.budgetMinor - project.spentMinor;
 
@@ -167,6 +173,20 @@ export function ProjectView({
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={4}>
+                    <strong>Total expected</strong>
+                    <div className="t-label muted">
+                      {totals(collections.filter((c) => c.transactionId))} collected · {totals(collections.filter((c) => !c.transactionId))} to collect
+                    </div>
+                  </td>
+                  <td className="num">
+                    <strong>{totals(collections)}</strong>
+                  </td>
+                  <td />
+                </tr>
+              </tfoot>
             </table>
           )}
         </div>
