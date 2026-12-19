@@ -84,7 +84,7 @@ export default function HomeScreen() {
         ) : (
           <Panel list>
             {d.tasksToday.map((t) => (
-              <TaskRow key={t.id} title={t.title} meta={t.meta} done={t.done} overdue={t.overdue} onToggle={(done) => toggle.mutate({ id: t.id, done })} />
+              <TaskRow key={t.id} title={t.title} meta={t.meta} done={t.done} overdue={t.overdue} phone={t.ctaPhone} phoneLabel={t.ctaLabel} onToggle={(done) => toggle.mutate({ id: t.id, done })} />
             ))}
           </Panel>
         )}

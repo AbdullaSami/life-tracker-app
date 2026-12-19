@@ -1,0 +1,190 @@
+import { ScrollView, View } from 'react-native';
+import { ActionSheetIOS, Alert } from '@/lib/dialogs';
+import { router, useLocalSearchParams } from 'expo-router';
+import { formatMoney, parseAmountToMinor, projectAreaLabel, projectStatusLabel, taskMeta, todayIn, type Collection, type Project } from '@life/domain';
+import { Badge, Button, Empty, ListRow, Panel, Row, Section, TaskRow, Text } from '@/components/ui';
+import { QueryState } from '@/components/shell/query-state';
+import { accountLabel, useAccounts, useBanks } from '@/lib/money';
+import { phoneTz, useAddCollection, useCollect, useCollections, useMilestones, useProject, useSaveMilestone, useSaveProject, useSetTaskDone, useTasks } from '@/lib/tasks';
+import { useTheme } from '@/theme';
+
+/** One project: what it pays and costs, its milestones, the payments to collect, and its tasks. */
+export default function ProjectSheet() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const project = useProject(id);
+  const { colors } = useTheme();
+  if (project.isPending) return <QueryState error={project.error} onRetry={() => project.refetch()} />;
+  if (!project.data) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, padding: 24 }}>
+        <Empty>This project was deleted.</Empty>
+      </View>
+    );
+  }
+  return <Detail project={project.data} />;
+}
+
+function Detail({ project: p }: { project: Project }) {
+  const { colors } = useTheme();
+  const today = todayIn(phoneTz);
+  const milestones = useMilestones(p.id).data ?? [];
+  const collections = useCollections(p.id).data ?? [];
+  const tasks = (useTasks().data ?? []).filter((t) => t.projectId === p.id && t.status !== 'done');
+  const accounts = (useAccounts().data ?? []).filter((a) => !a.archived);
+  const banks = useBanks().data;
+  const saveProject = useSaveProject();
+  const saveMilestone = useSaveMilestone(p.id);
+  const addCollection = useAddCollection(p.id);
+  const collect = useCollect();
+  const setDone = useSetTaskDone();
+
+  const money = (n: number) => formatMoney(n, p.currency);
+  const outstanding = Math.max(0, (p.incomeMinor ?? p.plannedMinor) - p.collectedMinor);
+  const onError = (title: string) => (e: Error) => Alert.alert(title, e.message);
+  const accountName = (id: string | null) => {
+    const a = accounts.find((x) => x.id === id);
+    return a ? accountLabel(a, banks) : null;
+  };
+
+  function setMoney(field: 'incomeMinor' | 'budgetMinor') {
+    const label = field === 'incomeMinor' ? 'Income' : 'Budget';
+    const current = p[field] ? String(p[field]! / 100) : '';
+    Alert.prompt(
+      `${label} (${p.currency})`,
+      field === 'incomeMinor' ? 'What the project pays you in total.' : 'What the project may cost you.',
+      (value) => {
+        const text = value?.trim() ?? '';
+        const minor = text ? parseAmountToMinor(text) : null;
+        if (text && !minor) return Alert.alert('Enter an amount', 'For example 30000 or 1,250.50');
+        saveProject.mutate({ id: p.id, input: { [field]: minor } }, { onError: onError('Could not save') });
+      },
+      'plain-text',
+      current,
+      'decimal-pad',
+    );
+  }
+
+  function addMilestone() {
+    Alert.prompt('New milestone', 'For example “Design approved”.', (value) => {
+      const title = value?.trim();
+      if (title) saveMilestone.mutate({ input: { title } }, { onError: onError('Could not add the milestone') });
+    });
+  }
+
+  function addPayment() {
+    Alert.prompt('New payment', 'What is it for? For example “First half”.', (value) => {
+      const title = value?.trim();
+      if (!title) return;
+      Alert.prompt(
+        `Amount (${p.currency})`,
+        title,
+        (amount) => {
+          const amountMinor = parseAmountToMinor(amount ?? '');
+          if (!amountMinor) return Alert.alert('Enter an amount', 'For example 15000');
+          const pick = milestones.filter((m) => !m.done);
+          if (!pick.length) return addCollection.mutate({ title, amountMinor, currency: p.currency }, { onError: onError('Could not add the payment') });
+          // Tie it to a milestone, or leave it loose
+          const options = [...pick.map((m) => m.title), 'No milestone', 'Cancel'];
+          ActionSheetIOS.showActionSheetWithOptions({ title: 'Milestone', options, cancelButtonIndex: options.length - 1, tintColor: colors.nile }, (i) => {
+            if (i === options.length - 1) return;
+            addCollection.mutate({ title, amountMinor, currency: p.currency, milestoneId: pick[i]?.id ?? null }, { onError: onError('Could not add the payment') });
+          });
+        },
+        'plain-text',
+        '',
+        'decimal-pad',
+      );
+    });
+  }
+
+  /** Where the money landed: the account you choose adds it as income. */
+  function collectPayment(c: Collection) {
+    if (c.transactionId) return;
+    const options = [...accounts.map((a) => accountLabel(a, banks)), 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: `${c.title} · ${money(c.amountMinor)} landed in`, options, cancelButtonIndex: options.length - 1, tintColor: colors.nile }, (i) => {
+      const account = accounts[i];
+      if (!account) return;
+      collect.mutate({ id: c.id, input: { accountId: account.id } }, { onError: onError('Could not collect it') });
+    });
+  }
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 24, paddingBottom: 48, gap: 20 }}>
+      <Row between>
+        <Button variant="ghost" onPress={() => router.back()}>
+          Close
+        </Button>
+        <Badge tone={p.status === 'active' ? 'nile' : 'neutral'}>{projectStatusLabel[p.status]}</Badge>
+      </Row>
+      <View style={{ gap: 2 }}>
+        <Text variant="section" accessibilityRole="header">
+          {p.name}
+        </Text>
+        <Text variant="label" tone="muted">
+          {[projectAreaLabel[p.area], p.dueOn ? `due ${p.dueOn}` : ''].filter(Boolean).join(' · ')}
+        </Text>
+      </View>
+
+      <Section title="Money">
+        <Panel list>
+          <ListRow label="Income" value={p.incomeMinor ? money(p.incomeMinor) : 'Set'} onPress={() => setMoney('incomeMinor')} />
+          <ListRow label="Collected" value={money(p.collectedMinor)} />
+          <ListRow label="Still to collect" value={money(outstanding)} />
+          <ListRow label="Budget" value={p.budgetMinor ? money(p.budgetMinor) : 'Set'} onPress={() => setMoney('budgetMinor')} />
+          <ListRow label="Spent" value={money(p.spentMinor)} />
+          {p.budgetMinor ? <ListRow label="Left of budget" value={money(p.budgetMinor - p.spentMinor)} /> : null}
+        </Panel>
+      </Section>
+
+      <Section title={`Milestones${p.milestoneCount ? ` · ${p.milestonesDone}/${p.milestoneCount}` : ''}`}>
+        <Panel list>
+          {milestones.map((m) => (
+            <TaskRow
+              key={m.id}
+              title={m.title}
+              meta={[m.dueOn ? `due ${m.dueOn}` : '', collections.filter((c) => c.milestoneId === m.id).map((c) => `${c.title} ${money(c.amountMinor)}`).join(', ')].filter(Boolean).join(' · ')}
+              done={m.done}
+              overdue={!m.done && !!m.dueOn && m.dueOn < today}
+              onToggle={(done) => saveMilestone.mutate({ id: m.id, input: { done } }, { onError: onError('Could not save') })}
+            />
+          ))}
+          <ListRow icon="plus" label="Add milestone" onPress={addMilestone} />
+        </Panel>
+      </Section>
+
+      <Section title="Payments">
+        <Panel list>
+          {collections.map((c) => (
+            <ListRow
+              key={c.id}
+              label={`${c.title}${c.dueOn && !c.transactionId ? ` · ${c.dueOn}` : ''}`}
+              value={c.transactionId ? `${money(c.amountMinor)} · collected${accountName(c.accountId) ? ` in ${accountName(c.accountId)}` : ''}` : `${money(c.amountMinor)} · tap to collect`}
+              onPress={c.transactionId ? undefined : () => collectPayment(c)}
+            />
+          ))}
+          <ListRow icon="plus" label="Add payment" onPress={addPayment} />
+        </Panel>
+        <Text variant="label" tone="muted">
+          Money that arrived by bank message: open it in Money and choose “Project payment”.
+        </Text>
+      </Section>
+
+      <Section title="Tasks">
+        <Panel list>
+          {tasks.map((t) => (
+            <TaskRow
+              key={t.id}
+              title={t.title}
+              meta={taskMeta(t, milestones.find((m) => m.id === t.milestoneId)?.title ?? null, today, phoneTz).replace(/^No project/, 'No milestone')}
+              phone={t.ctaPhone}
+              phoneLabel={t.ctaLabel}
+              onToggle={(done) => setDone.mutate({ id: t.id, done }, { onError: onError('Could not save') })}
+              onPress={() => router.push({ pathname: '/task/new', params: { id: t.id } })}
+            />
+          ))}
+          <ListRow icon="plus" label="Add task" onPress={() => router.push({ pathname: '/task/new', params: { project: p.id } })} />
+        </Panel>
+      </Section>
+    </ScrollView>
+  );
+}

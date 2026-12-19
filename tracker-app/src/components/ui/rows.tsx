@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 import { PressableLink } from './pressable-link';
 import type { Href } from 'expo-router';
 import type { Direction } from '@life/domain';
@@ -131,6 +131,8 @@ export function TaskRow({
   overdue,
   onToggle,
   onPress,
+  phone,
+  phoneLabel,
 }: {
   title: string;
   meta?: string;
@@ -138,6 +140,9 @@ export function TaskRow({
   overdue?: boolean;
   onToggle?: (done: boolean) => void;
   onPress?: () => void;
+  /** A "Call" button that dials this number */
+  phone?: string | null;
+  phoneLabel?: string | null;
 }) {
   const s = useStyles();
   const { colors } = useTheme();
@@ -163,6 +168,18 @@ export function TaskRow({
           </Text>
         ) : null}
       </Pressable>
+      {phone && !done ? (
+        <Pressable
+          onPress={() => void Linking.openURL(`tel:${phone.replace(/[^\d+]/g, '')}`)}
+          accessibilityRole="button"
+          accessibilityLabel={`${phoneLabel || 'Call'}: ${phone}`}
+          style={({ pressed }) => [s.call, { backgroundColor: colors.nile }, pressed && { opacity: 0.7 }]}
+        >
+          <Text variant="label" style={{ color: colors.onNile }}>
+            {phoneLabel || 'Call'}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -215,6 +232,7 @@ export function Banner({
 }
 
 const useStyles = makeStyles((c) => ({
+  call: { alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   text: { flex: 1, minWidth: 0, gap: 2 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },

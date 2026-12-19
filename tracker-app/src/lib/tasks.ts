@@ -2,14 +2,18 @@
  * Tasks and projects for the iOS app (TanStack Query, cached on the device for offline use).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ProjectInput, ProjectPatch, Task, TaskInput, TaskPatch } from '@life/domain';
+import type { CollectInput, CollectionInput, MilestoneInput, MilestonePatch, ProjectInput, ProjectPatch, Task, TaskInput, TaskPatch } from '@life/domain';
 import { useApi } from './api';
 import { dashboardKey } from './dashboard';
+import { moneyKeys } from './money';
 
 export const taskKeys = {
   all: ['tasks'] as const,
   list: ['tasks', 'list'] as const,
   projects: ['tasks', 'projects'] as const,
+  milestones: (projectId: string) => ['tasks', 'milestones', projectId] as const,
+  collections: (projectId: string) => ['tasks', 'collections', projectId] as const,
+  openCollections: ['tasks', 'collections', 'open'] as const,
 };
 
 /** Phone timezone: tasks are due "today" where you are. */
@@ -77,5 +81,53 @@ export function useSaveProject() {
   return useMutation({
     mutationFn: ({ id, input }: { id?: string; input: ProjectInput | ProjectPatch }) => (id ? api.projects.update(id, input) : api.projects.create(input as ProjectInput)),
     onSettled: invalidate,
+  });
+}
+
+export function useProject(id: string | undefined) {
+  const list = useProjects();
+  return { ...list, data: id ? list.data?.find((p) => p.id === id) : undefined };
+}
+
+export function useMilestones(projectId: string) {
+  const api = useApi();
+  return useQuery({ queryKey: taskKeys.milestones(projectId), enabled: !!projectId, queryFn: async () => (await api.projects.milestones(projectId)).items });
+}
+
+export function useCollections(projectId: string) {
+  const api = useApi();
+  return useQuery({ queryKey: taskKeys.collections(projectId), queryFn: async () => (await api.projects.collections(projectId)).items });
+}
+
+/** Payments still to collect, across projects: to mark an incoming bank message as one of them. */
+export function useOpenCollections() {
+  const api = useApi();
+  return useQuery({ queryKey: taskKeys.openCollections, queryFn: async () => (await api.collections.list(true)).items });
+}
+
+export function useSaveMilestone(projectId: string) {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: MilestoneInput | MilestonePatch }) =>
+      id ? api.milestones.update(id, input as MilestonePatch) : api.projects.addMilestone(projectId, input as MilestoneInput),
+    onSettled: invalidate,
+  });
+}
+
+export function useAddCollection(projectId: string) {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: (input: CollectionInput) => api.projects.addCollection(projectId, input), onSettled: invalidate });
+}
+
+/** The money arrived: income in the chosen account. Balances and the money lists refresh too. */
+export function useCollect() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: CollectInput }) => api.collections.collect(id, input),
+    onSettled: () => Promise.all([invalidate(), qc.invalidateQueries({ queryKey: moneyKeys.all })]),
   });
 }

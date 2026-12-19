@@ -144,6 +144,12 @@ Settings → General → VPN & Device Management.
 - Sign in once with a code sent to your email; after that Face ID (or the passcode) unlocks the app at launch
   and whenever you come back to it. In Clerk, keep "Email verification code" on and sign-up off.
 
+## Projects and the planning agent
+
+Projects have a budget and an income, milestones, and payments (collections) that land in the account you choose,
+or that you mark from an incoming bank message ("Project payment" on the transaction). Daily tasks are kept apart
+from project tasks. An agent can plan your days through the API: see [docs/agent-api.md](docs/agent-api.md).
+
 ## iPhone Shortcuts
 
 Bank SMS and "Log cash expense" are set up once on the iPhone: see [docs/shortcuts.md](docs/shortcuts.md).

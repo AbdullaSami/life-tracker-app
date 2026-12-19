@@ -1,19 +1,18 @@
 import { useState } from 'react';
-import { Pressable, RefreshControl } from 'react-native';
+import { RefreshControl } from 'react-native';
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import { router } from 'expo-router';
-import { groupTasks, projectAreaLabel, projectAreas, taskMeta, todayIn, type Project, type Task } from '@life/domain';
-import { Empty, Icon, ListRow, Panel, Row, Screen, ScreenHeader, Section, Segmented, TaskRow, Text } from '@/components/ui';
+import { formatMoney, groupTasks, projectAreaLabel, projectAreas, taskMeta, todayIn, type Task } from '@life/domain';
+import { Empty, ListRow, Panel, Screen, ScreenHeader, Section, Segmented, TaskRow } from '@/components/ui';
 import { QueryState } from '@/components/shell/query-state';
 import { phoneTz, useProjects, useSaveProject, useSetTaskDone, useTasks } from '@/lib/tasks';
 import { useTheme } from '@/theme';
 
 type View = 'today' | 'upcoming' | 'projects';
 
-/** Tasks due today and overdue, what is coming up, and your projects. */
+/** Daily tasks (due today and overdue, coming up) kept apart from your projects with their milestones and payments. */
 export default function TasksScreen() {
   const [view, setView] = useState<View>('today');
-  const [projectId, setProjectId] = useState<string | null>(null);
   const tasks = useTasks();
   const projects = useProjects();
   const setDone = useSetTaskDone();
@@ -23,10 +22,9 @@ export default function TasksScreen() {
 
   const all = projects.data ?? [];
   const open = all.filter((p) => p.status === 'active' || p.status === 'on_hold');
-  const name = (id: string | null) => (id ? (all.find((p) => p.id === id)?.name ?? null) : null);
-  const project = all.find((p) => p.id === projectId) ?? null;
-  const shown = (tasks.data ?? []).filter((t) => !projectId || t.projectId === projectId);
-  const g = groupTasks(shown, today, phoneTz);
+  const daily = (tasks.data ?? []).filter((t) => !t.projectId);
+  const projectTasks = (tasks.data ?? []).filter((t) => t.projectId && t.status !== 'done');
+  const g = groupTasks(daily, today, phoneTz);
   const refreshing = tasks.isRefetching || projects.isRefetching;
   const refresh = () => void Promise.all([tasks.refetch(), projects.refetch()]);
 
@@ -34,22 +32,15 @@ export default function TasksScreen() {
     <TaskRow
       key={t.id}
       title={t.title}
-      meta={taskMeta(t, name(t.projectId), today, phoneTz)}
+      meta={taskMeta(t, null, today, phoneTz).replace(/^No project · ?/, '')}
       done={t.status === 'done'}
       overdue={overdue}
+      phone={t.ctaPhone}
+      phoneLabel={t.ctaLabel}
       onToggle={(done) => setDone.mutate({ id: t.id, done }, { onError: (e) => Alert.alert('Could not save', e.message) })}
       onPress={() => router.push({ pathname: '/task/new', params: { id: t.id } })}
     />
   );
-
-  function pickProject() {
-    const options = ['All projects', ...open.map((p) => p.name), 'New project…', 'Cancel'];
-    ActionSheetIOS.showActionSheetWithOptions({ title: 'Show tasks for', options, cancelButtonIndex: options.length - 1, tintColor: colors.nile }, (i) => {
-      if (i === 0) setProjectId(null);
-      else if (i <= open.length) setProjectId(open[i - 1]!.id);
-      else if (i === open.length + 1) newProject();
-    });
-  }
 
   function newProject() {
     Alert.prompt('New project', 'Name it, then choose its area.', (value) => {
@@ -61,36 +52,17 @@ export default function TasksScreen() {
         if (!area) return;
         saveProject.mutate(
           { input: { name: projectName, area } },
-          { onSuccess: (p) => setProjectId(p.id), onError: (e) => Alert.alert('Could not add the project', e.message) },
+          { onSuccess: (p) => router.push({ pathname: '/project/[id]', params: { id: p.id } }), onError: (e) => Alert.alert('Could not add the project', e.message) },
         );
       });
     });
-  }
-
-  function openProject(p: Project) {
-    setProjectId(p.id);
-    const mine = (tasks.data ?? []).filter((t) => t.projectId === p.id);
-    const pg = groupTasks(mine, today, phoneTz);
-    setView(pg.overdue.length || pg.today.length ? 'today' : 'upcoming');
   }
 
   const doneToday = g.done.filter((t) => t.completedAt && todayIn(phoneTz, new Date(t.completedAt)) === today);
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
-      <ScreenHeader
-        title="Tasks"
-        right={
-          <Pressable onPress={pickProject} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Project: ${project?.name ?? 'All projects'}. Change`}>
-            <Row gap={4}>
-              <Text variant="bodyMedium" tone="nile" numberOfLines={1} style={{ maxWidth: 180 }}>
-                {project?.name ?? 'All projects'}
-              </Text>
-              <Icon name="chevron-right" size={16} color="nile" />
-            </Row>
-          </Pressable>
-        }
-      />
+      <ScreenHeader title="Tasks" />
 
       <Segmented
         label="Show"
@@ -144,18 +116,38 @@ export default function TasksScreen() {
           </>
         )
       ) : (
-        <Section title="Projects">
-          <Panel list>
-            <ListRow label="All" value={`${(tasks.data ?? []).filter((t) => t.status !== 'done').length} open`} onPress={() => {
-                setProjectId(null);
-                setView('today');
-              }} />
-            {open.map((p) => (
-              <ListRow key={p.id} label={p.name} value={p.openTaskCount ? `${p.openTaskCount} open` : 'Nothing open'} onPress={() => openProject(p)} />
-            ))}
-            <ListRow icon="plus" label="New project" onPress={newProject} />
-          </Panel>
-        </Section>
+        <>
+          <Section title="Projects">
+            <Panel list>
+              {open.map((p) => {
+                const bits = [
+                  p.incomeMinor ? `${formatMoney(p.collectedMinor, p.currency)} of ${formatMoney(p.incomeMinor, p.currency)}` : '',
+                  p.milestoneCount ? `${p.milestonesDone}/${p.milestoneCount} milestones` : '',
+                  p.openTaskCount ? `${p.openTaskCount} open` : 'Nothing open',
+                ].filter(Boolean);
+                return <ListRow key={p.id} label={p.name} value={bits.join(' · ')} onPress={() => router.push({ pathname: '/project/[id]', params: { id: p.id } })} />;
+              })}
+              <ListRow icon="plus" label="New project" onPress={newProject} />
+            </Panel>
+          </Section>
+          {projectTasks.length ? (
+            <Section title="Project tasks">
+              <Panel list>
+                {projectTasks.map((t) => (
+                  <TaskRow
+                    key={t.id}
+                    title={t.title}
+                    meta={taskMeta(t, all.find((p) => p.id === t.projectId)?.name ?? null, today, phoneTz)}
+                    phone={t.ctaPhone}
+                    phoneLabel={t.ctaLabel}
+                    onToggle={(done) => setDone.mutate({ id: t.id, done }, { onError: (e) => Alert.alert('Could not save', e.message) })}
+                    onPress={() => router.push({ pathname: '/task/new', params: { id: t.id } })}
+                  />
+                ))}
+              </Panel>
+            </Section>
+          ) : null}
+        </>
       )}
     </Screen>
   );

@@ -5,7 +5,7 @@ import { DateTimePicker } from '@/components/ui/date-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { dayStartIso, dueDayPresets, isoDate, taskPriorities, taskPriorityLabel, taskStatuses, taskStatusLabel, todayIn, type Task, type TaskPriority, type TaskStatus } from '@life/domain';
 import { Button, Chips, Field, Input, Panel, Row, Segmented, Switch, Text } from '@/components/ui';
-import { phoneTz, useDeleteTask, useProjects, useSaveTask, useTask } from '@/lib/tasks';
+import { phoneTz, useDeleteTask, useMilestones, useProjects, useSaveTask, useTask } from '@/lib/tasks';
 import { makeStyles, useTheme } from '@/theme';
 
 /** Add a task (from the + button), or edit one (?id=). Title, project, due date, priority. */
@@ -62,6 +62,11 @@ function TaskForm({ task, defaultProject }: { task?: Task; defaultProject: strin
   const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? 'normal');
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? 'todo');
   const [notes, setNotes] = useState(task?.notes ?? '');
+  const [start, setStart] = useState<Date | null>(task?.startAt ? new Date(task.startAt) : null);
+  const [milestoneId, setMilestoneId] = useState<string | null>(task?.milestoneId ?? null);
+  const [phone, setPhone] = useState(task?.ctaPhone ?? '');
+  const [phoneLabel, setPhoneLabel] = useState(task?.ctaLabel ?? '');
+  const milestones = (useMilestones(projectId ?? '').data ?? []).filter((m) => !m.done || m.id === task?.milestoneId);
 
   const open = projects.filter((p) => p.status === 'active' || p.status === 'on_hold' || p.id === task?.projectId);
   const project = projects.find((p) => p.id === projectId);
@@ -72,15 +77,47 @@ function TaskForm({ task, defaultProject }: { task?: Task; defaultProject: strin
   function pickProject() {
     const options = ['No project', ...open.map((p) => p.name), 'Cancel'];
     ActionSheetIOS.showActionSheetWithOptions({ title: 'Project', options, cancelButtonIndex: options.length - 1, tintColor: colors.nile }, (i) => {
-      if (i === 0) setProjectId(null);
-      else if (i <= open.length) setProjectId(open[i - 1]!.id);
+      if (i === 0) {
+        setProjectId(null);
+        setMilestoneId(null);
+      } else if (i <= open.length) {
+        setProjectId(open[i - 1]!.id);
+        setMilestoneId(null);
+      }
+    });
+  }
+
+  function pickMilestone() {
+    const options = ['No milestone', ...milestones.map((m) => m.title), 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: 'Milestone', options, cancelButtonIndex: options.length - 1, tintColor: colors.nile }, (i) => {
+      if (i === 0) setMilestoneId(null);
+      else if (i <= milestones.length) setMilestoneId(milestones[i - 1]!.id);
     });
   }
 
   function submit() {
     if (!title.trim()) return Alert.alert('Name the task', 'For example “Send the homepage draft”.');
     const dueAt = !day || !dayIso ? null : withTime ? day.toISOString() : dayStartIso(dayIso, phoneTz);
-    save.mutate({ id: task?.id, input: { title: title.trim(), projectId, dueAt, priority, status, notes: notes.trim() || null } }, { onError: (e) => Alert.alert('Could not save', e.message) });
+    const number = phone.trim();
+    if (number && !/^\+?[0-9 ()-]{5,20}$/.test(number)) return Alert.alert('Check the number', 'Use digits, like +20 100 123 4567.');
+    save.mutate(
+      {
+        id: task?.id,
+        input: {
+          title: title.trim(),
+          projectId,
+          milestoneId: projectId ? milestoneId : null,
+          startAt: start ? start.toISOString() : null,
+          dueAt,
+          ctaPhone: number || null,
+          ctaLabel: number ? phoneLabel.trim() || null : null,
+          priority,
+          status,
+          notes: notes.trim() || null,
+        },
+      },
+      { onError: (e) => Alert.alert('Could not save', e.message) },
+    );
     router.back();
   }
 
@@ -114,6 +151,21 @@ function TaskForm({ task, defaultProject }: { task?: Task; defaultProject: strin
           <Text style={{ flex: 1 }}>Project</Text>
           <Text tone="muted">{project?.name ?? 'No project'}</Text>
         </Pressable>
+        {projectId && milestones.length ? (
+          <Pressable onPress={pickMilestone} accessibilityRole="button" accessibilityLabel={`Milestone: ${milestones.find((m) => m.id === milestoneId)?.title ?? 'No milestone'}`} style={({ pressed }) => [s.row, pressed && { opacity: 0.6 }]}>
+            <Text style={{ flex: 1 }}>Milestone</Text>
+            <Text tone="muted">{milestones.find((m) => m.id === milestoneId)?.title ?? 'No milestone'}</Text>
+          </Pressable>
+        ) : null}
+        <View style={s.row}>
+          <Text style={{ flex: 1 }}>Start</Text>
+          {start ? (
+            <DateTimePicker value={start} mode="datetime" display="compact" onChange={(_, d) => d && setStart(d)} accentColor={colors.nile} accessibilityLabel="Start" />
+          ) : (
+            <Text tone="muted">No start</Text>
+          )}
+          <Switch value={!!start} onValueChange={(on) => setStart(on ? new Date() : null)} label="Has a start" />
+        </View>
         <View style={s.row}>
           <Text style={{ flex: 1 }}>Due</Text>
           {day ? (
@@ -157,6 +209,10 @@ function TaskForm({ task, defaultProject }: { task?: Task; defaultProject: strin
           <Segmented label="Status" value={status} onChange={setStatus} options={taskStatuses.map((x) => ({ value: x, label: taskStatusLabel[x] }))} />
         </Field>
       ) : null}
+      <Field label="Call button">
+        <Input value={phone} onChangeText={setPhone} placeholder="+20 100 123 4567" keyboardType="phone-pad" accessibilityLabel="Phone number" />
+        {phone.trim() ? <Input value={phoneLabel} onChangeText={setPhoneLabel} placeholder="Button says: Call Hany" accessibilityLabel="Button label" maxLength={40} /> : null}
+      </Field>
       <Field label="Notes">
         <Input value={notes} onChangeText={setNotes} multiline placeholder="Anything to remember" accessibilityLabel="Notes" />
       </Field>

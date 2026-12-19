@@ -3,10 +3,11 @@ import { KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 're
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import { DateTimePicker } from '@/components/ui/date-picker';
 import { router } from 'expo-router';
-import { parseAmountToMinor, type Direction, type SmsMessage, type Transaction } from '@life/domain';
+import { formatMoney, parseAmountToMinor, type Direction, type SmsMessage, type Transaction } from '@life/domain';
 import { Button, Chips, Field, Icon, Panel, Row, Segmented, Text } from '@/components/ui';
 import { accountLabel, useAccounts, useBanks, useCategories, useCreateTransaction, useDeleteTransaction, useUpdateTransaction } from '@/lib/money';
 import { useResolveReview } from '@/lib/review';
+import { useOpenCollections, useProjects } from '@/lib/tasks';
 import { makeStyles, textStyles, useTheme } from '@/theme';
 
 const directions: { value: Direction; label: string }[] = [
@@ -38,6 +39,12 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
   const [latest] = useState(() => new Date(Date.now() + 24 * 60 * 60 * 1000));
   const [merchant, setMerchant] = useState(tx?.merchant ?? s0?.merchant ?? '');
   const [note, setNote] = useState(tx?.note ?? '');
+  const [projectId, setProjectId] = useState<string | null>(tx?.projectId ?? null);
+  const [collectionId, setCollectionId] = useState<string | null>(null);
+  const projects = (useProjects().data ?? []).filter((p) => p.status === 'active' || p.status === 'on_hold' || p.id === tx?.projectId);
+  const payments = useOpenCollections().data ?? [];
+  const project = projects.find((p) => p.id === projectId);
+  const payment = payments.find((c) => c.id === collectionId);
 
   // Default account: the cash account, else the first one
   const account = active.find((a) => a.id === accountId) ?? active.find((a) => a.kind === 'cash') ?? active[0];
@@ -57,6 +64,28 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
   const cashAccount = active.find((a) => a.kind === 'cash');
   const canMarkWithdrawal = direction === 'out' && !!cashAccount && !!account && account.kind !== 'cash' && (!!review || tx?.source === 'sms');
 
+  function pickProject() {
+    const options = ['No project', ...projects.map((p) => p.name), 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: 'Project', options, cancelButtonIndex: options.length - 1 }, (i) => {
+      if (i === 0) setProjectId(null);
+      else if (i <= projects.length) setProjectId(projects[i - 1]!.id);
+    });
+  }
+
+  /** An incoming bank message can be marked as one of the payments you were waiting for. */
+  function pickPayment() {
+    const label = (c: (typeof payments)[number]) => `${projects.find((p) => p.id === c.projectId)?.name ?? 'Project'}: ${c.title} · ${formatMoney(c.amountMinor, c.currency)}`;
+    const options = ['Not a project payment', ...payments.map(label), 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: 'Project payment', options, cancelButtonIndex: options.length - 1 }, (i) => {
+      if (i === 0) setCollectionId(null);
+      else if (i <= payments.length) {
+        const c = payments[i - 1]!;
+        setCollectionId(c.id);
+        setProjectId(c.projectId);
+      }
+    });
+  }
+
   function save(asWithdrawal = false) {
     const amountMinor = parseAmountToMinor(amount);
     if (!amountMinor) return Alert.alert('Enter an amount', 'For example 65 or 1,250.50');
@@ -73,6 +102,8 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
       occurredAt: when.toISOString(),
       merchant: dir === 'transfer' ? null : merchant.trim() || null,
       note: note.trim() || (asWithdrawal ? 'Cash withdrawal' : null) || null,
+      projectId: dir === 'transfer' ? null : projectId,
+      collectionId: dir === 'in' ? collectionId : null,
     };
     const onError = (e: Error) => Alert.alert('Could not save', e.message);
     if (review) resolve.mutate({ id: review.id, action: { action: 'confirm', transaction: input } }, { onError });
@@ -179,6 +210,12 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
                 accessibilityLabel={direction === 'in' ? 'From' : 'Merchant'}
               />
             </View>
+          ) : null}
+          {direction !== 'transfer' && projects.length ? (
+            <SheetRow label="Project" value={project?.name ?? 'None'} onPress={pickProject} />
+          ) : null}
+          {direction === 'in' && payments.length ? (
+            <SheetRow label="Project payment" value={payment ? payment.title : 'None'} onPress={pickPayment} />
           ) : null}
           <View style={s.row}>
             <Text style={{ width: 90 }}>Note</Text>
