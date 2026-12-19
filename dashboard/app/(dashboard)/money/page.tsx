@@ -74,7 +74,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
 
       <div className="stats" style={{ gridTemplateColumns: "repeat(4, 1fr)" }}>
         <StatTile
-          label="Money in"
+          label="Income"
           value={<span className="c-nile">{m(summary.incomeMinor)}</span>}
           unit={summary.foreignIncome.length ? summary.foreignIncome.map((f) => `+${formatMoney(f.amountMinor, f.currency)}`).join(", ") + " included" : undefined}
         />
@@ -140,7 +140,7 @@ function MoneySkeleton() {
     <>
       <PageHeader title="Money" />
       <div className="stats" style={{ gridTemplateColumns: "repeat(4, 1fr)" }} aria-busy="true">
-        {["Money in", "Spent", "Saved", "Fixed bills"].map((l) => (
+        {["Income", "Spent", "Saved", "Fixed bills"].map((l) => (
           <StatTile key={l} label={l} value="—" />
         ))}
       </div>

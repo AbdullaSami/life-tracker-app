@@ -72,13 +72,19 @@ async function plannedSavingsMinor(today: IsoDate): Promise<number> {
   return total;
 }
 
+/**
+ * Incoming money counts as income only when you said so: it has an income category (Salary, Freelance),
+ * or it is a payment of one of your projects. Other money in (a refund, a friend paying you back) is not income.
+ */
+const isIncome = sql`(${t.projectId} is not null or exists (select 1 from ${schema.categories} c where c.id = ${t.categoryId} and c.kind = 'income'))`;
+
 /** Money for day-to-day spending this month: the month's total budget if set, else income − fixed bills − savings. */
 async function spendable(month: IsoDate, ctx: Awaited<ReturnType<typeof moneyContext>>) {
   const [budgets, fixed, savings, actualIncome] = await Promise.all([
     budgetsForMonth(month),
     fixedBillsForMonth(month, ctx.today),
     plannedSavingsMinor(ctx.today),
-    sumBase(and(eq(t.direction, "in"), between(ctx.timezone, month, monthEnd(month)))!),
+    sumBase(and(eq(t.direction, "in"), isIncome, between(ctx.timezone, month, monthEnd(month)))!),
   ]);
   const total = budgets.find((b) => b.categoryId === null);
   // Expected income from Settings; until you set it, the income that actually came in this month.
@@ -117,7 +123,7 @@ export async function moneySummary(monthInput?: IsoDate): Promise<MoneySummary> 
     db
       .select({ currency: t.currency, v: sql<string>`sum(${t.amountMinor})::bigint` })
       .from(t)
-      .where(and(inMonth, eq(t.direction, "in"), sql`${t.currency} <> ${ctx.baseCurrency}`))
+      .where(and(inMonth, eq(t.direction, "in"), isIncome, sql`${t.currency} <> ${ctx.baseCurrency}`))
       .groupBy(t.currency),
     sumBase(
       and(inMonth, eq(t.direction, "transfer"), sql`exists (select 1 from ${schema.accounts} a where a.id = ${t.transferAccountId} and a.is_savings)`)!,

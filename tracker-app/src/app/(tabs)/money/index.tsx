@@ -64,7 +64,7 @@ export default function MoneyScreen() {
       ) : (
         <>
           <Stats>
-            <StatTile label="Money in" value={m(data.incomeMinor)} unit={data.currency} />
+            <StatTile label="Income" value={m(data.incomeMinor)} unit={data.currency} />
             <StatTile label="Spent" value={m(data.spentMinor)} unit={data.currency} />
             <StatTile label="Saved" value={m(data.savedMinor)} unit={data.currency} />
           </Stats>
