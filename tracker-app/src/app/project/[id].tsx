@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { DateTimePicker } from '@/components/ui/date-picker';
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
@@ -43,7 +43,9 @@ function Detail({ project: p }: { project: Project }) {
   const deleteCollection = useDeleteCollection();
   /** The due date picker: shown at the top while you choose a date for a milestone or a payment. */
   const [datePick, setDatePick] = useState<{ title: string; value: Date; onSave: (iso: string | null) => void } | null>(null);
+  const scroller = useRef<ScrollView>(null);
   const pickDate = (title: string, current: string | null, onSave: (iso: string | null) => void) => {
+    scroller.current?.scrollTo({ y: 0, animated: true }); // the panel is at the top
     const [y, m, d] = (current ?? '').split('-').map(Number);
     setDatePick({ title, value: current && y ? new Date(y, m! - 1, d) : new Date(), onSave });
   };
@@ -118,13 +120,16 @@ function Detail({ project: p }: { project: Project }) {
         (amount) => {
           const amountMinor = parseAmountToMinor(amount ?? '');
           if (!amountMinor) return Alert.alert('Enter an amount', 'For example 15000');
+          // Last step: the due date. "No date" adds it without one; Cancel drops the new payment.
+          const create = (milestoneId: string | null) =>
+            pickDate(`Due date · ${title}`, null, (dueOn) => addCollection.mutate({ title, amountMinor, currency: p.currency, milestoneId, dueOn }, { onError: onError('Could not add the payment') }));
           const pick = milestones.filter((m) => !m.done);
-          if (!pick.length) return addCollection.mutate({ title, amountMinor, currency: p.currency }, { onError: onError('Could not add the payment') });
+          if (!pick.length) return create(null);
           // Tie it to a milestone, or leave it loose
           const options = [...pick.map((m) => m.title), 'No milestone', 'Cancel'];
           ActionSheetIOS.showActionSheetWithOptions({ title: 'Milestone', options, cancelButtonIndex: options.length - 1, tintColor: colors.nile }, (i) => {
             if (i === options.length - 1) return;
-            addCollection.mutate({ title, amountMinor, currency: p.currency, milestoneId: pick[i]?.id ?? null }, { onError: onError('Could not add the payment') });
+            create(pick[i]?.id ?? null);
           });
         },
         'plain-text',
@@ -179,7 +184,7 @@ function Detail({ project: p }: { project: Project }) {
   }
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 24, paddingBottom: 48, gap: 20 }}>
+    <ScrollView ref={scroller} style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 24, paddingBottom: 48, gap: 20 }}>
       <Row between>
         <Button variant="ghost" onPress={() => router.back()}>
           Close
