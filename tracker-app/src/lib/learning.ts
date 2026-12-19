@@ -2,13 +2,14 @@
  * Learning for the iOS app: courses, study time and the weekly summary.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Course, CoursePatch, StudySessionInput } from '@life/domain';
+import type { Course, CourseInput, CoursePatch, StudySessionInput, StudySessionPatch } from '@life/domain';
 import { useApi } from './api';
 import { dashboardKey } from './dashboard';
 
 export const learningKeys = {
   all: ['learning'] as const,
   courses: ['learning', 'courses'] as const,
+  phases: ['learning', 'phases'] as const,
   summary: ['learning', 'summary'] as const,
   sessions: (courseId: string) => ['learning', 'sessions', courseId] as const,
 };
@@ -16,6 +17,11 @@ export const learningKeys = {
 export function useCourses() {
   const api = useApi();
   return useQuery({ queryKey: learningKeys.courses, queryFn: async () => (await api.courses.list()).items });
+}
+
+export function usePhases() {
+  const api = useApi();
+  return useQuery({ queryKey: learningKeys.phases, queryFn: async () => (await api.phases.list()).items });
 }
 
 export function useLearningSummary() {
@@ -76,4 +82,42 @@ export function useDeleteStudySession() {
   const api = useApi();
   const invalidate = useInvalidate();
   return useMutation({ mutationFn: (id: string) => api.studySessions.remove(id), onSettled: invalidate });
+}
+
+export function useCreateCourse() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: (input: CourseInput) => api.courses.create(input), onSettled: invalidate });
+}
+
+/** Deletes the course and the study time logged on it. */
+export function useDeleteCourse() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: (id: string) => api.courses.remove(id), onSettled: invalidate });
+}
+
+export function useCreatePhase() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: (name: string) => api.phases.create({ name }), onSettled: invalidate });
+}
+
+export function useRenamePhase() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: ({ phase, name }: { phase: number; name: string }) => api.phases.rename(phase, { name }), onSettled: invalidate });
+}
+
+/** Deletes the phase, its courses and their study time. */
+export function useDeletePhase() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: (phase: number) => api.phases.remove(phase), onSettled: invalidate });
+}
+
+export function useUpdateStudySession() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: StudySessionPatch }) => api.studySessions.update(id, patch), onSettled: invalidate });
 }

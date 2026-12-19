@@ -174,14 +174,26 @@ export function createApiClient(opts: ApiClientOptions) {
     courses: {
       list: () => get<T.List<T.Course>>("/courses"),
       get: (id: string) => get<T.Course>(`/courses/${id}`),
+      create: (input: T.CourseInput) => post<T.Course>("/courses", input),
       update: (id: string, input: T.CoursePatch) => patch<T.Course>(`/courses/${id}`, input),
+      /** Its study sessions go with it */
+      remove: (id: string) => del(`/courses/${id}`),
       /** Courses done, time this week against the goal, hours left, the course you are on */
       summary: () => get<T.LearningSummary>("/courses/summary"),
+    },
+    phases: {
+      list: () => get<T.List<T.Phase>>("/phases"),
+      /** Without a number it takes the next one */
+      create: (input: T.PhaseInput) => post<T.Phase>("/phases", input),
+      rename: (phase: number, input: T.PhasePatch) => patch<T.Phase>(`/phases/${phase}`, input),
+      /** Deletes its courses too */
+      remove: (phase: number) => del(`/phases/${phase}`),
     },
     studySessions: {
       list: (query?: T.StudySessionQuery) => get<T.List<T.StudySession>>("/study-sessions", query as Query),
       /** studiedOn defaults to today; a course not started moves to in progress */
       log: (input: T.StudySessionInput) => post<T.StudySession>("/study-sessions", input),
+      update: (id: string, input: T.StudySessionPatch) => patch<T.StudySession>(`/study-sessions/${id}`, input),
       remove: (id: string) => del(`/study-sessions/${id}`),
     },
 

@@ -654,19 +654,35 @@ export const course = z.object({
   notes: z.string().nullable(),
   minutesLogged: z.number().int(),
 });
-export const coursePatch = z.object({
+const courseFields = {
+  title: z.string().trim().min(1).max(200),
+  provider: z.string().trim().max(200).nullable().optional(),
+  platform: z.string().trim().max(100).nullable().optional(),
   status: z.enum(E.courseStatuses).optional(),
   notes: z.string().max(5000).nullable().optional(),
   url: z.url().max(500).nullable().optional(),
   hours: z.number().int().min(1).max(2000).nullable().optional(),
   sectionsDone: z.number().int().min(0).max(1000).nullable().optional(),
   sectionsTotal: z.number().int().min(1).max(1000).nullable().optional(),
-});
+};
+/** Everything about a course except its history. Moving to another phase puts it last there. */
+export const coursePatch = z.object({ ...courseFields, title: courseFields.title.optional(), phase: z.number().int().min(1).max(99).optional() });
+export const courseInput = z.object({ ...courseFields, phase: z.number().int().min(1).max(99) });
+/** A phase of the plan: a number and a name. It may have no courses yet. */
+export const phase = z.object({ phase: z.number().int(), name: z.string(), courseCount: z.number().int() });
+/** Without `phase` it takes the next number. */
+export const phaseInput = z.object({ name: z.string().trim().min(1).max(100), phase: z.number().int().min(1).max(99).optional() });
+export const phasePatch = z.object({ name: z.string().trim().min(1).max(100) });
 export const studySession = z.object({ id, courseId: id, minutes: z.number().int(), studiedOn: dateString, note: z.string().nullable() });
 export const studySessionInput = z.object({
   courseId: id,
   minutes: z.number().int().min(1).max(24 * 60),
   /** Defaults to today in your timezone */
+  studiedOn: dateString.optional(),
+  note: z.string().max(500).nullable().optional(),
+});
+export const studySessionPatch = z.object({
+  minutes: z.number().int().min(1).max(24 * 60).optional(),
   studiedOn: dateString.optional(),
   note: z.string().max(500).nullable().optional(),
 });
@@ -958,6 +974,11 @@ export type TaskInput = z.input<typeof taskInput>;
 export type TaskPatch = z.input<typeof taskPatch>;
 export type Course = z.infer<typeof course>;
 export type CoursePatch = z.input<typeof coursePatch>;
+export type CourseInput = z.input<typeof courseInput>;
+export type Phase = z.infer<typeof phase>;
+export type PhaseInput = z.input<typeof phaseInput>;
+export type PhasePatch = z.input<typeof phasePatch>;
+export type StudySessionPatch = z.input<typeof studySessionPatch>;
 export type StudySession = z.infer<typeof studySession>;
 export type StudySessionInput = z.input<typeof studySessionInput>;
 export type Job = z.infer<typeof job>;

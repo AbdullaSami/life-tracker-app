@@ -80,8 +80,8 @@ In development, http://localhost:3000/design-system shows every web component wi
 - **Tasks:** the dashboard board moves a task between To do, Doing and Done when you drag its card (or open it and
   change the status). The iPhone Tasks tab shows Today (with overdue), Upcoming and Projects. A task with no time is
   due "on that day" (stored as local midnight).
-- **Learning:** `npm run db:seed` adds the 17 courses from `dashboard/db/seed-data/courses.json` (the Software
-  Engineering Skills Comeback Plan sheet). Logging time on a course that has not started moves it to in progress.
+- **Learning:** add phases, then courses in them, on the Learning page or in the app; edit or delete any phase,
+  course or study session. Nothing is seeded. Logging time on a course that has not started moves it to in progress.
   The weekly goal is 6 hours (`settings.study_goal_minutes_per_week`).
 - **Work days:** days on a job's weekly schedule count as worked unless you mark them off, leave or holiday;
   freelance days count only when marked, with a note saying what they were for.

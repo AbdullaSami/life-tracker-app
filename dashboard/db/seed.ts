@@ -2,11 +2,8 @@
  * Starting data. Safe to run more than once: it only inserts what is missing.
  *   npm run db:seed   (reads DATABASE_URL from .env.local)
  *
- * Courses come from db/seed-data/courses.json when that file exists
- * (the 17 courses of the Software Engineering Skills Comeback Plan sheet:
- * [{ phase, phaseName, title, provider?, platform?, hours?, url? }]).
+ * Courses are not seeded: add your phases and courses on the Learning page.
  */
-import { existsSync, readFileSync } from "node:fs";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import { CA_EGYPT_RULES, CIB_RULES } from "@life/sms-parser";
@@ -21,7 +18,7 @@ let db: SeedDb;
 const openDb = async (): Promise<SeedDb> =>
   url.startsWith("pglite:") ? openPglite(url.slice("pglite:".length)) : (drizzle(neon(url), { schema, casing: "snake_case" }) as unknown as SeedDb);
 
-async function count(table: typeof schema.categories | typeof schema.jobs | typeof schema.banks | typeof schema.courses) {
+async function count(table: typeof schema.categories | typeof schema.jobs | typeof schema.banks) {
   const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(table);
   return row?.n ?? 0;
 }
@@ -96,20 +93,6 @@ async function main() {
   if (accountCount === 0) {
     await db.insert(schema.accounts).values({ name: "Cash", kind: "cash", currency: "EGP" });
     console.log("Added a Cash account");
-  }
-
-  const coursesFile = new URL("./seed-data/courses.json", import.meta.url);
-  if ((await count(schema.courses)) === 0 && existsSync(coursesFile)) {
-    const rows = JSON.parse(readFileSync(coursesFile, "utf8")) as { phase: number; phaseName: string; title: string; provider?: string; platform?: string; hours?: number; url?: string }[];
-    const position = new Map<number, number>();
-    await db.insert(schema.courses).values(
-      rows.map((r) => {
-        const p = (position.get(r.phase) ?? 0) + 1;
-        position.set(r.phase, p);
-        return { phase: r.phase, phaseName: r.phaseName, position: p, title: r.title, provider: r.provider ?? null, platform: r.platform ?? null, hours: r.hours ?? null, url: r.url ?? null };
-      }),
-    );
-    console.log(`Added ${rows.length} courses`);
   }
 
   console.log("Seed done");

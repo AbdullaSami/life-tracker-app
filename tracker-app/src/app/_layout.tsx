@@ -87,6 +87,7 @@ function RootStack() {
           <Stack.Screen name="reminder/new" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
           <Stack.Screen name="subscription/[id]" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
           <Stack.Screen name="subscription/edit" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
+          <Stack.Screen name="course/new" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
           <Stack.Screen name="course/[id]" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
         </Stack.Protected>
         <Stack.Protected guard={!isSignedIn}>

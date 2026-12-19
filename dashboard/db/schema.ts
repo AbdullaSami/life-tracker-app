@@ -408,6 +408,13 @@ export const tasks = pgTable(
 );
 
 // ---------- Learning ----------
+/** A phase of the learning plan. It can exist before it has a course; courses refer to it by number. */
+export const coursePhases = pgTable("course_phases", {
+  phase: smallint("phase").primaryKey(),
+  name: text("name").notNull(),
+  createdAt: createdAt(),
+});
+
 export const courses = pgTable(
   "courses",
   {

@@ -2,8 +2,8 @@ import { Suspense } from "react";
 import { io } from "next/cache";
 import { formatMinutes } from "@life/domain";
 import { PageHeader, ProgressBar, StatTile } from "@/components/ui";
-import { learningSummary, listCourses } from "@/lib/learning";
-import { CourseTables, LearningProvider, LogStudyButton } from "./learning-client";
+import { learningSummary, listCourses, listPhases } from "@/lib/learning";
+import { CourseTables, LearningActions, LearningProvider } from "./learning-client";
 
 export const metadata = { title: "Learning" };
 
@@ -17,15 +17,18 @@ export default function LearningPage() {
 
 async function Learning() {
   await io(); // "this week" depends on today
-  const [courses, s] = await Promise.all([listCourses(), learningSummary()]);
+  const [courses, phases, s] = await Promise.all([listCourses(), listPhases(), learningSummary()]);
   const goal = s.goalMinutesPerWeek;
   return (
-    <LearningProvider courses={courses} currentId={s.current?.id ?? null} today={s.today}>
-      <PageHeader kicker="Learning" title="Software engineering skills comeback plan" actions={<LogStudyButton />} />
+    <LearningProvider courses={courses} phases={phases} currentId={s.current?.id ?? null} today={s.today}>
+      <PageHeader kicker="Learning" title="Software engineering skills comeback plan" actions={<LearningActions />} />
       {courses.length === 0 ? (
-        <div className="panel">
-          <p className="t-body">No courses yet. Run <code>npm run db:seed</code>: it adds the 17 courses from db/seed-data/courses.json.</p>
-        </div>
+        <>
+          <div className="panel">
+            <p className="t-body">{phases.length ? "No courses yet. Add one to a phase below." : "Nothing here yet. Add a phase, then the courses in it."}</p>
+          </div>
+          <CourseTables />
+        </>
       ) : (
         <>
           <div className="stats" style={{ gridTemplateColumns: "repeat(4, 1fr)" }}>
