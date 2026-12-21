@@ -94,7 +94,8 @@ curl -X POST https://life-tracker-nine-smoky.vercel.app/api/v1/agent/projects \
 
 The dashboard speaks plain HTTPS with an API key, so any agent that can call a URL works: give it the base URL, the
 `X-Api-Key` header and the prompt below (Claude with a web or code tool, a script, Zapier, n8n). The Settings key
-screen produces this brief for you. There is no OAuth or MCP connector; if you want one, say so.
+screen produces this brief for you. For Claude, the MCP connector signs in with your Clerk account instead of a key:
+see [mcp-connector.md](mcp-connector.md).
 
 ## Prompt for the agent
 

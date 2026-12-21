@@ -148,7 +148,7 @@ Settings → General → VPN & Device Management.
 
 Projects have a budget and an income, milestones, and payments (collections) that land in the account you choose,
 or that you mark from an incoming bank message ("Project payment" on the transaction). Daily tasks are kept apart
-from project tasks. An agent can plan your days through the API: see [docs/agent-api.md](docs/agent-api.md).
+from project tasks. An agent can plan your days through the API: see [docs/agent-api.md](docs/agent-api.md). Claude can also connect as an MCP connector: see [docs/mcp-connector.md](docs/mcp-connector.md).
 
 ## iPhone Shortcuts
 
