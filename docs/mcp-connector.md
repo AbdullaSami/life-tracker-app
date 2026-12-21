@@ -31,9 +31,11 @@ balances, transactions or client links. Writes are limited to 30 a minute.
 
 ## Set up
 
-**Clerk dashboard.** Configure → OAuth applications → Settings: turn on **Include Audience** (`aud` claim), **Allow
-public clients**, and **Dynamic client registration** if your plan shows it. OAuth applications must be included in
-your Clerk plan.
+**Clerk dashboard**, in the instance whose keys the dashboard uses (a `pk_test_` key is the Development instance,
+on `*.clerk.accounts.dev`): Agents → MCP servers → Add MCP server. MCP URL: exactly `MCP_RESOURCE_URL`. Tick **Allow
+public clients to connect**, then Add server. Adding the first server turns on the `aud` claim; if the instance
+already had one, turn on **Include Audience** under OAuth applications → Settings. The protected resource metadata
+names the issuer from `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, so nothing about the instance is hardcoded.
 
 **Vercel environment variables** (Production, and Development for local tests):
 

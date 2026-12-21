@@ -158,6 +158,7 @@ describe("write limit", () => {
 describe("the /api/mcp route", () => {
   const config = { resourceUrl: "https://life.example.com/api/mcp", ownerUserId: "user_owner" };
   const audiences: unknown[] = [];
+  const tokenKinds: unknown[] = [];
   const authFor = (userId: string) => ({
     isAuthenticated: true,
     tokenType: "oauth_token",
@@ -168,14 +169,28 @@ describe("the /api/mcp route", () => {
     scopes: ["profile", "email"],
     getToken: async () => null,
   });
-  /** Stands in for Clerk: "owner-token" is the owner's, "other-token" another user's, anything else is rejected. */
+  /**
+   * Stands in for Clerk's Backend API, which checks signature, issuer, expiry, token type and audience. Each token
+   * name says what it is; the audience check compares the token's `aud` with the audience the route asked for.
+   */
+  const tokens: Record<string, { userId: string; aud: string; type?: "session_token"; expired?: boolean }> = {
+    "owner-token": { userId: "user_owner", aud: config.resourceUrl },
+    "other-token": { userId: "user_other", aud: config.resourceUrl },
+    "wrong-audience-token": { userId: "user_owner", aud: "https://other.example.com/api/mcp" },
+    "expired-token": { userId: "user_owner", aud: config.resourceUrl, expired: true },
+    "session-token": { userId: "user_owner", aud: config.resourceUrl, type: "session_token" },
+  };
+  const rejected = (reason: string) => ({ isAuthenticated: false, reason, message: `Clerk rejected the token (${reason})` });
   const clerkClient = {
-    authenticateRequest: async (req: Request, opts: { audience?: unknown }) => {
+    authenticateRequest: async (req: Request, opts: { audience?: string | string[]; acceptsToken?: unknown }) => {
       audiences.push(opts.audience);
-      const token = req.headers.get("authorization")?.replace(/^Bearer /, "");
-      if (token === "owner-token") return { isAuthenticated: true, toAuth: () => authFor("user_owner") };
-      if (token === "other-token") return { isAuthenticated: true, toAuth: () => authFor("user_other") };
-      return { isAuthenticated: false, reason: "token-invalid", message: "Invalid token" };
+      tokenKinds.push(opts.acceptsToken);
+      const t = tokens[req.headers.get("authorization")?.replace(/^Bearer /, "") ?? ""];
+      if (!t) return rejected("token-invalid");
+      if (t.type === "session_token" && opts.acceptsToken === "oauth_token") return rejected("token-type-mismatch");
+      if (t.expired) return rejected("token-expired");
+      if (![opts.audience].flat().includes(t.aud)) return rejected("token-invalid-audience");
+      return { isAuthenticated: true, toAuth: () => authFor(t.userId) };
     },
   };
   const route = createMcpRoute(config, { clerkClient: clerkClient as never });
@@ -207,6 +222,16 @@ describe("the /api/mcp route", () => {
     expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, "bad-token")).status).toBe(401);
   });
 
+  it("answers an expired, wrong-audience or session token with an invalid_token challenge", async () => {
+    for (const token of ["expired-token", "wrong-audience-token", "session-token"]) {
+      const res = await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, token);
+      expect(res.status, token).toBe(401);
+      expect(res.headers.get("www-authenticate"), token).toContain('error="invalid_token"');
+      expect(res.headers.get("www-authenticate"), token).toContain("resource_metadata=");
+    }
+    expect(new Set(tokenKinds)).toEqual(new Set(["oauth_token"]));
+  });
+
   it("refuses a token of another Clerk user", async () => {
     const res = await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, "other-token");
     expect(res.status).toBe(403);
@@ -219,6 +244,19 @@ describe("the /api/mcp route", () => {
     const ctx = await answer(await rpc({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "get_planning_context", arguments: {} } }, "owner-token"));
     expect(ctx.result.content[0].text).toContain("Today is");
     expect(ctx.result.content[0].text).not.toContain(shareToken);
+  });
+
+  it("serves repeated and concurrent calls, a fresh server each time", async () => {
+    const calls = Array.from({ length: 12 }, (_, i) =>
+      rpc({ jsonrpc: "2.0", id: i, method: "tools/call", params: { name: i % 2 ? "list_projects" : "get_planning_context", arguments: {} } }, "owner-token").then(answer),
+    );
+    const results = await Promise.all(calls);
+    results.forEach((r, i) => {
+      expect(r.id).toBe(i);
+      expect(r.result.isError).toBeFalsy();
+      expect(r.result.content[0].text).toMatch(i % 2 ? /projects\./ : /^Today is/);
+    });
+    for (let i = 0; i < 3; i++) expect((await answer(await rpc({ jsonrpc: "2.0", id: 100 + i, method: "tools/list" }, "owner-token"))).result.tools).toHaveLength(6);
   });
 
   it("only trusts auth info Clerk verified", () => {
