@@ -23,7 +23,7 @@ const cashMoves: { value: Mode; label: string }[] = [
 ];
 
 /** Add or edit a transaction, or confirm a bank message from the review inbox. Three taps for a cash expense: amount, category, Save. */
-export function TransactionForm({ tx, review }: { tx?: Transaction; review?: SmsMessage }) {
+export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?: Transaction; review?: SmsMessage; presetMove?: 'deposit' | 'withdraw'; presetBankId?: string }) {
   const s0 = review?.suggestion ?? undefined;
   const resolve = useResolveReview();
   const accounts = useAccounts();
@@ -36,10 +36,10 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
   const s = useStyles();
 
   const active = (accounts.data ?? []).filter((a) => !a.archived || a.id === tx?.accountId);
-  const [mode, setMode] = useState<Mode>(tx?.direction ?? s0?.direction ?? 'out');
+  const [mode, setMode] = useState<Mode>(presetMove ?? tx?.direction ?? s0?.direction ?? 'out');
   const cashMove = mode === 'deposit' || mode === 'withdraw' ? mode : null;
   const direction: Direction = cashMove ? 'transfer' : (mode as Direction);
-  const [bankId, setBankId] = useState<string | undefined>(undefined);
+  const [bankId, setBankId] = useState<string | undefined>(presetBankId);
   const [amount, setAmount] = useState(tx ? String(tx.amountMinor / 100) : s0?.amountMinor ? String(s0.amountMinor / 100) : '');
   const [accountId, setAccountId] = useState<string | undefined>(tx?.accountId ?? s0?.accountId);
   const [toAccountId, setToAccountId] = useState<string | undefined>(tx?.transferAccountId ?? undefined);

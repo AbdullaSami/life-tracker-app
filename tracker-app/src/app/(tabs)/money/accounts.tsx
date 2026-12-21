@@ -1,7 +1,7 @@
-import { RefreshControl } from 'react-native';
-import { Stack } from 'expo-router';
+import { RefreshControl, View } from 'react-native';
+import { Stack, router } from 'expo-router';
 import { formatMoney, type Account } from '@life/domain';
-import { Empty, Panel, Screen, Section, StatTile, Stats, Text } from '@/components/ui';
+import { Button, Empty, Panel, Screen, Section, StatTile, Stats, Text } from '@/components/ui';
 import { AccountRow, totalsByCurrency } from '@/components/money/account-row';
 import { BalanceToggle } from '@/components/money/balance-toggle';
 import { useHideBalances } from '@/lib/preferences';
@@ -28,6 +28,8 @@ export default function AccountsScreen() {
     { title: 'Cash and wallets', accounts: active.filter((a) => !a.bankId) },
   ].filter((g) => g.accounts.length > 0);
   const totals = totalsByCurrency(active);
+  // Deposit and withdraw move money to and from the cash account
+  const hasCash = active.some((a) => a.kind === 'cash');
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={accounts.isRefetching} onRefresh={() => void Promise.all([accounts.refetch(), banks.refetch()])} />}>
@@ -47,7 +49,19 @@ export default function AccountsScreen() {
             <Section key={g.title} title={g.title}>
               <Panel list>
                 {g.accounts.map((a) => (
-                  <AccountRow key={a.id} account={a} banks={banks.data} hidden={hideBalances} />
+                  <View key={a.id}>
+                    <AccountRow account={a} banks={banks.data} hidden={hideBalances} />
+                    {a.kind !== 'cash' && hasCash ? (
+                      <View style={{ flexDirection: 'row', gap: 8, paddingBottom: 10 }}>
+                        <Button size="sm" onPress={() => router.push({ pathname: '/transaction/new', params: { move: 'deposit', bankId: a.id } })}>
+                          Deposit
+                        </Button>
+                        <Button size="sm" onPress={() => router.push({ pathname: '/transaction/new', params: { move: 'withdraw', bankId: a.id } })}>
+                          Withdraw
+                        </Button>
+                      </View>
+                    ) : null}
+                  </View>
                 ))}
               </Panel>
             </Section>
