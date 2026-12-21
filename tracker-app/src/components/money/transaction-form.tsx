@@ -10,10 +10,16 @@ import { useResolveReview } from '@/lib/review';
 import { useOpenCollections, useProjects } from '@/lib/tasks';
 import { makeStyles, textStyles, useTheme } from '@/theme';
 
-const directions: { value: Direction; label: string }[] = [
+/** Deposit and withdraw are transfers between a bank account and your cash account. */
+type Mode = Direction | 'deposit' | 'withdraw';
+const directions: { value: Mode; label: string }[] = [
   { value: 'out', label: 'Expense' },
   { value: 'in', label: 'Income' },
   { value: 'transfer', label: 'Transfer' },
+];
+const cashMoves: { value: Mode; label: string }[] = [
+  { value: 'deposit', label: 'Deposit' },
+  { value: 'withdraw', label: 'Withdraw' },
 ];
 
 /** Add or edit a transaction, or confirm a bank message from the review inbox. Three taps for a cash expense: amount, category, Save. */
@@ -30,7 +36,10 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
   const s = useStyles();
 
   const active = (accounts.data ?? []).filter((a) => !a.archived || a.id === tx?.accountId);
-  const [direction, setDirection] = useState<Direction>(tx?.direction ?? s0?.direction ?? 'out');
+  const [mode, setMode] = useState<Mode>(tx?.direction ?? s0?.direction ?? 'out');
+  const cashMove = mode === 'deposit' || mode === 'withdraw' ? mode : null;
+  const direction: Direction = cashMove ? 'transfer' : (mode as Direction);
+  const [bankId, setBankId] = useState<string | undefined>(undefined);
   const [amount, setAmount] = useState(tx ? String(tx.amountMinor / 100) : s0?.amountMinor ? String(s0.amountMinor / 100) : '');
   const [accountId, setAccountId] = useState<string | undefined>(tx?.accountId ?? s0?.accountId);
   const [toAccountId, setToAccountId] = useState<string | undefined>(tx?.transferAccountId ?? undefined);
@@ -49,13 +58,15 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
   const payment = allPayments.find((c) => c.id === collectionId);
 
   // Default account: the cash account, else the first one
-  const account = active.find((a) => a.id === accountId) ?? active.find((a) => a.kind === 'cash') ?? active[0];
+  const bankAccounts = active.filter((a) => a.kind !== 'cash');
+  const bank = bankAccounts.find((a) => a.id === bankId) ?? bankAccounts[0];
+  const account = cashMove ? bank : (active.find((a) => a.id === accountId) ?? active.find((a) => a.kind === 'cash') ?? active[0]);
   const toAccount = active.find((a) => a.id === toAccountId);
   const kind = direction === 'in' ? 'income' : 'expense';
   const cats = (categories.data ?? []).filter((c) => c.kind === kind);
 
-  function pickAccount(title: string, exclude: string | undefined, set: (id: string) => void) {
-    const options = active.filter((a) => a.id !== exclude);
+  function pickAccount(title: string, exclude: string | undefined, set: (id: string) => void, only = active) {
+    const options = only.filter((a) => a.id !== exclude);
     ActionSheetIOS.showActionSheetWithOptions({ title, options: [...options.map((a) => accountLabel(a, banks)), 'Cancel'], cancelButtonIndex: options.length }, (i) => {
       const a = options[i];
       if (a) set(a.id);
@@ -95,18 +106,24 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
     const amountMinor = parseAmountToMinor(amount);
     if (!amountMinor) return Alert.alert('Enter an amount', 'For example 65 or 1,250.50');
     if (!account) return Alert.alert('Add an account first', 'Add one on the dashboard under Banks and accounts.');
-    const dir: Direction = asWithdrawal ? 'transfer' : direction;
-    const to = asWithdrawal ? cashAccount : toAccount;
+    const dir: Direction = asWithdrawal || cashMove ? 'transfer' : direction;
+    let from = account;
+    let to = asWithdrawal ? cashAccount : toAccount;
+    if (cashMove) {
+      // Deposit: cash goes into the bank account. Withdraw: cash comes out of it.
+      if (!cashAccount) return Alert.alert('Add a cash account first');
+      [from, to] = cashMove === 'deposit' ? [cashAccount, bank!] : [bank!, cashAccount];
+    }
     if (dir === 'transfer' && !to) return Alert.alert('Pick the account the money goes to');
     const input = {
       direction: dir,
       amountMinor,
-      accountId: account.id,
+      accountId: from.id,
       transferAccountId: dir === 'transfer' ? to!.id : null,
       categoryId: dir === 'transfer' ? null : categoryId,
       occurredAt: when.toISOString(),
       merchant: dir === 'transfer' ? null : merchant.trim() || null,
-      note: note.trim() || (asWithdrawal ? 'Cash withdrawal' : null) || null,
+      note: note.trim() || (asWithdrawal || cashMove === 'withdraw' ? 'Cash withdrawal' : cashMove === 'deposit' ? 'Cash deposit' : null) || null,
       projectId: dir === 'transfer' ? null : projectId,
       collectionId: dir === 'in' ? collectionId : null,
     };
@@ -133,7 +150,7 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
     ]);
   }
 
-  const saveLabel = review ? 'Confirm and save' : tx ? 'Save changes' : direction === 'in' ? 'Save income' : direction === 'transfer' ? 'Save transfer' : 'Save expense';
+  const saveLabel = review ? 'Confirm and save' : tx ? 'Save changes' : direction === 'in' ? 'Save income' : cashMove === 'deposit' ? 'Save deposit' : cashMove === 'withdraw' ? 'Save withdrawal' : direction === 'transfer' ? 'Save transfer' : 'Save expense';
 
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -156,7 +173,7 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
           </Text>
         ) : null}
 
-        <Segmented label="Type" value={direction} onChange={setDirection} options={directions} />
+        <Segmented label="Type" value={mode} onChange={setMode} options={tx ? directions : [...directions, ...cashMoves]} />
 
         <View style={s.amount}>
           <TextInput
@@ -187,8 +204,12 @@ export function TransactionForm({ tx, review }: { tx?: Transaction; review?: Sms
         ) : null}
 
         <Panel list>
-          <SheetRow label={direction === 'transfer' ? 'From' : 'Account'} value={accountLabel(account, banks)} onPress={() => pickAccount('Account', undefined, setAccountId)} />
-          {direction === 'transfer' ? (
+          {cashMove ? (
+            <SheetRow label="Bank account" value={accountLabel(bank, banks)} onPress={() => pickAccount('Bank account', undefined, setBankId, bankAccounts)} />
+          ) : (
+            <SheetRow label={direction === 'transfer' ? 'From' : 'Account'} value={accountLabel(account, banks)} onPress={() => pickAccount('Account', undefined, setAccountId)} />
+          )}
+          {direction === 'transfer' && !cashMove ? (
             <SheetRow label="To" value={toAccount ? accountLabel(toAccount, banks) : 'Choose'} onPress={() => pickAccount('To account', account?.id, setToAccountId)} />
           ) : null}
           <View style={s.row}>

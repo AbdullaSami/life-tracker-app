@@ -1,8 +1,32 @@
 "use client";
 
-import { createContext, useContext, useState, useTransition, type ReactNode } from "react";
-import { formatMoney, fromLocalInput, parseAmountToMinor, toLocalInput, type Category, type Collection, type Direction, type Project, type Transaction } from "@life/domain";
-import { Button, Drawer, Field, Input, Segmented, Select, Textarea } from "@/components/ui";
+import {
+  createContext,
+  useContext,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
+import {
+  formatMoney,
+  fromLocalInput,
+  parseAmountToMinor,
+  toLocalInput,
+  type Category,
+  type Collection,
+  type Direction,
+  type Project,
+  type Transaction,
+} from "@life/domain";
+import {
+  Button,
+  Drawer,
+  Field,
+  Input,
+  Segmented,
+  Select,
+  Textarea,
+} from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
 import { deleteTransactionAction, saveTransactionAction } from "./actions";
 
@@ -20,13 +44,35 @@ interface Lookups {
 }
 
 /** Holds the add/edit drawer for the Money page. Any child can call useTransactionEditor().open(tx). */
-export function TransactionEditorProvider({ children, ...lookups }: Lookups & { children: ReactNode }) {
-  const [state, setState] = useState<{ open: boolean; tx?: Transaction; key: number }>({ open: false, key: 0 });
+export function TransactionEditorProvider({
+  children,
+  ...lookups
+}: Lookups & { children: ReactNode }) {
+  const [state, setState] = useState<{
+    open: boolean;
+    tx?: Transaction;
+    key: number;
+  }>({ open: false, key: 0 });
   return (
-    <EditorContext.Provider value={{ open: (tx) => setState((s) => ({ open: true, tx, key: s.key + 1 })) }}>
+    <EditorContext.Provider
+      value={{
+        open: (tx) => setState((s) => ({ open: true, tx, key: s.key + 1 })),
+      }}
+    >
       {children}
-      <Drawer open={state.open} onClose={() => setState((s) => ({ ...s, open: false }))} title={state.tx ? "Edit transaction" : "Add transaction"}>
-        {state.open && <TransactionForm key={state.key} tx={state.tx} {...lookups} onDone={() => setState((s) => ({ ...s, open: false }))} />}
+      <Drawer
+        open={state.open}
+        onClose={() => setState((s) => ({ ...s, open: false }))}
+        title={state.tx ? "Edit transaction" : "Add transaction"}
+      >
+        {state.open && (
+          <TransactionForm
+            key={state.key}
+            tx={state.tx}
+            {...lookups}
+            onDone={() => setState((s) => ({ ...s, open: false }))}
+          />
+        )}
       </Drawer>
     </EditorContext.Provider>
   );
@@ -41,55 +87,108 @@ export function AddTransactionButton() {
   );
 }
 
-const directionOptions: { value: Direction; label: string }[] = [
+/** Deposit and withdraw are transfers between a bank account and your cash account, so they have their own buttons. */
+type Mode = Direction | "deposit" | "withdraw";
+const directionOptions: { value: Mode; label: string }[] = [
   { value: "out", label: "Expense" },
   { value: "in", label: "Income" },
   { value: "transfer", label: "Transfer" },
 ];
+const cashMoveOptions: { value: Mode; label: string }[] = [
+  { value: "deposit", label: "Deposit" },
+  { value: "withdraw", label: "Withdraw" },
+];
 
-function TransactionForm({ tx, accounts, categories, timezone, projects = [], payments = [], onDone }: Lookups & { tx?: Transaction; onDone: () => void }) {
-  const active = accounts.filter((a) => !a.archived || a.id === tx?.accountId || a.id === tx?.transferAccountId);
-  const [direction, setDirection] = useState<Direction>(tx?.direction ?? "out");
+function TransactionForm({
+  tx,
+  accounts,
+  categories,
+  timezone,
+  projects = [],
+  payments = [],
+  onDone,
+}: Lookups & { tx?: Transaction; onDone: () => void }) {
+  const active = accounts.filter(
+    (a) =>
+      !a.archived || a.id === tx?.accountId || a.id === tx?.transferAccountId,
+  );
+  const [mode, setMode] = useState<Mode>(tx?.direction ?? "out");
+  const cashMove = mode === "deposit" || mode === "withdraw" ? mode : null;
+  const direction: Direction = cashMove ? "transfer" : (mode as Direction);
+  const bankAccounts = active.filter((a) => a.kind !== "cash");
+  const [bankId, setBankId] = useState(bankAccounts[0]?.id ?? "");
   const [amount, setAmount] = useState(tx ? String(tx.amountMinor / 100) : "");
-  const [accountId, setAccountId] = useState(tx?.accountId ?? active.find((a) => a.kind === "cash")?.id ?? active[0]?.id ?? "");
+  const [accountId, setAccountId] = useState(
+    tx?.accountId ??
+      active.find((a) => a.kind === "cash")?.id ??
+      active[0]?.id ??
+      "",
+  );
   const [toAccountId, setToAccountId] = useState(tx?.transferAccountId ?? "");
   const [categoryId, setCategoryId] = useState(tx?.categoryId ?? "");
-  const [when, setWhen] = useState(toLocalInput(tx?.occurredAt ?? new Date().toISOString(), timezone));
+  const [when, setWhen] = useState(
+    toLocalInput(tx?.occurredAt ?? new Date().toISOString(), timezone),
+  );
   const [merchant, setMerchant] = useState(tx?.merchant ?? "");
   const [note, setNote] = useState(tx?.note ?? "");
   const [projectId, setProjectId] = useState(tx?.projectId ?? "");
   const [paymentId, setPaymentId] = useState("");
   // With a project picked, only its payments are offered
-  const shownPayments = projectId ? payments.filter((p) => p.projectId === projectId) : payments;
+  const shownPayments = projectId
+    ? payments.filter((p) => p.projectId === projectId)
+    : payments;
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   const kind = direction === "in" ? "income" : "expense";
-  const cats = categories.filter((c) => c.kind === kind && (!c.archived || c.id === categoryId));
-  const account = active.find((a) => a.id === accountId);
+  const cats = categories.filter(
+    (c) => c.kind === kind && (!c.archived || c.id === categoryId),
+  );
+  const account = cashMove ? bankAccounts.find((a) => a.id === bankId) : active.find((a) => a.id === accountId);
 
   // A bank message about an ATM withdrawal: the money moved to your cash account, it was not spent.
   const cashAccount = active.find((a) => a.kind === "cash");
-  const canMarkWithdrawal = direction === "out" && !!cashAccount && account?.kind !== "cash" && tx?.source === "sms";
+  const canMarkWithdrawal =
+    direction === "out" &&
+    !!cashAccount &&
+    account?.kind !== "cash" &&
+    tx?.source === "sms";
 
   function save(asWithdrawal = false) {
     const amountMinor = parseAmountToMinor(amount);
     if (!amountMinor) return setError("Enter an amount, like 65 or 1,250.50");
-    if (!accountId) return setError("Pick an account");
-    const dir: Direction = asWithdrawal ? "transfer" : direction;
-    const to = asWithdrawal ? (cashAccount?.id ?? "") : toAccountId;
-    if (dir === "transfer" && !to) return setError("Pick the account the money goes to");
+    let from = accountId;
+    let to = asWithdrawal ? (cashAccount?.id ?? "") : toAccountId;
+    if (cashMove) {
+      // Deposit: cash goes into the bank account. Withdraw: cash comes out of it.
+      if (!cashAccount) return setError("Add a cash account first");
+      if (!bankId) return setError("Pick the bank account");
+      [from, to] =
+        cashMove === "deposit"
+          ? [cashAccount.id, bankId]
+          : [bankId, cashAccount.id];
+    }
+    if (!from) return setError("Pick an account");
+    const dir: Direction = asWithdrawal || cashMove ? "transfer" : direction;
+    if (dir === "transfer" && !to)
+      return setError("Pick the account the money goes to");
     setError(null);
     start(async () => {
       const res = await saveTransactionAction(tx?.id ?? null, {
         direction: dir,
         amountMinor,
-        accountId,
+        accountId: from,
         transferAccountId: dir === "transfer" ? to : null,
         categoryId: dir === "transfer" ? null : categoryId || null,
         occurredAt: fromLocalInput(when, timezone),
         merchant: dir === "transfer" ? null : merchant || null,
-        note: note || (asWithdrawal ? "Cash withdrawal" : null),
+        note:
+          note ||
+          (asWithdrawal || cashMove === "withdraw"
+            ? "Cash withdrawal"
+            : cashMove === "deposit"
+              ? "Cash deposit"
+              : null),
         projectId: dir === "transfer" ? null : projectId || null,
         collectionId: dir === "in" && paymentId ? paymentId : null,
       });
@@ -99,7 +198,13 @@ function TransactionForm({ tx, accounts, categories, timezone, projects = [], pa
   }
 
   function remove() {
-    if (!tx || !confirm(`Delete ${tx.merchant ?? "this transaction"} (${formatMoney(tx.amountMinor, tx.currency)})?`)) return;
+    if (
+      !tx ||
+      !confirm(
+        `Delete ${tx.merchant ?? "this transaction"} (${formatMoney(tx.amountMinor, tx.currency)})?`,
+      )
+    )
+      return;
     start(async () => {
       const res = await deleteTransactionAction(tx.id);
       if (res.ok) onDone();
@@ -115,15 +220,44 @@ function TransactionForm({ tx, accounts, categories, timezone, projects = [], pa
         save();
       }}
     >
-      <Segmented label="Type" value={direction} onChange={setDirection} options={directionOptions} />
+      <Segmented
+        label="Type"
+        value={mode}
+        onChange={setMode}
+        options={
+          tx ? directionOptions : [...directionOptions, ...cashMoveOptions]
+        }
+      />
       <Field label={`Amount (${account?.currency ?? "EGP"})`}>
-        {(id) => <Input id={id} className="amount-field" inputMode="decimal" autoFocus={!tx} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" required />}
+        {(id) => (
+          <Input
+            id={id}
+            className="amount-field"
+            inputMode="decimal"
+            autoFocus={!tx}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="0"
+            required
+          />
+        )}
       </Field>
-      <div className="field-row">
-        <Field label={direction === "transfer" ? "From" : "Account"}>
+      {cashMove ? (
+        <Field
+          label="Bank account"
+          hint={
+            cashMove === "deposit"
+              ? "Cash goes into this account"
+              : "Cash comes out of this account into your cash account"
+          }
+        >
           {(id) => (
-            <Select id={id} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-              {active.map((a) => (
+            <Select
+              id={id}
+              value={bankId}
+              onChange={(e) => setBankId(e.target.value)}
+            >
+              {bankAccounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.label}
                 </option>
@@ -131,48 +265,94 @@ function TransactionForm({ tx, accounts, categories, timezone, projects = [], pa
             </Select>
           )}
         </Field>
-        {direction === "transfer" ? (
-          <Field label="To">
+      ) : (
+        <div className="field-row">
+          <Field label={direction === "transfer" ? "From" : "Account"}>
             {(id) => (
-              <Select id={id} value={toAccountId} onChange={(e) => setToAccountId(e.target.value)}>
-                <option value="">Choose…</option>
-                {active
-                  .filter((a) => a.id !== accountId)
-                  .map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.label}
-                    </option>
-                  ))}
-              </Select>
-            )}
-          </Field>
-        ) : (
-          <Field label="Category">
-            {(id) => (
-              <Select id={id} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                <option value="">No category</option>
-                {cats.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
+              <Select
+                id={id}
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+              >
+                {active.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.label}
                   </option>
                 ))}
               </Select>
             )}
           </Field>
-        )}
-      </div>
+          {direction === "transfer" ? (
+            <Field label="To">
+              {(id) => (
+                <Select
+                  id={id}
+                  value={toAccountId}
+                  onChange={(e) => setToAccountId(e.target.value)}
+                >
+                  <option value="">Choose…</option>
+                  {active
+                    .filter((a) => a.id !== accountId)
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
+                </Select>
+              )}
+            </Field>
+          ) : (
+            <Field label="Category">
+              {(id) => (
+                <Select
+                  id={id}
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
+                >
+                  <option value="">No category</option>
+                  {cats.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+        </div>
+      )}
       {direction !== "transfer" && projects.length > 0 && (
-        <Field label="Project" hint={direction === "out" ? "Counts against the project's budget" : "The project this money is for"}>
+        <Field
+          label="Project"
+          hint={
+            direction === "out"
+              ? "Counts against the project's budget"
+              : "The project this money is for"
+          }
+        >
           {(id) => (
-            <Select id={id} value={projectId} onChange={(e) => {
+            <Select
+              id={id}
+              value={projectId}
+              onChange={(e) => {
                 setProjectId(e.target.value);
                 // A payment belongs to one project: drop it when you switch to another
-                if (paymentId && payments.find((p) => p.id === paymentId)?.projectId !== e.target.value) setPaymentId("");
+                if (
+                  paymentId &&
+                  payments.find((p) => p.id === paymentId)?.projectId !==
+                    e.target.value
+                )
+                  setPaymentId("");
               }}
             >
               <option value="">No project</option>
               {projects
-                .filter((p) => p.status === "active" || p.status === "on_hold" || p.id === tx?.projectId)
+                .filter(
+                  (p) =>
+                    p.status === "active" ||
+                    p.status === "on_hold" ||
+                    p.id === tx?.projectId,
+                )
                 .map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -183,7 +363,10 @@ function TransactionForm({ tx, accounts, categories, timezone, projects = [], pa
         </Field>
       )}
       {direction === "in" && shownPayments.length > 0 && (
-        <Field label="Project payment" hint="Marks the payment collected, and the milestone done once all its payments are in">
+        <Field
+          label="Project payment"
+          hint="Marks the payment collected, and the milestone done once all its payments are in"
+        >
           {(id) => (
             <Select
               id={id}
@@ -204,13 +387,41 @@ function TransactionForm({ tx, accounts, categories, timezone, projects = [], pa
           )}
         </Field>
       )}
-      <Field label="Date and time">{(id) => <Input id={id} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} required />}</Field>
+      <Field label="Date and time">
+        {(id) => (
+          <Input
+            id={id}
+            type="datetime-local"
+            value={when}
+            onChange={(e) => setWhen(e.target.value)}
+            required
+          />
+        )}
+      </Field>
       {direction !== "transfer" && (
         <Field label={direction === "in" ? "From" : "Merchant"}>
-          {(id) => <Input id={id} value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder={direction === "in" ? "Splendid Ads" : "Carrefour Maadi"} />}
+          {(id) => (
+            <Input
+              id={id}
+              value={merchant}
+              onChange={(e) => setMerchant(e.target.value)}
+              placeholder={
+                direction === "in" ? "Splendid Ads" : "Carrefour Maadi"
+              }
+            />
+          )}
         </Field>
       )}
-      <Field label="Note">{(id) => <Textarea id={id} value={note} onChange={(e) => setNote(e.target.value)} style={{ fontFamily: "inherit", fontSize: 15, minHeight: 72 }} />}</Field>
+      <Field label="Note">
+        {(id) => (
+          <Textarea
+            id={id}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            style={{ fontFamily: "inherit", fontSize: 15, minHeight: 72 }}
+          />
+        )}
+      </Field>
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -230,7 +441,19 @@ function TransactionForm({ tx, accounts, categories, timezone, projects = [], pa
           </Button>
         )}
         <Button type="submit" variant="primary" disabled={pending}>
-          {pending ? "Saving…" : tx ? "Save changes" : direction === "in" ? "Save income" : direction === "transfer" ? "Save transfer" : "Save expense"}
+          {pending
+            ? "Saving…"
+            : tx
+              ? "Save changes"
+              : direction === "in"
+                ? "Save income"
+                : cashMove === "deposit"
+                  ? "Save deposit"
+                  : cashMove === "withdraw"
+                    ? "Save withdrawal"
+                    : direction === "transfer"
+                      ? "Save transfer"
+                      : "Save expense"}
         </Button>
       </div>
     </form>
