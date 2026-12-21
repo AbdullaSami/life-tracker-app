@@ -593,6 +593,41 @@ export const collectInput = z.object({
   transactionId: id.optional(),
 });
 
+// ---------- Agent: projects, milestones and payments ----------
+/** Agents think in pounds, not piastres: amounts here are in major units (15000 or 2500.50). */
+const agentMoney = z.number().positive().max(1_000_000_000).transform((n) => Math.round(n * 100));
+const agentPayment = z.object({
+  title: z.string().trim().min(1).max(200),
+  amount: agentMoney,
+  dueOn: dateString.nullable().optional(),
+  /** Where it should land. Ids come from GET /agent/context. */
+  accountId: id.nullable().optional(),
+});
+const agentMilestone = z.object({
+  title: z.string().trim().min(1).max(200),
+  notes: z.string().max(2000).nullable().optional(),
+  dueOn: dateString.nullable().optional(),
+  /** Payments tied to this milestone: collecting the last one marks it done. */
+  payments: z.array(agentPayment).max(30).optional(),
+});
+/** Milestones and payments to add to a project. */
+export const agentPlanInput = z.object({
+  milestones: z.array(agentMilestone).max(30).optional(),
+  /** Payments not tied to a milestone. */
+  payments: z.array(agentPayment).max(30).optional(),
+});
+/** A new project with its plan. Sending the same name again adds to that project instead of making a copy. */
+export const agentProjectInput = agentPlanInput.extend({
+  name: z.string().trim().min(1).max(120),
+  area: z.enum(E.projectAreas),
+  dueOn: dateString.nullable().optional(),
+  currency: currency.optional(),
+  /** What you expect to spend. */
+  budget: agentMoney.optional(),
+  /** What the client pays in total. */
+  income: agentMoney.optional(),
+});
+
 export const task = z.object({
   id,
   projectId: id.nullable(),
@@ -966,6 +1001,8 @@ export type MessageView = (typeof messageViews)[number];
 export type MessageCounts = z.infer<typeof messageCounts>;
 export type Project = z.infer<typeof project>;
 export type ProjectInput = z.input<typeof projectInput>;
+export type AgentPlanInput = z.input<typeof agentPlanInput>;
+export type AgentProjectInput = z.input<typeof agentProjectInput>;
 export type ProjectPatch = z.input<typeof projectPatch>;
 export type TaskQuery = z.input<typeof taskQuery>;
 export type StudySessionQuery = z.input<typeof studySessionQuery>;

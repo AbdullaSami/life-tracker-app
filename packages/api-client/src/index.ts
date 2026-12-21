@@ -167,6 +167,10 @@ export function createApiClient(opts: ApiClientOptions) {
     },
     agent: {
       /** For an agent that plans your days */
+      /** Create a project with its milestones and payments (amounts in pounds); the same name adds to that project */
+      createProject: (input: T.AgentProjectInput) => post<{ project: T.Project; created: boolean; milestones: unknown[]; payments: unknown[] }>("/agent/projects", input),
+      /** Add milestones and payments to an existing project */
+      addPlan: (projectId: string, input: T.AgentPlanInput) => post<{ milestones: unknown[]; payments: unknown[] }>(`/agent/projects/${projectId}/plan`, input),
       addTasks: (input: T.AgentTasksInput) => post<{ created: T.Task[]; skipped: { title: string; reason: string }[] }>("/agent/tasks", input),
     },
     tasks: {

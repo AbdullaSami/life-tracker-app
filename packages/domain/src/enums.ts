@@ -64,7 +64,7 @@ export const pushPlatforms = ["ios", "android", "web"] as const;
 export type PushPlatform = (typeof pushPlatforms)[number];
 
 /** Scopes an API key (used by Apple Shortcuts) can hold. */
-export const apiKeyScopes = ["ingest:sms", "transactions:write", "tasks:write", "read"] as const;
+export const apiKeyScopes = ["ingest:sms", "transactions:write", "tasks:write", "projects:write", "read"] as const;
 export type ApiKeyScope = (typeof apiKeyScopes)[number];
 
 /** Modules that can send notifications; used for per-module notification settings. */

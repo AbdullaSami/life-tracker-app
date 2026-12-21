@@ -5,7 +5,7 @@ import { createAccount, createTransaction, getAccount, getTransaction, updateTra
 import { collect, createCollection, updateCollection, createMilestone, deleteMilestone, listCollections, listMilestones, updateMilestone } from "./collections";
 import { sharedView, shareProject, unshareProject } from "./share";
 import { implausibleBalance } from "./sms/pipeline";
-import { createAgentTasks, agentContext } from "./agent";
+import { addAgentPlan, createAgentProject, createAgentTasks, agentContext } from "./agent";
 import { createProject, createTask, deleteProject, getProject, listProjects, listTasks, projectForKey } from "./tasks";
 
 vi.useFakeTimers({ toFake: ["Date"] });
@@ -188,5 +188,49 @@ describe("api key view of a project", () => {
     expect(implausibleBalance(1_000_000, 50_000, 300_000)).toBe(false); // real drift is allowed
     expect(implausibleBalance(1_000_000, 50_000, 3_000_000)).toBe(true);
     expect(implausibleBalance(1_000_000, 50_000, undefined)).toBe(false);
+  });
+});
+
+describe("agent projects", () => {
+  const plan = {
+    name: "Agent Co site",
+    area: "freelance" as const,
+    budget: 5000,
+    income: 30000.5,
+    milestones: [
+      { title: "Design", dueOn: "2026-12-20", payments: [{ title: "First half", amount: 15000, accountId: cib }] },
+      { title: "Launch", payments: [{ title: "Second half", amount: 15000.5 }] },
+    ],
+    payments: [{ title: "Hosting refund", amount: 250 }],
+  };
+
+  it("creates a project with milestones and payments, amounts in pounds", async () => {
+    const r = await createAgentProject(plan);
+    expect(r.created).toBe(true);
+    expect(r.project).toMatchObject({ name: "Agent Co site", budgetMinor: 500_000, incomeMinor: 3_000_050 });
+    expect(r.milestones).toHaveLength(2);
+    expect(r.payments.map((p) => p.amountMinor)).toEqual([1_500_000, 1_500_050, 25_000]);
+    expect((await listMilestones(r.project.id)).map((m) => m.title).sort()).toEqual(["Design", "Launch"]);
+  });
+
+  it("adds nothing twice when the agent retries", async () => {
+    const again = await createAgentProject(plan);
+    expect(again.created).toBe(false);
+    expect([...again.milestones, ...again.payments].every((x) => !x.created)).toBe(true);
+    expect(await listCollections({ projectId: again.project.id })).toHaveLength(3);
+  });
+
+  it("adds to an existing project and rejects an unknown account", async () => {
+    const p = (await listProjects()).find((x) => x.name === "Agent Co site")!;
+    const r = await addAgentPlan(p.id, { milestones: [{ title: "Handover", payments: [{ title: "Retainer", amount: 100 }] }] });
+    expect(r.payments[0]).toMatchObject({ created: true, amountMinor: 10_000 });
+    await expect(addAgentPlan(p.id, { payments: [{ title: "X", amount: 1, accountId: "00000000-0000-4000-8000-000000000000" }] })).rejects.toThrow(/accountId/);
+  });
+
+  it("gives a projects key account names but no balances, and no money to a tasks-only key", async () => {
+    const ctx = await agentContext(["projects:write"]);
+    expect(ctx.accounts?.[0]).not.toHaveProperty("balanceMinor");
+    expect(ctx.accounts?.length).toBeGreaterThan(0);
+    expect((await agentContext(["tasks:write"])).accounts).toBeUndefined();
   });
 });

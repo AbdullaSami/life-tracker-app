@@ -69,7 +69,7 @@ const toCollection = (r: typeof c.$inferSelect): Collection => ({
   collectedAt: r.transactionId ? (r.collectedAt?.toISOString() ?? null) : null,
 });
 
-async function assertProject(id: string) {
+export async function assertProject(id: string) {
   const db = await getDb();
   const [p] = await db.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.id, id));
   if (!p) throw notFound("Project");

@@ -128,6 +128,16 @@ export function ApiKeys({ keys, tz }: { keys: ApiKey[]; tz: string }) {
   );
 }
 
+/** What to tell an agent so it can use the key: where the API is and what it may do. */
+function agentBrief(scopes: readonly string[]): string {
+  const base = typeof window === "undefined" ? "" : window.location.origin;
+  const lines = [`You work with my Life app at ${base}. Send the key as the X-Api-Key header. Start with GET /api/v1/agent/context.`];
+  if (scopes.includes("projects:write")) lines.push("Create a project with its milestones and payments: POST /api/v1/agent/projects. Amounts are in pounds. Add to an existing project: POST /api/v1/agent/projects/<id>/plan.");
+  if (scopes.includes("tasks:write")) lines.push("Add tasks: POST /api/v1/agent/tasks.");
+  lines.push("Full guide: docs/agent-api.md in the repository.");
+  return lines.join("\n");
+}
+
 /** "Today, 13:42", "Yesterday", "28 Nov" */
 function lastUsed(iso: string, tz: string): string {
   const w = shortWhen(iso, tz);
@@ -139,6 +149,7 @@ function NewKeyForm({ onClose }: { onClose: () => void }) {
   const [scopes, setScopes] = useState<ApiKeyScope[]>(["ingest:sms"]);
   const [created, setCreated] = useState<ApiKeyCreated | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -175,6 +186,23 @@ function NewKeyForm({ onClose }: { onClose: () => void }) {
         <span className="t-label muted">
           In the Shortcut, add a header <code>X-Api-Key</code> with this value to the “Get contents of URL” action.
         </span>
+        {(created.scopes.includes("projects:write") || created.scopes.includes("tasks:write")) && (
+          <div className="stack stack-8">
+            <span className="t-label muted">For an AI agent, give it this brief together with the key:</span>
+            <code className="secret" style={{ whiteSpace: "pre-wrap" }}>
+              {agentBrief(created.scopes)}
+            </code>
+            <div className="row">
+              <Button
+                onClick={() => {
+                  void navigator.clipboard.writeText(`${agentBrief(created.scopes)}\n\nX-Api-Key: ${created.secret}`).then(() => setCopiedPrompt(true));
+                }}
+              >
+                {copiedPrompt ? "Copied" : "Copy brief with key"}
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -182,6 +210,18 @@ function NewKeyForm({ onClose }: { onClose: () => void }) {
   return (
     <form className="stack stack-16" onSubmit={submit}>
       <Field label="Name">{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} autoFocus />}</Field>
+      <div className="row">
+        <Button
+          size="sm"
+          onClick={() => {
+            setName("Claude agent");
+            setScopes(["projects:write", "tasks:write"]);
+          }}
+        >
+          Preset: AI agent
+        </Button>
+        <span className="t-label muted">Creates projects, milestones, payments and tasks. It cannot read your money.</span>
+      </div>
       <fieldset className="stack stack-8" style={{ border: 0, padding: 0, margin: 0 }}>
         <legend className="field__label">It can</legend>
         {apiKeyScopes.map((s) => (

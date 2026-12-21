@@ -40,7 +40,7 @@ const noFinance: Finance = { spentMinor: 0, collectedMinor: 0, plannedMinor: 0, 
  */
 export function projectForKey(p: Project, scopes: readonly string[]): Project {
   const hidden: Project = { ...p, shareToken: null };
-  if (scopes.includes("read")) return hidden;
+  if (scopes.includes("read") || scopes.includes("projects:write")) return hidden;
   return { ...hidden, budgetMinor: null, incomeMinor: null, spentMinor: 0, collectedMinor: 0, plannedMinor: 0 };
 }
 

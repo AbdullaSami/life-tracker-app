@@ -5,6 +5,7 @@ export const apiKeyScopeLabel: Record<ApiKeyScope, string> = {
   "ingest:sms": "can only send bank messages",
   "transactions:write": "can only add transactions",
   "tasks:write": "can only add and read tasks and projects",
+  "projects:write": "can create projects, milestones and payments",
   read: "can read your data",
 };
 
@@ -13,6 +14,7 @@ export const apiKeyScopeUse: Record<ApiKeyScope, string> = {
   "ingest:sms": "Bank SMS",
   "transactions:write": "Log cash expense",
   "tasks:write": "Agent tasks",
+  "projects:write": "Agent projects",
   read: "Read-only",
 };
 
