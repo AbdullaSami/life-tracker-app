@@ -190,6 +190,20 @@ export const transactionQuery = listQuery.extend({
   to: dateString.optional(),
 });
 
+/** Account statement (كشف حساب): one account or all of them, between two days, as a spreadsheet or a PDF. */
+export const statementFormats = ["pdf", "xlsx"] as const;
+export const statementQuery = z
+  .object({
+    /** Leave out for every account (one section per account). */
+    accountId: id.optional(),
+    from: dateString,
+    to: dateString,
+    format: z.enum(statementFormats).default("pdf"),
+  })
+  .refine((q) => q.from <= q.to, { message: "The start day must be on or before the end day", path: ["to"] });
+/** A short-lived link to the statement file, for the app (it opens in the browser, which can share or save it). */
+export const statementLink = z.object({ url: z.string(), expiresAt: timestamp });
+
 /** "Log cash expense" Shortcut: dictated amount and note. */
 export const quickExpenseInput = z.object({
   amount: z.union([z.number().positive(), z.string().min(1)]),
@@ -972,6 +986,9 @@ export type TransactionInput = z.input<typeof transactionInput>;
 export type TransactionPatch = z.input<typeof transactionPatch>;
 export type TransactionQuery = z.input<typeof transactionQuery>;
 export type QuickExpenseInput = z.input<typeof quickExpenseInput>;
+export type StatementQuery = z.input<typeof statementQuery>;
+export type StatementFormat = (typeof statementFormats)[number];
+export type StatementLink = z.infer<typeof statementLink>;
 export type Budget = z.infer<typeof budget>;
 export type MoneySummary = z.infer<typeof moneySummary>;
 export type CategorySpend = z.infer<typeof categorySpend>;

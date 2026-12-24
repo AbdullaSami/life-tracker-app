@@ -10,7 +10,12 @@ const nextConfig: NextConfig = {
     agentFeedback: true,
   },
   transpilePackages: ["@life/domain", "@life/ui", "@life/sms-parser"],
-  serverExternalPackages: ["@electric-sql/pglite"],
+  serverExternalPackages: ["@electric-sql/pglite", "pdfkit", "exceljs"],
+  // The account statement PDF reads its font files from disk.
+  outputFileTracingIncludes: {
+    "/api/v1/statements": ["./assets/fonts/**"],
+    "/api/v1/public/statement": ["./assets/fonts/**"],
+  },
   cacheComponents: true,
   partialPrefetching: true,
   outputFileTracingRoot: workspaceRoot,

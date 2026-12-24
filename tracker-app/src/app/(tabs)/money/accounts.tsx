@@ -45,22 +45,30 @@ export default function AccountsScreen() {
               <StatTile key={t.currency} label={totals.length > 1 ? `Total in ${t.currency}` : 'Total'} value={hideBalances ? '•••••' : formatMoney(t.totalMinor, t.currency, { currency: false })} unit={t.currency} />
             ))}
           </Stats>
+          <Button icon="download" onPress={() => router.push('/statement')}>
+            Account statement (PDF or Excel)
+          </Button>
           {groups.map((g) => (
             <Section key={g.title} title={g.title}>
               <Panel list>
                 {g.accounts.map((a) => (
                   <View key={a.id}>
                     <AccountRow account={a} banks={banks.data} hidden={hideBalances} />
-                    {a.kind !== 'cash' && hasCash ? (
-                      <View style={{ flexDirection: 'row', gap: 8, paddingBottom: 10 }}>
-                        <Button size="sm" onPress={() => router.push({ pathname: '/transaction/new', params: { move: 'deposit', bankId: a.id } })}>
-                          Deposit
-                        </Button>
-                        <Button size="sm" onPress={() => router.push({ pathname: '/transaction/new', params: { move: 'withdraw', bankId: a.id } })}>
-                          Withdraw
-                        </Button>
-                      </View>
-                    ) : null}
+                    <View style={{ flexDirection: 'row', gap: 8, paddingBottom: 10 }}>
+                      {a.kind !== 'cash' && hasCash ? (
+                        <>
+                          <Button size="sm" onPress={() => router.push({ pathname: '/transaction/new', params: { move: 'deposit', bankId: a.id } })}>
+                            Deposit
+                          </Button>
+                          <Button size="sm" onPress={() => router.push({ pathname: '/transaction/new', params: { move: 'withdraw', bankId: a.id } })}>
+                            Withdraw
+                          </Button>
+                        </>
+                      ) : null}
+                      <Button size="sm" accessibilityLabel={`Statement for ${a.name}`} onPress={() => router.push({ pathname: '/statement', params: { accountId: a.id } })}>
+                        Statement
+                      </Button>
+                    </View>
                   </View>
                 ))}
               </Panel>

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { io } from "next/cache";
 import Link from "next/link";
-import { addMonths, formatMoney, formatMonth, parseMonth, schemas } from "@life/domain";
+import { addMonths, formatMoney, formatMonth, monthEnd, parseMonth, schemas } from "@life/domain";
 import { Empty, Icon, PageHeader, Panel, Section, StatTile } from "@/components/ui";
 import { listCollections } from "@/lib/collections";
 import { listProjects } from "@/lib/tasks";
@@ -10,6 +10,7 @@ import { MonthSelect, ShowMore, TransactionToolbar } from "./toolbar";
 import { CategorySpendList } from "./category-spend";
 import { TransactionTable } from "./transaction-table";
 import { AddTransactionButton, TransactionEditorProvider } from "./transaction-editor";
+import { StatementButton } from "./statement-button";
 
 export const metadata = { title: "Money" };
 
@@ -67,6 +68,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
               <Icon name="download" size="sm" />
               Export CSV
             </a>
+            <StatementButton accounts={accounts} accountId={filters.accountId} from={month} to={monthKey === ctx.month.slice(0, 7) ? ctx.today : monthEnd(month)} />
             <AddTransactionButton />
           </>
         }

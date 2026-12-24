@@ -105,6 +105,11 @@ In development, http://localhost:3000/design-system shows every web component wi
   The base currency is EGP and stays EGP: every stored base amount is in EGP.
 - **Export:** Settings → Export all data downloads one JSON file (`GET /api/v1/export`, also allowed for a `read`
   key). It holds everything except key hashes, push tokens, encrypted account numbers and contact-form IP hashes.
+- **Account statement (كشف حساب):** Money → Statement in the dashboard, or Money → Accounts → Statement in the app.
+  One account or all, between two days, as PDF or Excel: opening balance, every transaction with its running
+  balance, closing balance; a transfer shows on both accounts. `GET /api/v1/statements?accountId=&from=&to=&format=pdf|xlsx`
+  (signed in or a `read` key). The app asks `POST /api/v1/statements/link` for a link that works for 10 minutes
+  without signing in (HMAC from `ENCRYPTION_KEY`) and opens it in the browser to share or save.
 - **Backups:** Neon keeps point-in-time history for your branch (the free plan keeps a short window; check the
   project's "History retention"). To go back, create a branch from a past time in the Neon console and point
   `DATABASE_URL` at it, or restore the main branch from it. The JSON export is a second copy you keep yourself.

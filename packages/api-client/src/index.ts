@@ -242,6 +242,10 @@ export function createApiClient(opts: ApiClientOptions) {
       refresh: () => post<{ updated: number; day: string }>("/exchange-rates/refresh"),
       set: (currency: string, input: T.ExchangeRateInput) => request<T.ExchangeRate>("PUT", `/exchange-rates/${currency}`, input),
     },
+    statements: {
+      /** A link (valid for a few minutes, no sign-in needed) to the statement file; open it in the browser to save or share */
+      link: (query: T.StatementQuery) => post<T.StatementLink>("/statements/link", query),
+    },
     /** Everything as one JSON document */
     exportAll: () => get<Record<string, unknown>>("/export"),
     settings: {
