@@ -3,12 +3,25 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { currencies, formatDayTime, formatMoney, parseAmountToMinor, savingsDirection, type Category, type Direction, type SmsMessage } from "@life/domain";
+import {
+  currencies,
+  formatDayTime,
+  formatMoney,
+  parseAmountToMinor,
+  savingsDirection,
+  type Category,
+  type Direction,
+  type SmsMessage,
+  type Transaction,
+  type TransactionInput,
+} from "@life/domain";
 import { Badge, Button, Empty, Field, Input, LogoChip, Select } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
 import { cx } from "@/lib/cx";
 import { resolveReviewAction } from "./actions";
 import { SavingsSwitch } from "../money/savings-switch";
+import { checkDuplicatesAction } from "../money/actions";
+import { DuplicateWarning, lookupsFor } from "../money/history";
 
 import { bankChip } from "@/lib/chip";
 
@@ -67,6 +80,8 @@ function ReviewForm({ message, accounts, categories, timezone }: { message: SmsM
   const [countsAsSavings, setCountsAsSavings] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // Already-recorded money that looks like this message (say you entered the withdrawal by hand)
+  const [dups, setDups] = useState<{ items: Transaction[]; transaction: TransactionInput } | null>(null);
   const savingsMove = savingsDirection(direction, accounts.find((a) => a.id === accountId), accounts.find((a) => a.id === toAccountId));
   const cats = categories.filter((c) => !c.archived && c.kind === (direction === "in" ? "income" : "expense"));
 
@@ -76,24 +91,34 @@ function ReviewForm({ message, accounts, categories, timezone }: { message: SmsM
     if (!accountId) return setError("Pick the account");
     if (direction === "transfer" && !toAccountId) return setError("Pick the account the money went to");
     setError(null);
+    setDups(null);
+    const transaction: TransactionInput = {
+      accountId,
+      direction,
+      amountMinor,
+      currency: currency as (typeof currencies)[number],
+      merchant: merchant || null,
+      categoryId: direction === "transfer" ? null : categoryId || null,
+      transferAccountId: direction === "transfer" ? toAccountId : null,
+      occurredAt: message.receivedAt,
+      countsAsSavings,
+    };
     start(async () => {
-      const r = await resolveReviewAction(message.id, {
-        action: "confirm",
-        transaction: {
-          accountId,
-          direction,
-          amountMinor,
-          currency: currency as (typeof currencies)[number],
-          merchant: merchant || null,
-          categoryId: direction === "transfer" ? null : categoryId || null,
-          transferAccountId: direction === "transfer" ? toAccountId : null,
-          occurredAt: message.receivedAt,
-          countsAsSavings,
-        },
-      });
-      if (!r.ok) return setError(r.error);
-      router.replace("/review-inbox", { scroll: false });
+      const check = await checkDuplicatesAction({ ...transaction, direction });
+      if (check.ok && check.data.length) return setDups({ items: check.data, transaction });
+      await save(transaction);
     });
+  }
+
+  async function save(transaction: TransactionInput) {
+    const r = await resolveReviewAction(message.id, { action: "confirm", transaction });
+    if (!r.ok) return setError(r.error);
+    router.replace("/review-inbox", { scroll: false });
+  }
+
+  function saveAnyway() {
+    if (!dups) return;
+    start(() => save({ ...dups.transaction, notDuplicateOf: dups.items.map((t) => t.id) }));
   }
 
   function ignore() {
@@ -197,6 +222,15 @@ function ReviewForm({ message, accounts, categories, timezone }: { message: SmsM
             : ""}
         </p>
         {error && <p className="form-error">{error}</p>}
+        {dups && (
+          <DuplicateWarning
+            items={dups.items}
+            lookups={lookupsFor({ accounts, categories, timezone })}
+            onSaveAnyway={saveAnyway}
+            onCancel={() => setDups(null)}
+            pending={pending}
+          />
+        )}
         <div className="row">
           <Button type="submit" variant="primary" disabled={pending}>
             Confirm and save

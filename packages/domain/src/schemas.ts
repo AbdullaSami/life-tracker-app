@@ -179,6 +179,8 @@ export const transactionInput = z
     countsAsSavings: z.boolean().optional(),
     /** Income in a category that settles expenses only: the expense this money pays you back for. */
     settlesTransactionId: id.nullable().optional(),
+    /** You were warned these transactions look like the same money, and saved anyway: stop flagging the pair. */
+    notDuplicateOf: z.array(id).max(20).optional(),
   })
   .refine((t) => t.direction !== "transfer" || !!t.transferAccountId, {
     message: "A transfer needs the account it goes to",
@@ -198,6 +200,8 @@ export const transactionPatch = z.object({
   collectionId: id.nullable().optional(),
   countsAsSavings: z.boolean().optional(),
   settlesTransactionId: id.nullable().optional(),
+  /** You were warned these transactions look like the same money, and saved anyway: stop flagging the pair. */
+  notDuplicateOf: z.array(id).max(20).optional(),
 });
 export const transactionQuery = listQuery.extend({
   q: z.string().optional(),
@@ -455,6 +459,59 @@ export const smsIngestResult = z.object({
   status: z.enum(E.smsStatuses),
   transactionId: id.nullable(),
 });
+/** A transaction about to be saved, to look for others that are likely the same money. */
+export const duplicateCheck = z.object({
+  accountId: id,
+  direction: z.enum(E.directions),
+  amountMinor: positiveMinor,
+  currency: currency.optional(),
+  transferAccountId: id.nullable().optional(),
+  occurredAt: timestamp.optional(),
+  /** Editing: the transaction itself, so it doesn't match itself. */
+  excludeId: id.optional(),
+});
+/** Two transactions that look like the same money (newer first). */
+export const duplicatePair = z.object({ a: transaction, b: transaction });
+export const duplicateDismiss = z.object({ a: id, b: id });
+
+/** A transaction as it was at one point in its history (the stored row). */
+export const transactionSnapshot = z.object({
+  accountId: id,
+  categoryId: id.nullable(),
+  direction: z.enum(E.directions),
+  amountMinor: positiveMinor,
+  currency: z.string(),
+  baseAmountMinor: positiveMinor,
+  occurredAt: timestamp,
+  merchant: z.string().nullable(),
+  note: z.string().nullable(),
+  source: z.enum(E.transactionSources),
+  transferAccountId: id.nullable(),
+  smsMessageId: id.nullable(),
+  projectId: id.nullable(),
+  countsAsSavings: z.boolean(),
+  settlesTransactionId: id.nullable(),
+  createdAt: timestamp,
+});
+export const transactionChange = z.object({
+  id,
+  transactionId: id,
+  action: z.enum(E.changeActions),
+  source: z.enum(E.changeSources),
+  /** null for create / restore */
+  before: transactionSnapshot.nullable(),
+  /** null for delete */
+  after: transactionSnapshot.nullable(),
+  changedAt: timestamp,
+  /** The change this one undid, when it is an undo. */
+  undoOf: id.nullable(),
+  /** When this change was undone (by a later change). */
+  undoneAt: timestamp.nullable(),
+  /** It can be undone now: not undone yet, and the transaction is still exactly as this change left it. */
+  canUndo: z.boolean(),
+});
+export const undoResult = z.object({ change: transactionChange, transaction: transaction.nullable() });
+
 export const reviewAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("confirm"), transaction: transactionInput.optional() }),
   z.object({ action: z.literal("ignore") }),
@@ -1038,6 +1095,12 @@ export type SmsIngestInput = z.input<typeof smsIngestInput>;
 export type SmsIngestResult = z.infer<typeof smsIngestResult>;
 export type SmsMessage = z.infer<typeof smsMessage>;
 export type ReviewAction = z.input<typeof reviewAction>;
+export type DuplicateCheck = z.input<typeof duplicateCheck>;
+export type DuplicatePair = z.infer<typeof duplicatePair>;
+export type DuplicateDismiss = z.input<typeof duplicateDismiss>;
+export type TransactionSnapshot = z.infer<typeof transactionSnapshot>;
+export type TransactionChange = z.infer<typeof transactionChange>;
+export type UndoResult = z.infer<typeof undoResult>;
 export type ParserRule = z.infer<typeof parserRule>;
 export type ParserRuleInput = z.input<typeof parserRuleInput>;
 export type ParserRulePatch = z.input<typeof parserRulePatch>;

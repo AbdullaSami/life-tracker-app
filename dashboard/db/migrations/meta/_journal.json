@@ -92,6 +92,13 @@
       "when": 1798110639396,
       "tag": "0012_settlement_link",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798130028491,
+      "tag": "0013_transaction_history",
+      "breakpoints": true
     }
   ]
 }

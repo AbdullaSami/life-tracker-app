@@ -85,6 +85,18 @@ export function createApiClient(opts: ApiClientOptions) {
       quick: (input: T.QuickExpenseInput) => post<T.Transaction>("/transactions/quick", input),
       /** Expenses an income can settle: the ones not fully paid back yet, newest first, plus `include`. */
       settleable: (include?: string) => get<T.List<T.Transaction>>("/transactions/settleable", include ? { include } : undefined),
+      /** Before saving: saved transactions that look like the same money as this one (reads only). */
+      checkDuplicates: (check: T.DuplicateCheck) => post<T.List<T.Transaction>>("/transactions/duplicates/check", check),
+      /** Pairs of saved transactions that look like the same money (last 60 days). */
+      duplicates: () => get<T.List<T.DuplicatePair>>("/transactions/duplicates"),
+      /** "Not a duplicate": stop flagging this pair. */
+      dismissDuplicate: (input: T.DuplicateDismiss) => request<void>("POST", "/transactions/duplicates/dismiss", input),
+      /** Every add, edit, delete and restore of a transaction, newest first. */
+      history: (id: string) => get<T.List<T.TransactionChange>>(`/transactions/${id}/history`),
+      /** Deleted in the last 30 days and not restored. Undo the change to restore one. */
+      deleted: () => get<T.List<T.TransactionChange>>("/transactions/deleted"),
+      /** Undo one change: reverts an edit, deletes an add, restores a delete. */
+      undo: (changeId: string) => post<T.UndoResult>(`/transactions/changes/${changeId}/undo`),
     },
     accounts: {
       ...crud<T.Account, T.AccountInput, T.AccountPatch>("/accounts"),

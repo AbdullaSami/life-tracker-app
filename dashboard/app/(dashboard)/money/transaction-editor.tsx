@@ -31,7 +31,8 @@ import {
 } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
 import { SavingsSwitch } from "./savings-switch";
-import { deleteTransactionAction, saveTransactionAction } from "./actions";
+import { checkDuplicatesAction, deleteTransactionAction, saveTransactionAction } from "./actions";
+import { DuplicateWarning, lookupsFor, TransactionHistory } from "./history";
 
 type Ctx = { open: (tx?: Transaction) => void };
 const EditorContext = createContext<Ctx>({ open: () => {} });
@@ -149,6 +150,10 @@ function TransactionForm({
   const [settlesId, setSettlesId] = useState(tx?.settlesTransactionId ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const { open } = useTransactionEditor();
+  const lookups = lookupsFor({ accounts, categories, projects, timezone });
+  // Likely duplicates found when you pressed Save, and what you were saving
+  const [dups, setDups] = useState<{ items: Transaction[]; input: Parameters<typeof saveTransactionAction>[1] } | null>(null);
 
   const kind = direction === "in" ? "income" : "expense";
   const cats = categories.filter(
@@ -201,30 +206,65 @@ function TransactionForm({
     if (dir === "transfer" && !to)
       return setError("Pick the account the money goes to");
     setError(null);
+    setDups(null);
+    const input: Parameters<typeof saveTransactionAction>[1] = {
+      direction: dir,
+      amountMinor,
+      accountId: from,
+      transferAccountId: dir === "transfer" ? to : null,
+      categoryId: dir === "transfer" ? null : categoryId || null,
+      occurredAt: fromLocalInput(when, timezone),
+      merchant: dir === "transfer" ? null : merchant || null,
+      note:
+        note ||
+        (asWithdrawal || cashMove === "withdraw"
+          ? "Cash withdrawal"
+          : cashMove === "deposit"
+            ? "Cash deposit"
+            : null),
+      projectId: dir === "transfer" ? null : projectId || null,
+      collectionId: dir === "in" && paymentId ? paymentId : null,
+      countsAsSavings,
+      settlesTransactionId:
+        dir === "in" && settles && settlesId ? settlesId : null,
+    };
+    // Look for the same money already recorded: when adding, or when an edit changes the amount, accounts, type or date
+    const occurredAt = input.occurredAt!;
+    const moved =
+      !tx ||
+      tx.amountMinor !== amountMinor ||
+      tx.accountId !== from ||
+      tx.direction !== dir ||
+      (dir === "transfer" && tx.transferAccountId !== to) ||
+      new Date(tx.occurredAt).getTime() !== new Date(occurredAt).getTime();
     start(async () => {
-      const res = await saveTransactionAction(tx?.id ?? null, {
-        direction: dir,
-        amountMinor,
-        accountId: from,
-        transferAccountId: dir === "transfer" ? to : null,
-        categoryId: dir === "transfer" ? null : categoryId || null,
-        occurredAt: fromLocalInput(when, timezone),
-        merchant: dir === "transfer" ? null : merchant || null,
-        note:
-          note ||
-          (asWithdrawal || cashMove === "withdraw"
-            ? "Cash withdrawal"
-            : cashMove === "deposit"
-              ? "Cash deposit"
-              : null),
-        projectId: dir === "transfer" ? null : projectId || null,
-        collectionId: dir === "in" && paymentId ? paymentId : null,
-        countsAsSavings,
-        settlesTransactionId:
-          dir === "in" && settles && settlesId ? settlesId : null,
-      });
-      if (res.ok) onDone();
-      else setError(res.error);
+      if (moved) {
+        const check = await checkDuplicatesAction({
+          accountId: from,
+          direction: dir,
+          amountMinor,
+          transferAccountId: dir === "transfer" ? to : null,
+          occurredAt,
+          excludeId: tx?.id,
+        });
+        if (check.ok && check.data.length) return setDups({ items: check.data, input });
+      }
+      await commit(input);
+    });
+  }
+
+  async function commit(input: Parameters<typeof saveTransactionAction>[1]) {
+    const res = await saveTransactionAction(tx?.id ?? null, input);
+    if (res.ok) onDone();
+    else setError(res.error);
+  }
+
+  function saveAnyway() {
+    if (!dups) return;
+    const { items, input } = dups;
+    start(async () => {
+      await commit({ ...input, notDuplicateOf: items.map((t) => t.id) });
+      setDups(null);
     });
   }
 
@@ -486,6 +526,16 @@ function TransactionForm({
           {error}
         </p>
       )}
+      {dups && (
+        <DuplicateWarning
+          items={dups.items}
+          lookups={lookups}
+          onOpen={(t) => open(t)}
+          onSaveAnyway={saveAnyway}
+          onCancel={() => setDups(null)}
+          pending={pending}
+        />
+      )}
       <div className="row-between">
         {tx ? (
           <Button variant="danger" onClick={remove} disabled={pending}>
@@ -515,6 +565,7 @@ function TransactionForm({
                       : "Save expense"}
         </Button>
       </div>
+      {tx && <TransactionHistory txId={tx.id} lookups={lookups} onUndone={(t) => (t ? open(t) : onDone())} />}
     </form>
   );
 }

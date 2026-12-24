@@ -36,7 +36,7 @@ import { getSettings } from "@/lib/settings";
 import { storeLogo } from "@/lib/logos";
 import { bankChip } from "@/lib/chip";
 import { sendPush, type PushNote } from "@/lib/push";
-import { createTransaction, moneyContext, rateToBase, toBaseMinor } from "@/lib/money";
+import { createTransaction, moneyContext, patchTransactionRow, rateToBase, toBaseMinor } from "@/lib/money";
 
 /**
  * Subscriptions and bills. A payment (marked by hand, or matched from a bank SMS) moves the item
@@ -373,8 +373,7 @@ export async function matchTransaction(tx: Transaction): Promise<SubscriptionPay
 /** The matched transaction takes the item's category when it has none. */
 async function fillCategory(tx: Transaction, sub: Row) {
   if (tx.categoryId || !sub.categoryId) return;
-  const db = await getDb();
-  await db.update(schema.transactions).set({ categoryId: sub.categoryId }).where(eq(schema.transactions.id, tx.id));
+  await patchTransactionRow(tx.id, { categoryId: sub.categoryId }, "system");
 }
 
 /** Matching must never stop a bank SMS from being saved. */

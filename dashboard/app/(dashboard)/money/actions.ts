@@ -1,23 +1,49 @@
 "use server";
 
-import type { TransactionInput, TransactionPatch } from "@life/domain";
+import type { DuplicateCheck, TransactionInput, TransactionPatch } from "@life/domain";
 import { runAction } from "@/lib/actions";
-import { budgetAlertsFor, createTransaction, deleteTransaction, updateTransaction } from "@/lib/money";
+import {
+  budgetAlertsFor,
+  createTransaction,
+  deleteTransaction,
+  dismissDuplicatePair,
+  findDuplicates,
+  listTransactionHistory,
+  undoTransactionChange,
+  updateTransaction,
+} from "@/lib/money";
 import type { CategoryInput, CategoryPatch, SavingsGoalInput, SavingsGoalPatch } from "@life/domain";
 import { createCategory, createSavingsGoal, deleteCategory, deleteSavingsGoal, setBudget, updateCategory, updateSavingsGoal } from "@/lib/money";
 import { updateSettings } from "@/lib/settings";
 
 export async function saveTransactionAction(id: string | null, input: TransactionInput & TransactionPatch) {
   return runAction(async () => {
-    if (id) return updateTransaction(id, input);
-    const tx = await createTransaction(input);
+    if (id) return updateTransaction(id, input, "dashboard");
+    const tx = await createTransaction(input, "manual", { by: "dashboard" });
     await budgetAlertsFor(tx);
     return tx;
   });
 }
 
 export async function deleteTransactionAction(id: string) {
-  return runAction(() => deleteTransaction(id));
+  return runAction(() => deleteTransaction(id, "dashboard"));
+}
+
+/** Before saving: transactions that look like the same money. Reads only, so no page refresh. */
+export async function checkDuplicatesAction(check: DuplicateCheck) {
+  return runAction(() => findDuplicates(check), { revalidate: false });
+}
+
+export async function transactionHistoryAction(id: string) {
+  return runAction(() => listTransactionHistory(id), { revalidate: false });
+}
+
+export async function undoChangeAction(changeId: string) {
+  return runAction(() => undoTransactionChange(changeId, "dashboard"));
+}
+
+export async function dismissDuplicateAction(a: string, b: string) {
+  return runAction(() => dismissDuplicatePair({ a, b }));
 }
 
 

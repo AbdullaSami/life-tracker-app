@@ -289,7 +289,7 @@ export async function resolveReview(id: string, action: ReviewAction): Promise<S
   };
   if (!input.accountId) throw badRequest("Pick the account first");
   if (!input.amountMinor) throw badRequest("Enter the amount first");
-  const tx = await createTransaction({ ...input, occurredAt: input.occurredAt ?? row.receivedAt.toISOString() }, "sms", { smsMessageId: id });
+  const tx = await createTransaction({ ...input, occurredAt: input.occurredAt ?? row.receivedAt.toISOString() }, "sms", { smsMessageId: id, by: "review" });
   await recordInstapayFeeSafely(tx, row.body);
   await matchTransactionSafely(tx);
   await budgetAlertsFor(tx);

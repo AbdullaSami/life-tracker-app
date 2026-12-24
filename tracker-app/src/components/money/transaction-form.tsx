@@ -3,9 +3,21 @@ import { KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 're
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import { DateTimePicker } from '@/components/ui/date-picker';
 import { router } from 'expo-router';
-import { expenseLabel, formatMoney, parseAmountToMinor, savingsDirection, type Direction, type SmsMessage, type Transaction } from '@life/domain';
+import { DUPLICATE_WINDOW_HOURS, expenseLabel, formatMoney, parseAmountToMinor, savingsDirection, snapshotLine, type Direction, type SmsMessage, type Transaction } from '@life/domain';
 import { Button, Chips, Field, Icon, Panel, Row, Segmented, Switch, Text } from '@/components/ui';
-import { accountLabel, useAccounts, useBanks, useCategories, useCreateTransaction, useDeleteTransaction, useSettleableExpenses, useUpdateTransaction } from '@/lib/money';
+import {
+  accountLabel,
+  historyLookups,
+  useAccounts,
+  useBanks,
+  useCategories,
+  useCheckDuplicates,
+  useCreateTransaction,
+  useDeleteTransaction,
+  useSettleableExpenses,
+  useUpdateTransaction,
+} from '@/lib/money';
+import { TransactionHistory } from './transaction-history';
 import { useResolveReview } from '@/lib/review';
 import { useOpenCollections, useProjects } from '@/lib/tasks';
 import { makeStyles, textStyles, useTheme } from '@/theme';
@@ -32,6 +44,8 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
   const create = useCreateTransaction();
   const update = useUpdateTransaction();
   const remove = useDeleteTransaction();
+  const checkDuplicates = useCheckDuplicates();
+  const [checking, setChecking] = useState(false);
   const { colors } = useTheme();
   const s = useStyles();
 
@@ -120,7 +134,9 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
     });
   }
 
-  function save(asWithdrawal = false) {
+  /** `notDuplicateOf`: you were warned these look like the same money and chose Save anyway. */
+  async function save(asWithdrawal = false, notDuplicateOf?: string[]) {
+    if (checking) return;
     const amountMinor = parseAmountToMinor(amount);
     if (!amountMinor) return Alert.alert('Enter an amount', 'For example 65 or 1,250.50');
     if (!account) return Alert.alert('Add an account first', 'Add one on the dashboard under Banks and accounts.');
@@ -147,10 +163,45 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
       countsAsSavings,
       settlesTransactionId: dir === 'in' && settles ? settlesId : null,
     };
+    // Look for the same money already recorded: when adding, confirming a bank message, or when an edit
+    // changes the amount, accounts, type or date. Offline, the check says nothing and the save goes ahead.
+    const moved =
+      !tx ||
+      tx.amountMinor !== amountMinor ||
+      tx.accountId !== input.accountId ||
+      tx.direction !== dir ||
+      (dir === 'transfer' && tx.transferAccountId !== input.transferAccountId) ||
+      new Date(tx.occurredAt).getTime() !== when.getTime();
+    if (!notDuplicateOf && moved) {
+      setChecking(true);
+      const hits = await checkDuplicates({
+        accountId: input.accountId,
+        direction: dir,
+        amountMinor,
+        currency: from.currency as Transaction['currency'],
+        transferAccountId: input.transferAccountId,
+        occurredAt: input.occurredAt,
+        excludeId: tx?.id,
+      });
+      setChecking(false);
+      if (hits.length) {
+        const lookups = historyLookups(accounts.data, banks, categories.data);
+        Alert.alert(
+          'This looks like money you already recorded',
+          `Same amount, same account and way, within ${DUPLICATE_WINDOW_HOURS} hours:\n\n${hits.map((h) => `• ${snapshotLine(h, lookups)}${h.source === 'sms' ? ' (bank message)' : ''}`).join('\n')}\n\nA bank message and an entry by hand for the same withdrawal count twice.`,
+          [
+            { text: "Don't save", style: 'cancel' },
+            { text: 'Save anyway', style: 'destructive', onPress: () => void save(asWithdrawal, hits.map((h) => h.id)) },
+          ],
+        );
+        return;
+      }
+    }
+    const final = notDuplicateOf ? { ...input, notDuplicateOf } : input;
     const onError = (e: Error) => Alert.alert('Could not save', e.message);
-    if (review) resolve.mutate({ id: review.id, action: { action: 'confirm', transaction: input } }, { onError });
-    else if (tx) update.mutate({ id: tx.id, patch: input }, { onError });
-    else create.mutate(input, { onError });
+    if (review) resolve.mutate({ id: review.id, action: { action: 'confirm', transaction: final } }, { onError });
+    else if (tx) update.mutate({ id: tx.id, patch: final }, { onError });
+    else create.mutate(final, { onError });
     // Close right away: offline, the save is queued and sent when you are back online.
     router.back();
   }
@@ -182,8 +233,8 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
           <Text variant="section" accessibilityRole="header">
             {review ? 'Confirm bank message' : tx ? 'Edit transaction' : 'Add transaction'}
           </Text>
-          <Button variant="ghost" onPress={() => save()}>
-            Save
+          <Button variant="ghost" onPress={() => void save()} disabled={checking}>
+            {checking ? 'Checking…' : 'Save'}
           </Button>
         </Row>
 
@@ -281,11 +332,11 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
           </View>
         </Panel>
 
-        <Button variant="primary" block onPress={() => save()}>
-          {saveLabel}
+        <Button variant="primary" block onPress={() => void save()} disabled={checking}>
+          {checking ? 'Checking…' : saveLabel}
         </Button>
         {canMarkWithdrawal ? (
-          <Button block onPress={() => save(true)}>
+          <Button block onPress={() => void save(true)} disabled={checking}>
             Mark as cash withdrawal
           </Button>
         ) : null}
@@ -294,6 +345,7 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
             Delete transaction
           </Button>
         ) : null}
+        {tx ? <TransactionHistory transactionId={tx.id} /> : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

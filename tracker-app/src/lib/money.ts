@@ -4,7 +4,7 @@
  * (see the mutation defaults in lib/query.tsx).
  */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Account, Bank, Category, Transaction, TransactionInput, TransactionPatch, TransactionQuery } from '@life/domain';
+import type { Account, Bank, Category, DuplicateCheck, HistoryLookups, Project, Transaction, TransactionInput, TransactionPatch, TransactionQuery } from '@life/domain';
 import { useApi } from './api';
 
 export const moneyKeys = {
@@ -20,6 +20,9 @@ export const moneyKeys = {
   savingsGoals: ['money', 'savings-goals'] as const,
   createTransaction: ['money', 'transactions', 'create'] as const,
   settleable: (include?: string) => ['money', 'settleable', include ?? 'none'] as const,
+  duplicates: ['money', 'duplicates'] as const,
+  deleted: ['money', 'deleted'] as const,
+  history: (id: string) => ['money', 'history', id] as const,
 };
 
 export function useMoneySummary(month?: string) {
@@ -112,6 +115,66 @@ export function useDeleteTransaction() {
   const api = useApi();
   const invalidate = useInvalidateMoney();
   return useMutation({ mutationFn: (id: string) => api.transactions.remove(id), onSettled: invalidate });
+}
+
+// ---------- Duplicates and history ----------
+/**
+ * Saved transactions that look like the same money as one about to be saved. Never blocks a save: offline,
+ * or when the check takes over 5 seconds, it answers "none".
+ */
+export function useCheckDuplicates() {
+  const api = useApi();
+  return async (check: DuplicateCheck): Promise<Transaction[]> => {
+    try {
+      const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000));
+      const res = await Promise.race([api.transactions.checkDuplicates(check), timeout]);
+      return res?.items ?? [];
+    } catch {
+      return [];
+    }
+  };
+}
+
+/** Pairs of saved transactions that look like the same money (last 60 days). */
+export function usePossibleDuplicates() {
+  const api = useApi();
+  return useQuery({ queryKey: moneyKeys.duplicates, queryFn: async () => (await api.transactions.duplicates()).items });
+}
+
+export function useDismissDuplicate() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (pair: { a: string; b: string }) => api.transactions.dismissDuplicate(pair), onSettled: () => qc.invalidateQueries({ queryKey: moneyKeys.duplicates }) });
+}
+
+/** Deleted in the last 30 days and not restored. */
+export function useDeletedTransactions() {
+  const api = useApi();
+  return useQuery({ queryKey: moneyKeys.deleted, queryFn: async () => (await api.transactions.deleted()).items });
+}
+
+export function useTransactionHistory(id: string | undefined) {
+  const api = useApi();
+  return useQuery({ queryKey: moneyKeys.history(id ?? ''), enabled: !!id, queryFn: async () => (await api.transactions.history(id!)).items });
+}
+
+/** Undo one change in a transaction's history (restores a deleted one). */
+export function useUndoChange() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: (changeId: string) => api.transactions.undo(changeId), onSettled: invalidate });
+}
+
+/** Names for history and duplicate lines. */
+export function historyLookups(accounts: Account[] | undefined, banks: Bank[] | undefined, categories?: Category[], projects?: Project[]): HistoryLookups {
+  return {
+    account: (id) => {
+      const a = accounts?.find((x) => x.id === id);
+      return a ? accountLabel(a, banks) : undefined;
+    },
+    category: (id) => categories?.find((c) => c.id === id)?.name,
+    project: (id) => projects?.find((p) => p.id === id)?.name,
+  };
 }
 
 // ---------- Labels ----------

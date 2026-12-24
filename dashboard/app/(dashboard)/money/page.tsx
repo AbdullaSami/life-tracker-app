@@ -5,12 +5,13 @@ import { addMonths, formatMoney, formatMonth, monthEnd, parseMonth, schemas } fr
 import { Empty, Icon, PageHeader, Panel, Section, StatTile } from "@/components/ui";
 import { listCollections } from "@/lib/collections";
 import { listProjects } from "@/lib/tasks";
-import { accountOptions, listCategories, listSettleableExpenses, listTransactions, moneyContext, moneySummary } from "@/lib/money";
+import { accountOptions, listCategories, listDeletedTransactions, listPossibleDuplicates, listSettleableExpenses, listTransactions, moneyContext, moneySummary } from "@/lib/money";
 import { MonthSelect, ShowMore, TransactionToolbar } from "./toolbar";
 import { CategorySpendList } from "./category-spend";
 import { TransactionTable } from "./transaction-table";
 import { AddTransactionButton, TransactionEditorProvider } from "./transaction-editor";
 import { StatementButton } from "./statement-button";
+import { PossibleDuplicates, RecentlyDeleted } from "./money-checks";
 
 export const metadata = { title: "Money" };
 
@@ -42,7 +43,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
     limit,
   });
 
-  const [summary, page, accounts, categories, projects, payments, settleable] = await Promise.all([
+  const [summary, page, accounts, categories, projects, payments, settleable, duplicates, deleted] = await Promise.all([
     moneySummary(month),
     listTransactions(filters),
     accountOptions(),
@@ -50,7 +51,10 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
     listProjects(),
     listCollections({ openOnly: true }),
     listSettleableExpenses(),
+    listPossibleDuplicates(),
+    listDeletedTransactions(),
   ]);
+  const lookups = { accounts, categories, projects, timezone: ctx.timezone };
 
   const months = Array.from({ length: 13 }, (_, i) => addMonths(ctx.month, -i)).map((m) => ({ value: m.slice(0, 7), label: formatMonth(m) }));
   const exportQuery = new URLSearchParams(Object.entries({ ...filters, limit: undefined }).filter(([, v]) => v) as [string, string][]);
@@ -110,6 +114,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
         </section>
 
         <div className="stack stack-24 money-side">
+          <PossibleDuplicates pairs={duplicates} {...lookups} />
           <Section title="Where it went" action={{ label: "Edit budgets", href: "/money/budgets" }}>
             <Panel padded>
               <CategorySpendList rows={spendRows} />
@@ -139,6 +144,8 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
               </Link>
             </Panel>
           </Section>
+
+          <RecentlyDeleted items={deleted} {...lookups} />
         </div>
       </div>
     </TransactionEditorProvider>

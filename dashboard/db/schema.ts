@@ -45,6 +45,8 @@ export const jobKind = pgEnum("job_kind", E.jobKinds);
 export const reminderRepeat = pgEnum("reminder_repeat", E.reminderRepeats);
 export const pushPlatform = pgEnum("push_platform", E.pushPlatforms);
 export const parserRuleAction = pgEnum("parser_rule_action", E.parserRuleActions);
+export const changeAction = pgEnum("change_action", E.changeActions);
+export const changeSource = pgEnum("change_source", E.changeSources);
 
 // ---------- Helpers ----------
 const pk = () => uuid("id").primaryKey().defaultRandom();
@@ -182,6 +184,59 @@ export const transactions = pgTable(
     index("transactions_category_idx").on(t.categoryId, t.occurredAt),
     index("transactions_settles_idx").on(t.settlesTransactionId),
   ],
+);
+
+/** A transaction row as stored in its history (jsonb): every column but id and updated_at, timestamps as ISO strings. */
+export type TransactionSnapshot = E.TransactionSnapshot;
+
+/**
+ * Every add, edit, delete and restore of a transaction, from any path (dashboard, app, bank messages, review
+ * inbox, Claude, automatic links), with the row before and after. No foreign key to the transaction: the
+ * history of a deleted transaction stays, and is how it is restored.
+ */
+export const transactionChanges = pgTable(
+  "transaction_changes",
+  {
+    id: pk(),
+    /** Order of changes (timestamps can tie) */
+    seq: bigint("seq", { mode: "number" }).generatedAlwaysAsIdentity(),
+    transactionId: uuid("transaction_id").notNull(),
+    action: changeAction("action").notNull(),
+    source: changeSource("source").notNull(),
+    before: jsonb("before").$type<TransactionSnapshot>(),
+    after: jsonb("after").$type<TransactionSnapshot>(),
+    /**
+     * A delete: rows that pointed at the transaction and lost the link when it went (incomes that settled it,
+     * its bank message, subscription payment, project payment), so a restore can link them again.
+     */
+    links: jsonb("links").$type<TransactionLinks>(),
+    /** The change this one undid */
+    undoOf: uuid("undo_of"),
+    undoneAt: timestamp("undone_at", { withTimezone: true }),
+    changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("transaction_changes_tx_idx").on(t.transactionId, t.seq), index("transaction_changes_deleted_idx").on(t.action, t.changedAt)],
+);
+export interface TransactionLinks {
+  settledBy?: string[];
+  smsMessageIds?: string[];
+  subscriptionPaymentIds?: string[];
+  collectionIds?: string[];
+}
+
+/** Pairs you said are not duplicates (or saved anyway after the warning): not flagged again. a < b. */
+export const duplicateDismissals = pgTable(
+  "duplicate_dismissals",
+  {
+    a: uuid("a")
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+    b: uuid("b")
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.a, t.b] })],
 );
 
 export const budgets = pgTable(

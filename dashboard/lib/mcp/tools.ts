@@ -281,7 +281,7 @@ TOOLS.push(
     write: true,
     run: async ({ id: txId, amount, ...rest }) => {
       const before = (await describeTransactions([await getTransaction(txId)]))[0];
-      const updated = await updateTransaction(txId, { ...rest, ...(amount !== undefined ? { amountMinor: toMinor(amount) } : {}) });
+      const updated = await updateTransaction(txId, { ...rest, ...(amount !== undefined ? { amountMinor: toMinor(amount) } : {}) }, "connector");
       const after = (await describeTransactions([updated]))[0];
       return { summary: "Changed the transaction.", data: { before, after } };
     },
@@ -294,7 +294,7 @@ TOOLS.push(
     write: true,
     run: async ({ id: txId }) => {
       const deleted = (await describeTransactions([await getTransaction(txId)]))[0];
-      await deleteTransaction(txId);
+      await deleteTransaction(txId, "connector");
       return { summary: "Deleted the transaction.", data: { deleted } };
     },
   }),

@@ -4,6 +4,7 @@ import { schemas, type Collection, type CollectionInput, type CollectionPatch, t
 import { getDb, schema } from "@/db";
 import { badRequest, notFound } from "@/lib/api";
 import { createTransaction } from "@/lib/money/transactions";
+import { patchTransactionRow } from "@/lib/money/history";
 
 const m = schema.milestones;
 const c = schema.collections;
@@ -148,7 +149,7 @@ export async function linkCollectionPayment(collectionId: string, tx: { id: stri
     .set({ transactionId: tx.id, collectedAt: tx.occurredAt, accountId: tx.accountId })
     .where(eq(c.id, collectionId))
     .returning();
-  await db.update(schema.transactions).set({ projectId: row.projectId }).where(eq(schema.transactions.id, tx.id));
+  await patchTransactionRow(tx.id, { projectId: row.projectId }, "system");
   await completeMilestoneIfPaid(row.milestoneId);
   return toCollection(updated!);
 }

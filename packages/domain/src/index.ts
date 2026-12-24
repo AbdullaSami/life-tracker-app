@@ -4,6 +4,8 @@ export * from "./dates";
 export * from "./allowance";
 export * from "./savings";
 export * from "./settlements";
+export * from "./duplicates";
+export * from "./history";
 export * from "./fees";
 export * from "./subscriptions";
 export * from "./messages";

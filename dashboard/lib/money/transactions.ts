@@ -1,13 +1,15 @@
 import "server-only";
 import { and, desc, eq, ilike, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { schemas as S, parseAmountToMinor, todayIn, type List, type Transaction, type TransactionInput, type TransactionPatch, type TransactionQuery, type QuickExpenseInput } from "@life/domain";
+import { schemas as S, parseAmountToMinor, todayIn, type ChangeSource, type List, type Transaction, type TransactionInput, type TransactionPatch, type TransactionQuery, type QuickExpenseInput, type UndoResult } from "@life/domain";
 import { getDb, schema } from "@/db";
 import { badRequest, notFound } from "@/lib/api";
 import { getSettings } from "@/lib/settings";
 import { defaultCashAccountId } from "./accounts";
 import { toBaseMinor } from "./rates";
 import { linkCollectionPayment } from "@/lib/collections";
+import { recordChange, undoChange, unlinkSettlements } from "./history";
+import { dismissDuplicates } from "./duplicates";
 
 const t = schema.transactions;
 type Row = typeof t.$inferSelect;
@@ -186,7 +188,14 @@ async function accountCurrency(accountId: string): Promise<string> {
   return a.currency;
 }
 
-export async function createTransaction(input: TransactionInput, source: Row["source"] = "manual", opts: { smsMessageId?: string } = {}): Promise<Transaction> {
+/** Who made a change when the caller doesn't say: bank messages and Shortcuts are themselves, the rest is automatic. */
+const defaultBy = (source: Row["source"]): ChangeSource => (source === "sms" ? "sms" : source === "shortcut" ? "shortcut" : "system");
+
+export async function createTransaction(
+  input: TransactionInput,
+  source: Row["source"] = "manual",
+  opts: { smsMessageId?: string; by?: ChangeSource } = {},
+): Promise<Transaction> {
   const data = S.transactionInput.parse(input);
   if (data.direction === "transfer" && data.transferAccountId === data.accountId) throw badRequest("Pick two different accounts for a transfer");
   const occurredAt = data.occurredAt ? new Date(data.occurredAt) : new Date();
@@ -215,11 +224,16 @@ export async function createTransaction(input: TransactionInput, source: Row["so
       settlesTransactionId,
     })
     .returning();
-  if (data.collectionId) await linkCollectionPayment(data.collectionId, row!);
+  await recordChange({ transactionId: row!.id, action: "create", source: opts.by ?? defaultBy(source), before: null, after: row! });
+  if (data.notDuplicateOf?.length) await dismissDuplicates(row!.id, data.notDuplicateOf);
+  if (data.collectionId) {
+    await linkCollectionPayment(data.collectionId, row!);
+    return getTransaction(row!.id);
+  }
   return (await withSettlements([row!]))[0]!;
 }
 
-export async function updateTransaction(id: string, patch: TransactionPatch): Promise<Transaction> {
+export async function updateTransaction(id: string, patch: TransactionPatch, by: ChangeSource = "system"): Promise<Transaction> {
   const data = S.transactionPatch.parse(patch);
   const db = await getDb();
   const [current] = await db.select().from(t).where(eq(t.id, id));
@@ -236,7 +250,7 @@ export async function updateTransaction(id: string, patch: TransactionPatch): Pr
       ? await settlementLink(next.direction, categoryId, data.settlesTransactionId, id)
       : await keepLink(next.direction, categoryId, current.settlesTransactionId);
   // An expense that became something else can no longer be settled: incomes pointing at it let go.
-  if (current.direction === "out" && next.direction !== "out") await db.update(t).set({ settlesTransactionId: null }).where(eq(t.settlesTransactionId, id));
+  if (current.direction === "out" && next.direction !== "out") await unlinkSettlements(id);
 
   const { timezone } = await getSettings();
   const amountChanged = data.amountMinor !== undefined || data.currency !== undefined || data.occurredAt !== undefined;
@@ -259,14 +273,46 @@ export async function updateTransaction(id: string, patch: TransactionPatch): Pr
     })
     .where(eq(t.id, id))
     .returning();
-  if (data.collectionId) await linkCollectionPayment(data.collectionId, row!);
+  await recordChange({ transactionId: id, action: "update", source: by, before: current, after: row! });
+  if (data.notDuplicateOf?.length) await dismissDuplicates(id, data.notDuplicateOf);
+  if (data.collectionId) {
+    await linkCollectionPayment(data.collectionId, row!);
+    return getTransaction(row!.id);
+  }
   return (await withSettlements([row!]))[0]!;
 }
 
-export async function deleteTransaction(id: string): Promise<void> {
+/**
+ * Delete a transaction. Its history keeps the row, and what pointed at it (incomes that settled it, its bank
+ * message, a subscription or project payment), so it can be restored with Undo.
+ */
+export async function deleteTransaction(id: string, by: ChangeSource = "system", opts: { undoOf?: string } = {}): Promise<void> {
   const db = await getDb();
+  const [current] = await db.select().from(t).where(eq(t.id, id));
+  if (!current) throw notFound("Transaction");
+  const settledBy = current.direction === "out" ? await unlinkSettlements(id) : [];
+  const [sms, payments, collections] = await Promise.all([
+    db.select({ id: schema.smsMessages.id }).from(schema.smsMessages).where(eq(schema.smsMessages.transactionId, id)),
+    db.select({ id: schema.subscriptionPayments.id }).from(schema.subscriptionPayments).where(eq(schema.subscriptionPayments.transactionId, id)),
+    db.select({ id: schema.collections.id }).from(schema.collections).where(eq(schema.collections.transactionId, id)),
+  ]);
   const deleted = await db.delete(t).where(eq(t.id, id)).returning({ id: t.id });
   if (!deleted.length) throw notFound("Transaction");
+  const ids = (rows: { id: string }[]) => (rows.length ? rows.map((r) => r.id) : undefined);
+  await recordChange({
+    transactionId: id,
+    action: "delete",
+    source: by,
+    before: current,
+    after: null,
+    undoOf: opts.undoOf,
+    links: { settledBy: settledBy.length ? settledBy : undefined, smsMessageIds: ids(sms), subscriptionPaymentIds: ids(payments), collectionIds: ids(collections) },
+  });
+}
+
+/** Undo one change from a transaction's history (see history.ts). */
+export function undoTransactionChange(changeId: string, by: ChangeSource): Promise<UndoResult> {
+  return undoChange(changeId, by, { remove: deleteTransaction, toApi: async (r) => (await withSettlements([r]))[0]! });
 }
 
 /** "Log cash expense" Shortcut: dictated amount ("65", "1,250.50") and note, to the cash account. */

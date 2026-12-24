@@ -13,6 +13,14 @@ export type Direction = (typeof directions)[number];
 export const transactionSources = ["manual", "sms", "shortcut", "import"] as const;
 export type TransactionSource = (typeof transactionSources)[number];
 
+/** Who made a change to a transaction, for its history. */
+export const changeSources = ["dashboard", "app", "shortcut", "sms", "review", "connector", "system"] as const;
+export type ChangeSource = (typeof changeSources)[number];
+
+/** What a change in a transaction's history did. restore = a deleted transaction brought back. */
+export const changeActions = ["create", "update", "delete", "restore"] as const;
+export type ChangeAction = (typeof changeActions)[number];
+
 export const categoryKinds = ["expense", "income"] as const;
 export type CategoryKind = (typeof categoryKinds)[number];
 
