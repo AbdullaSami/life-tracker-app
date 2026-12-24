@@ -180,6 +180,11 @@ export const transactions = pgTable(
      * that withdrawal (same account and time, deleted and restored with it).
      */
     feeForTransactionId: uuid("fee_for_transaction_id").references((): AnyPgColumn => transactions.id, { onDelete: "set null" }),
+    /**
+     * A balance adjustment from counting an account (cash check): it lines the balance up with what you counted.
+     * It moves the balance only: never income, spending or saved, and never a duplicate.
+     */
+    isAdjustment: boolean("is_adjustment").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

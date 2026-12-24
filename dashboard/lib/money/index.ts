@@ -12,3 +12,4 @@ export * from "./fees";
 export * from "./history";
 export * from "./duplicates";
 export * from "./owed";
+export * from "./reconcile";

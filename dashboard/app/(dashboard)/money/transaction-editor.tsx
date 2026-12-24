@@ -297,6 +297,9 @@ function TransactionForm({
         save();
       }}
     >
+      {tx?.isAdjustment && (
+        <p className="t-label muted">Balance adjustment from a cash check. It changes the balance only, and is never counted as income, spending or saved.</p>
+      )}
       <Segmented
         label="Type"
         value={mode}

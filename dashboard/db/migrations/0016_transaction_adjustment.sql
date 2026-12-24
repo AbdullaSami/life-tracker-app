@@ -1,0 +1,1 @@
+ALTER TABLE "transactions" ADD COLUMN "is_adjustment" boolean DEFAULT false NOT NULL;

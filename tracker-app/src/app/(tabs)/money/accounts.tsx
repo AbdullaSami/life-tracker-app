@@ -65,6 +65,11 @@ export default function AccountsScreen() {
                           </Button>
                         </>
                       ) : null}
+                      {a.kind === 'cash' ? (
+                        <Button size="sm" accessibilityLabel={`Cash check for ${a.name}`} onPress={() => router.push({ pathname: '/cash-check', params: { accountId: a.id } })}>
+                          Cash check
+                        </Button>
+                      ) : null}
                       <Button size="sm" accessibilityLabel={`Statement for ${a.name}`} onPress={() => router.push({ pathname: '/statement', params: { accountId: a.id } })}>
                         Statement
                       </Button>

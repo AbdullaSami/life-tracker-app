@@ -88,7 +88,9 @@ export function TransactionTable({
                   </div>
                 </td>
                 <td>
-                  {tx.direction === "transfer" ? <Badge tone="brass">Transfer</Badge> : cat ? <Badge tone={cat.kind === "income" ? "nile" : "neutral"}>{cat.name}</Badge> : <span className="t-label muted">—</span>}
+                  {tx.isAdjustment ? (
+                    <Badge tone="lapis" srSuffix="(not counted as income or spending)">Adjustment</Badge>
+                  ) : tx.direction === "transfer" ? <Badge tone="brass">Transfer</Badge> : cat ? <Badge tone={cat.kind === "income" ? "nile" : "neutral"}>{cat.name}</Badge> : <span className="t-label muted">—</span>}
                 </td>
                 <td>{formatDayTime(tx.occurredAt, timezone)}</td>
                 <td>

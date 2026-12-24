@@ -248,6 +248,12 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
           </Text>
         ) : null}
 
+        {tx?.isAdjustment ? (
+          <Text variant="label" tone="muted">
+            Balance adjustment from a cash check. It changes the balance only, and is never counted as income, spending or saved.
+          </Text>
+        ) : null}
+
         <Segmented label="Type" value={mode} onChange={setMode} options={tx ? directions : [...directions, ...cashMoves]} />
 
         <View style={s.amount}>

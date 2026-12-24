@@ -12,7 +12,7 @@ export function TransactionItem({ tx, accounts, categories }: { tx: Transaction;
   const when = formatDayTime(tx.occurredAt);
   // An expense someone paid you back for, and income that pays one back
   const settled = tx.direction === 'out' ? paidBackText(tx) : tx.settles ? `Pays back ${tx.settles.merchant ?? tx.settles.note ?? 'an expense'}` : null;
-  const meta = [to ? `${accountLabel(from, banks)} → ${accountLabel(to, banks)}` : accountLabel(from, banks), sourceLabel[tx.source], when, settled].filter(Boolean).join(' · ');
+  const meta = [to ? `${accountLabel(from, banks)} → ${accountLabel(to, banks)}` : accountLabel(from, banks), tx.isAdjustment ? 'Adjustment, not counted as income or spending' : sourceLabel[tx.source], when, settled].filter(Boolean).join(' · ');
   return (
     <TransactionRow
       merchant={title}

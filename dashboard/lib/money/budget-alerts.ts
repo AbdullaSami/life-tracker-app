@@ -12,7 +12,7 @@ import { moneySummary } from "./summary";
  */
 export async function budgetAlertsFor(tx: Transaction): Promise<void> {
   try {
-    if (tx.direction !== "out" || !tx.baseAmountMinor) return;
+    if (tx.direction !== "out" || !tx.baseAmountMinor || tx.isAdjustment) return;
     const db = await getDb();
     const [bill] = await db.select({ id: schema.subscriptionPayments.id }).from(schema.subscriptionPayments).where(eq(schema.subscriptionPayments.transactionId, tx.id)).limit(1);
     if (bill) return; // a bill: already set aside, not day-to-day spending

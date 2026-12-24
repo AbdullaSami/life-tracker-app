@@ -113,6 +113,10 @@ export function createApiClient(opts: ApiClientOptions) {
       ...crud<T.Account, T.AccountInput, T.AccountPatch>("/accounts"),
       /** Deletes an unused account, archives one with transactions */
       remove: (id: string) => request<{ archived: boolean }>("DELETE", `/accounts/${id}`),
+      /** Cash check: the difference between the balance and what you counted, with likely causes (reads only). */
+      checkReconcile: (id: string, input: T.ReconcileCheckInput) => post<T.ReconcileCheck>(`/accounts/${id}/reconcile/check`, input),
+      /** Record a balance adjustment so the balance equals what you counted. */
+      reconcile: (id: string, input: T.ReconcileInput) => post<T.ReconcileResult>(`/accounts/${id}/reconcile`, input),
     },
     categories: {
       ...crud<T.Category, T.CategoryInput, T.CategoryPatch>("/categories"),

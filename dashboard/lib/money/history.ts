@@ -36,6 +36,7 @@ export function snapshot(r: Row): TransactionSnapshot {
     countsAsSavings: r.countsAsSavings,
     settlesTransactionId: r.settlesTransactionId,
     feeForTransactionId: r.feeForTransactionId,
+    isAdjustment: r.isAdjustment,
     createdAt: r.createdAt.toISOString(),
   };
 }
@@ -62,7 +63,11 @@ const keys: (keyof TransactionSnapshot)[] = [
 /** Same row (by value). Timestamps compare as instants. */
 export function sameSnapshot(a: TransactionSnapshot | null, b: TransactionSnapshot | null): boolean {
   if (!a || !b) return a === b;
-  return keys.every((k) => (k === "occurredAt" ? new Date(a[k]).getTime() === new Date(b[k]).getTime() : (a[k] ?? null) === (b[k] ?? null)));
+  // isAdjustment is missing in changes recorded before it existed: missing means false
+  return (
+    !!a.isAdjustment === !!b.isAdjustment &&
+    keys.every((k) => (k === "occurredAt" ? new Date(a[k]).getTime() === new Date(b[k]).getTime() : (a[k] ?? null) === (b[k] ?? null)))
+  );
 }
 
 export async function recordChange(c: {
@@ -197,6 +202,7 @@ async function columnsFor(s: TransactionSnapshot, selfId: string) {
     countsAsSavings: s.countsAsSavings,
     settlesTransactionId: s.settlesTransactionId && expenses.has(s.settlesTransactionId) ? s.settlesTransactionId : null,
     feeForTransactionId: s.feeForTransactionId && feeFor.has(s.feeForTransactionId) ? s.feeForTransactionId : null,
+    isAdjustment: s.isAdjustment ?? false,
   };
 }
 

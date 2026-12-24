@@ -5,6 +5,7 @@ export * from "./allowance";
 export * from "./savings";
 export * from "./settlements";
 export * from "./duplicates";
+export * from "./reconcile";
 export * from "./history";
 export * from "./fees";
 export * from "./atm-fee";

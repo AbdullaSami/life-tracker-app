@@ -22,6 +22,8 @@ export interface DuplicateLike {
   smsMessageId?: string | null;
   settlesTransactionId?: string | null;
   feeForTransactionId?: string | null;
+  /** A balance adjustment from a cash check: never a duplicate */
+  isAdjustment?: boolean;
 }
 
 /** "acc:+1" for money in, "acc:-1" for money out. */
@@ -36,6 +38,7 @@ const time = (v: string | Date) => (typeof v === "string" ? new Date(v) : v).get
 /** True when a and b look like two records of the same money. */
 export function isLikelyDuplicate(a: DuplicateLike, b: DuplicateLike): boolean {
   if (a.id && b.id && a.id === b.id) return false;
+  if (a.isAdjustment || b.isAdjustment) return false;
   if (a.amountMinor !== b.amountMinor || a.currency !== b.currency) return false;
   if (Math.abs(time(a.occurredAt) - time(b.occurredAt)) > WINDOW_MS) return false;
   // A pay-back and the expense it settles are linked on purpose

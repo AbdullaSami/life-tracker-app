@@ -100,6 +100,8 @@ async function describeTransactions(txs: Awaited<ReturnType<typeof getTransactio
     note: x.note,
     source: x.source,
     settlesTransactionId: x.settlesTransactionId,
+    // A balance adjustment from a cash check: moves the balance only, never income or spending
+    isAdjustment: x.isAdjustment,
     createdAt: stamp.get(x.id)?.createdAt.toISOString() ?? null,
     updatedAt: stamp.get(x.id)?.updatedAt.toISOString() ?? null,
   }));

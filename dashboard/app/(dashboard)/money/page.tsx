@@ -12,6 +12,7 @@ import { TransactionTable } from "./transaction-table";
 import { AddTransactionButton, TransactionEditorProvider } from "./transaction-editor";
 import { StatementButton } from "./statement-button";
 import { PossibleDuplicates, RecentlyDeleted } from "./money-checks";
+import { CashCheck } from "./cash-check";
 
 export const metadata = { title: "Money" };
 
@@ -115,6 +116,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
         </section>
 
         <div className="stack stack-24 money-side">
+          <CashCheck accounts={accounts} categories={categories} timezone={ctx.timezone} />
           <PossibleDuplicates pairs={duplicates} {...lookups} />
           <Section title="Where it went" action={{ label: "Edit budgets", href: "/money/budgets" }}>
             <Panel padded>

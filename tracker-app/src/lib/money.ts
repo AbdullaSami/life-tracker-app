@@ -167,6 +167,23 @@ export function useUndoChange() {
   return useMutation({ mutationFn: (changeId: string) => api.transactions.undo(changeId), onSettled: invalidate });
 }
 
+// ---------- Cash check ----------
+/** The gap between an account's balance and the cash you counted, with likely causes. Reads only. */
+export function useCheckReconcile() {
+  const api = useApi();
+  return useMutation({ mutationFn: ({ accountId, countedMinor }: { accountId: string; countedMinor: number }) => api.accounts.checkReconcile(accountId, { countedMinor }) });
+}
+
+/** Record a balance adjustment so the balance equals what you counted. */
+export function useReconcile() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({
+    mutationFn: ({ accountId, countedMinor, note }: { accountId: string; countedMinor: number; note: string | null }) => api.accounts.reconcile(accountId, { countedMinor, note }),
+    onSettled: invalidate,
+  });
+}
+
 /** Names for history and duplicate lines. */
 export function historyLookups(accounts: Account[] | undefined, banks: Bank[] | undefined, categories?: Category[], projects?: Project[]): HistoryLookups {
   return {

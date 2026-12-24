@@ -4,11 +4,13 @@ import type { DuplicateCheck, TransactionInput, TransactionPatch } from "@life/d
 import { runAction } from "@/lib/actions";
 import {
   budgetAlertsFor,
+  checkReconcile,
   createTransaction,
   deleteTransaction,
   dismissDuplicatePair,
   findDuplicates,
   listTransactionHistory,
+  recordReconcile,
   undoTransactionChange,
   updateTransaction,
 } from "@/lib/money";
@@ -44,6 +46,16 @@ export async function undoChangeAction(changeId: string) {
 
 export async function dismissDuplicateAction(a: string, b: string) {
   return runAction(() => dismissDuplicatePair({ a, b }));
+}
+
+/** Cash check: the gap between the balance and what you counted, with likely causes. Reads only. */
+export async function checkReconcileAction(accountId: string, countedMinor: number) {
+  return runAction(() => checkReconcile(accountId, { countedMinor }), { revalidate: false });
+}
+
+/** Record a balance adjustment so the balance equals what you counted. */
+export async function reconcileAction(accountId: string, countedMinor: number, note: string | null) {
+  return runAction(() => recordReconcile(accountId, { countedMinor, note }, "dashboard"));
 }
 
 

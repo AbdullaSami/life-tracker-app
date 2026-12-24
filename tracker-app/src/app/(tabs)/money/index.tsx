@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, RefreshControl } from 'react-native';
+import { Pressable, RefreshControl, View } from 'react-native';
+import { router } from 'expo-router';
 import { ActionSheetIOS } from '@/lib/dialogs';
 import { addMonths, formatMoney, formatMonth, percent } from '@life/domain';
 import { Banner, Button, CategoryRow, Empty, ListRow, Panel, Screen, ScreenHeader, Section, StatTile, Stats, Text } from '@/components/ui';
@@ -106,6 +107,13 @@ export default function MoneyScreen() {
               <Text variant="label" tone="muted">
                 {totals.map((t) => maskedMoney(formatMoney(t.totalMinor, t.currency), t.currency, hideBalances)).join(" · ")} in total
               </Text>
+              {activeAccounts.some((a) => a.kind === 'cash') ? (
+                <View style={{ alignItems: 'flex-start' }}>
+                  <Button size="sm" icon="wallet" onPress={() => router.push('/cash-check')}>
+                    Cash check
+                  </Button>
+                </View>
+              ) : null}
             </Section>
           ) : null}
 

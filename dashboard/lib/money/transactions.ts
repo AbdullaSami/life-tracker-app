@@ -36,6 +36,7 @@ export const toApiTransaction = (r: Row): Transaction => ({
   paidBackMinor: 0,
   feeForTransactionId: r.feeForTransactionId,
   atmFee: null,
+  isAdjustment: r.isAdjustment,
 });
 
 /**
@@ -122,7 +123,7 @@ export async function listSettleableExpenses({ include }: { include?: string } =
     .select({ tx: t })
     .from(t)
     .leftJoin(i, eq(i.settlesTransactionId, t.id))
-    .where(eq(t.direction, "out"))
+    .where(and(eq(t.direction, "out"), eq(t.isAdjustment, false)))
     .groupBy(t.id)
     .having(include ? or(sql`${paid} < ${t.baseAmountMinor}`, eq(t.id, include)) : sql`${paid} < ${t.baseAmountMinor}`)
     .orderBy(desc(t.occurredAt), desc(t.id))
@@ -203,7 +204,7 @@ const defaultBy = (source: Row["source"]): ChangeSource => (source === "sms" ? "
 export async function createTransaction(
   input: TransactionInput,
   source: Row["source"] = "manual",
-  opts: { smsMessageId?: string; by?: ChangeSource; feeForTransactionId?: string } = {},
+  opts: { smsMessageId?: string; by?: ChangeSource; feeForTransactionId?: string; adjustment?: boolean } = {},
 ): Promise<Transaction> {
   const data = S.transactionInput.parse(input);
   if (data.direction === "transfer" && data.transferAccountId === data.accountId) throw badRequest("Pick two different accounts for a transfer");
@@ -229,9 +230,11 @@ export async function createTransaction(
       transferAccountId: data.direction === "transfer" ? data.transferAccountId! : null,
       smsMessageId: opts.smsMessageId ?? null,
       projectId: data.direction === "transfer" ? null : (data.projectId ?? null),
-      countsAsSavings: data.countsAsSavings ?? true,
+      // A balance adjustment never counts as saved (see isAdjustment)
+      countsAsSavings: opts.adjustment ? false : (data.countsAsSavings ?? true),
       settlesTransactionId,
       feeForTransactionId: opts.feeForTransactionId ?? null,
+      isAdjustment: opts.adjustment ?? false,
     })
     .returning();
   await recordChange({ transactionId: row!.id, action: "create", source: opts.by ?? defaultBy(source), before: null, after: row! });

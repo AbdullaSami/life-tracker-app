@@ -164,6 +164,8 @@ export const transaction = z.object({
   feeForTransactionId: id.nullable(),
   /** Cash withdrawals: the other bank's ATM fee recorded with it, or null. */
   atmFee: z.object({ id, amountMinor: positiveMinor, currency }).nullable(),
+  /** A balance adjustment from a cash check: moves the balance only, never income, spending or saved. */
+  isAdjustment: z.boolean(),
 });
 export const transactionInput = z
   .object({
@@ -554,6 +556,8 @@ export const transactionSnapshot = z.object({
   settlesTransactionId: id.nullable(),
   /** Older history has no such field. */
   feeForTransactionId: id.nullable().optional(),
+  /** Missing in changes recorded before adjustments existed (= false). */
+  isAdjustment: z.boolean().optional(),
   createdAt: timestamp,
 });
 export const transactionChange = z.object({
@@ -574,6 +578,40 @@ export const transactionChange = z.object({
   canUndo: z.boolean(),
 });
 export const undoResult = z.object({ change: transactionChange, transaction: transaction.nullable() });
+
+/** Cash check: the money you counted in an account, in its currency (minor units, 0 or more). */
+export const reconcileCheckInput = z.object({ countedMinor: z.number().int().nonnegative() });
+/** Record a balance adjustment so the balance equals what you counted. */
+export const reconcileInput = reconcileCheckInput.extend({ note: z.string().max(300).nullable().optional() });
+export const reconcileCause = z.object({
+  kind: z.enum(["recent_change", "duplicate", "same_amount", "wrong_direction"]),
+  /** The transaction to open and fix */
+  transaction: transaction,
+  /** A duplicate: the other record of the same money */
+  other: transaction.nullable(),
+  /** A recent change: the change to undo */
+  change: transactionChange.nullable(),
+  /** How much closer to what you counted the balance gets if this is fixed */
+  closesMinor: positiveMinor,
+  /** Fixing this alone makes the balance equal what you counted */
+  exact: z.boolean(),
+});
+export const reconcileCheck = z.object({
+  accountId: id,
+  currency,
+  balanceMinor: minor,
+  countedMinor: minor,
+  /** Balance − counted: positive when the app shows more than you have */
+  differenceMinor: minor,
+  /** Likely causes, strongest first (from the last `days` days) */
+  causes: z.array(reconcileCause),
+  days: z.number().int().positive(),
+});
+export const reconcileResult = z.object({
+  /** The adjustment, or null when the balance already matched */
+  transaction: transaction.nullable(),
+  balanceMinor: minor,
+});
 
 export const reviewAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("confirm"), transaction: transactionInput.optional() }),
@@ -1169,6 +1207,11 @@ export type DuplicateDismiss = z.input<typeof duplicateDismiss>;
 export type TransactionSnapshot = z.infer<typeof transactionSnapshot>;
 export type TransactionChange = z.infer<typeof transactionChange>;
 export type UndoResult = z.infer<typeof undoResult>;
+export type ReconcileCheckInput = z.input<typeof reconcileCheckInput>;
+export type ReconcileInput = z.input<typeof reconcileInput>;
+export type ReconcileCauseItem = z.infer<typeof reconcileCause>;
+export type ReconcileCheck = z.infer<typeof reconcileCheck>;
+export type ReconcileResult = z.infer<typeof reconcileResult>;
 export type ParserRule = z.infer<typeof parserRule>;
 export type ParserRuleInput = z.input<typeof parserRuleInput>;
 export type ParserRulePatch = z.input<typeof parserRulePatch>;

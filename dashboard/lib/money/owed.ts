@@ -92,6 +92,7 @@ async function expenseRow(expenseId: string): Promise<TxRow> {
   const [row] = await db.select().from(t).where(eq(t.id, expenseId));
   if (!row) throw notFound("Expense");
   if (row.direction !== "out") throw badRequest("Only an expense can be owed to you");
+  if (row.isAdjustment) throw badRequest("A balance adjustment can't be owed to you");
   return row;
 }
 
