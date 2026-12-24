@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node ../tracker-app/scripts/build-web.mjs && next build",
+    "build": "node ../tracker-app/scripts/build-web.mjs && next build && node scripts/migrate-on-deploy.mjs",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",

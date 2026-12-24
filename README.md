@@ -46,7 +46,7 @@ development only; production builds ignore it. Add real Clerk keys when you want
 | `npm run typecheck` | Typecheck every package |
 | `npm test` | Unit tests (domain) and database tests (dashboard, on in-memory PGlite) |
 | `npm run tokens` | Regenerate `dashboard/app/styles/tokens.css` after changing `packages/ui/src/tokens.ts` |
-| `npm run db:generate` | New migration after changing `dashboard/db/schema.ts` |
+| `npm run db:generate` | New migration after changing `dashboard/db/schema.ts`. Production builds on Vercel apply it before going live (`dashboard/scripts/migrate-on-deploy.mjs`); previews never migrate |
 | `npm run apikey -w dashboard -- "iPhone Shortcuts" ingest:sms,transactions:write` | Create an API key for the Shortcuts (printed once) |
 
 In development, http://localhost:3000/design-system shows every web component with the handoff's sample data
