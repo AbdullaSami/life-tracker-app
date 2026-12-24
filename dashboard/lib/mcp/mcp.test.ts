@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { schema } from "@/db";
 import { freshDb } from "@/test/db";
-import { createAccount } from "@/lib/money";
+import { createAccount, createTransaction, getAccount, listTransactions } from "@/lib/money";
 import { shareProject } from "@/lib/share";
 import { createProject, listProjects, listTasks } from "@/lib/tasks";
 import { listCollections } from "@/lib/collections";
@@ -16,12 +16,13 @@ const call = (name: string, args: unknown = {}) => callTool(TOOLS.find((t) => t.
 const textOf = (r: { content: { text: string }[] }) => r.content[0].text;
 const dataOf = (r: { content: { text: string }[] }) => JSON.parse(textOf(r).split("\n\n").slice(1).join("\n\n"));
 
-let cib: string, shared: string, shareToken: string;
+let cib: string, cash: string, shared: string, shareToken: string;
 
 beforeAll(async () => {
   const db = await freshDb();
   await db.insert(schema.settings).values({ id: 1 });
   cib = (await createAccount({ name: "CIB", kind: "bank", openingBalanceMinor: 1_234_500 })).id;
+  cash = (await createAccount({ name: "Cash", kind: "cash", openingBalanceMinor: 101_900 })).id;
   shared = (await createProject({ name: "Shared site", area: "freelance", incomeMinor: 1_000_000 })).id;
   shareToken = (await shareProject(shared)).shareToken!;
 });
@@ -47,12 +48,68 @@ describe("connector settings", () => {
 });
 
 describe("tool list", () => {
-  it("registers 6 tools: 3 read-only, 3 non-destructive writes", () => {
+  it("registers 10 tools: 5 read-only, 3 adding writes, 2 that change or delete", () => {
     const registered: { name: string; config: { annotations: Record<string, boolean> } }[] = [];
     registerTools({ registerTool: ((name: string, config: { annotations: Record<string, boolean> }) => registered.push({ name, config })) as never });
-    expect(registered.map((r) => r.name)).toEqual(["get_planning_context", "list_tasks", "list_projects", "add_tasks", "create_project", "add_project_plan"]);
-    for (const r of registered) expect(r.config.annotations.destructiveHint).toBe(false);
-    expect(registered.filter((r) => r.config.annotations.readOnlyHint).map((r) => r.name)).toEqual(["get_planning_context", "list_tasks", "list_projects"]);
+    expect(registered.map((r) => r.name)).toEqual([
+      "get_planning_context",
+      "list_tasks",
+      "list_projects",
+      "add_tasks",
+      "create_project",
+      "add_project_plan",
+      "list_accounts",
+      "list_transactions",
+      "update_transaction",
+      "delete_transaction",
+    ]);
+    expect(registered.filter((r) => r.config.annotations.destructiveHint).map((r) => r.name)).toEqual(["update_transaction", "delete_transaction"]);
+    expect(registered.filter((r) => r.config.annotations.readOnlyHint).map((r) => r.name)).toEqual([
+      "get_planning_context",
+      "list_tasks",
+      "list_projects",
+      "list_accounts",
+      "list_transactions",
+    ]);
+  });
+});
+
+describe("money tools", () => {
+  it("lists accounts with the same balances the app shows, in pounds", async () => {
+    const tx = await createTransaction({ accountId: cib, direction: "transfer", transferAccountId: cash, amountMinor: 150_000, note: "ATM" }, "manual");
+    const accounts = dataOf(await call("list_accounts")).accounts;
+    const c = accounts.find((a: { id: string }) => a.id === cash);
+    expect(c).toMatchObject({ name: "Cash", kind: "cash", openingBalance: 1019, balance: 2519 });
+    expect(c.balance * 100).toBe((await getAccount(cash)).balanceMinor);
+    expect(accounts.find((a: { id: string }) => a.id === cib).balance).toBe(10_845);
+
+    const listed = dataOf(await call("list_transactions", { accountId: cash, from: "2026-12-21", to: "2026-12-21" })).transactions;
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ id: tx.id, direction: "transfer", amount: 1500, account: "CIB", transferAccount: "Cash", note: "ATM" });
+    expect(listed[0].createdAt).toBeTruthy();
+    expect(listed[0].updatedAt).toBeTruthy();
+    expect(dataOf(await call("list_transactions", { accountId: cash, from: "2026-12-22" })).transactions).toHaveLength(0);
+  });
+
+  it("changes a transaction in pounds, showing before and after", async () => {
+    const tx = await createTransaction({ accountId: cash, direction: "out", amountMinor: 75_000, note: "Lunch" }, "manual");
+    const r = await call("update_transaction", { id: tx.id, amount: 80, direction: "out", note: "Lunch out" });
+    expect(r.isError).toBeUndefined();
+    expect(dataOf(r)).toMatchObject({ before: { amount: 750, note: "Lunch" }, after: { amount: 80, note: "Lunch out", account: "Cash" } });
+    const bad = await call("update_transaction", { id: tx.id, direction: "transfer", transferAccountId: null });
+    expect(bad).toMatchObject({ isError: true });
+    expect(textOf(bad)).toContain("transfer needs");
+  });
+
+  it("deletes a transaction, and the balance follows", async () => {
+    const before = (await getAccount(cash)).balanceMinor;
+    const tx = await createTransaction({ accountId: cash, direction: "in", amountMinor: 150_000, note: "Duplicate" }, "manual");
+    expect((await getAccount(cash)).balanceMinor).toBe(before + 150_000);
+    const r = await call("delete_transaction", { id: tx.id });
+    expect(dataOf(r).deleted).toMatchObject({ id: tx.id, amount: 1500, direction: "in" });
+    expect((await getAccount(cash)).balanceMinor).toBe(before);
+    expect((await listTransactions({ q: "Duplicate" })).items).toHaveLength(0);
+    expect(await call("delete_transaction", { id: tx.id })).toMatchObject({ isError: true });
   });
 });
 
@@ -64,7 +121,7 @@ describe("read tools", () => {
     expect(textOf(r)).not.toContain(shareToken);
     const ctx = dataOf(r);
     expect(ctx.projects.find((p: { id: string }) => p.id === shared)).toMatchObject({ shareToken: null });
-    expect(ctx.accounts).toEqual([{ id: cib, name: "CIB", currency: "EGP", kind: "bank" }]);
+    expect(ctx.accounts.find((a: { id: string }) => a.id === cib)).toEqual({ id: cib, name: "CIB", currency: "EGP", kind: "bank" });
     expect(textOf(r)).not.toContain("1234500");
   });
 
@@ -256,7 +313,7 @@ describe("the /api/mcp route", () => {
       expect(r.result.isError).toBeFalsy();
       expect(r.result.content[0].text).toMatch(i % 2 ? /projects\./ : /^Today is/);
     });
-    for (let i = 0; i < 3; i++) expect((await answer(await rpc({ jsonrpc: "2.0", id: 100 + i, method: "tools/list" }, "owner-token"))).result.tools).toHaveLength(6);
+    for (let i = 0; i < 3; i++) expect((await answer(await rpc({ jsonrpc: "2.0", id: 100 + i, method: "tools/list" }, "owner-token"))).result.tools).toHaveLength(TOOLS.length);
   });
 
   it("only trusts auth info Clerk verified", () => {

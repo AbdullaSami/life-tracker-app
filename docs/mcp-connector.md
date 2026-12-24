@@ -2,7 +2,7 @@
 
 Claude connects to the dashboard at `/api/mcp` as a custom connector. It signs in with your Clerk account through
 OAuth, so no `lk_live_` key is ever pasted into a chat. It can do what an **AI agent** key can (`tasks:write` +
-`projects:write`) and nothing more.
+`projects:write`), plus read your accounts and transactions and change or delete one transaction.
 
 ## Tools
 
@@ -14,10 +14,15 @@ OAuth, so no `lk_live_` key is ever pasted into a chat. It can do what an **AI a
 | `add_tasks` | write | Up to 50 tasks, same fields as `POST /api/v1/agent/tasks` |
 | `create_project` | write | A project with milestones and payments, same body as `POST /api/v1/agent/projects` |
 | `add_project_plan` | write | Milestones and payments for a project you have, like `POST /api/v1/agent/projects/<id>/plan` |
+| `list_accounts` | read | Every account with its balance and opening balance (same numbers as the app) |
+| `list_transactions` | read | Transactions newest first: account, date range, direction, text filters; with names, and when each was added and changed |
+| `update_transaction` | change | One transaction's amount, direction, account, transfer account, category, date, merchant or note, like editing it in the app |
+| `delete_transaction` | change | Deletes one transaction, like deleting it in the app |
 
 Each tool calls the same function as the agent API, so validation, duplicate checks and limits are the same.
-Amounts are in pounds. Retries add nothing twice. No tool collects a payment, edits or deletes anything, or reads
-balances, transactions or client links. Writes are limited to 30 a minute.
+Amounts are in pounds. Retries add nothing twice. No tool collects a payment or reads client links. Only
+`update_transaction` and `delete_transaction` change what is there; they are marked destructive, so Claude asks before
+each call. Writes are limited to 30 a minute.
 
 ## How sign-in works
 

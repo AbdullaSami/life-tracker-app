@@ -3,7 +3,7 @@ import type { ApiKeyScope } from "@life/domain";
 
 /**
  * The MCP connector acts with the rights of an API key on the "AI agent" preset: it reads the planning picture and
- * adds tasks, projects, milestones and payments. It never collects payments, deletes, or sees balances or client links.
+ * adds tasks, projects, milestones and payments. It never collects payments or sees client links. Its money tools (tools.ts) read balances and transactions and change or delete one transaction, asking the user first.
  */
 export const AGENT_SCOPES = ["tasks:write", "projects:write"] as const satisfies readonly ApiKeyScope[];
 

@@ -5,6 +5,9 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { HttpError } from "@/lib/api";
 import { addAgentPlan, agentContext, createAgentProject, createAgentTasks } from "@/lib/agent";
 import { assertProject } from "@/lib/collections";
+import { getDb, schema } from "@/db";
+import { inArray } from "drizzle-orm";
+import { deleteTransaction, getTransaction, listAccounts, listCategories, listTransactions, updateTransaction } from "@/lib/money";
 import { hitRateLimit } from "@/lib/rate-limit";
 import { listProjects, listTasks, projectForKey } from "@/lib/tasks";
 import { AGENT_SCOPES } from "./config";
@@ -56,6 +59,51 @@ const plan = {
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+/** Changes or removes what is already there: clients ask the user before each call. */
+const CHANGE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } as const;
+
+/** Piastres to pounds, for every amount the money tools return. */
+const pounds = (minor: number) => minor / 100;
+const toMinor = (amount: number) => Math.round(amount * 100);
+const id = z.string().uuid();
+const directions = ["in", "out", "transfer"] as const;
+
+/** Transactions as the money tools return them: names next to ids, amounts in pounds, when the row was added and last changed. */
+async function describeTransactions(txs: Awaited<ReturnType<typeof getTransaction>>[]) {
+  if (!txs.length) return [];
+  const [accounts, categories, stamps] = await Promise.all([
+    listAccounts({ includeArchived: true }),
+    listCategories({ includeArchived: true }),
+    getDb().then((db) =>
+      db
+        .select({ id: schema.transactions.id, createdAt: schema.transactions.createdAt, updatedAt: schema.transactions.updatedAt })
+        .from(schema.transactions)
+        .where(inArray(schema.transactions.id, txs.map((x) => x.id))),
+    ),
+  ]);
+  const account = new Map(accounts.map((a) => [a.id, a.name]));
+  const category = new Map(categories.map((c) => [c.id, c.name]));
+  const stamp = new Map(stamps.map((s) => [s.id, s]));
+  return txs.map((x) => ({
+    id: x.id,
+    occurredAt: x.occurredAt,
+    direction: x.direction,
+    amount: pounds(x.amountMinor),
+    currency: x.currency,
+    accountId: x.accountId,
+    account: account.get(x.accountId) ?? null,
+    transferAccountId: x.transferAccountId,
+    transferAccount: x.transferAccountId ? (account.get(x.transferAccountId) ?? null) : null,
+    categoryId: x.categoryId,
+    category: x.categoryId ? (category.get(x.categoryId) ?? null) : null,
+    merchant: x.merchant,
+    note: x.note,
+    source: x.source,
+    settlesTransactionId: x.settlesTransactionId,
+    createdAt: stamp.get(x.id)?.createdAt.toISOString() ?? null,
+    updatedAt: stamp.get(x.id)?.updatedAt.toISOString() ?? null,
+  }));
+}
 
 type ToolOutput = { summary: string; data: unknown };
 
@@ -167,6 +215,94 @@ export const TOOLS: ToolDef[] = [
   }),
 ];
 
+/**
+ * Money tools: read accounts with balances and transactions, and change or delete one transaction. Balances come from
+ * listAccounts, the same numbers the app shows. Edits go through updateTransaction / deleteTransaction, like the app.
+ */
+TOOLS.push(
+  tool({
+    name: "list_accounts",
+    title: "List accounts with balances",
+    description:
+      "Every account (bank, cash, wallet...) with its current balance and opening balance, in pounds of the account's currency. The balance is the opening balance plus money in, minus money out, minus transfers out, plus transfers in.",
+    inputSchema: z.object({ includeArchived: z.boolean().optional().describe("Also list archived accounts. Defaults to false") }),
+    write: false,
+    run: async ({ includeArchived }) => {
+      const accounts = (await listAccounts({ includeArchived: !!includeArchived })).map((a) => ({
+        id: a.id,
+        name: a.name,
+        kind: a.kind,
+        currency: a.currency,
+        isSavings: a.isSavings,
+        archived: a.archived,
+        openingBalance: pounds(a.openingBalanceMinor),
+        balance: pounds(a.balanceMinor),
+      }));
+      return { summary: `${accounts.length} accounts.`, data: { accounts } };
+    },
+  }),
+  tool({
+    name: "list_transactions",
+    title: "List transactions",
+    description:
+      "Transactions, newest first, with account and category names, amounts in pounds, and when each row was added (createdAt) and last changed (updatedAt). Filter by account (as the account or as a transfer's other side), a date range in the user's timezone, direction or text. Page with nextCursor.",
+    inputSchema: z.object({
+      accountId: id.optional().describe("Only this account's transactions, including transfers into it. Ids from list_accounts"),
+      from: isoDate("First day").optional(),
+      to: isoDate("Last day").optional(),
+      direction: z.enum(directions).optional(),
+      q: z.string().max(100).optional().describe("Text in the merchant or the note"),
+      limit: z.number().int().min(1).max(200).optional().describe("Defaults to 50"),
+      cursor: z.string().optional().describe("nextCursor from the previous page"),
+    }),
+    write: false,
+    run: async (args) => {
+      const page = await listTransactions({ ...args, limit: args.limit ?? 50 });
+      const transactions = await describeTransactions(page.items);
+      return { summary: `${transactions.length} transactions${page.nextCursor ? ", more with nextCursor" : ""}.`, data: { transactions, nextCursor: page.nextCursor } };
+    },
+  }),
+  tool({
+    name: "update_transaction",
+    title: "Change a transaction",
+    description:
+      "Change one transaction, as editing it in the app does. Send only the fields to change. amount is in pounds. A transfer needs transferAccountId. Ask the user before calling: it changes their balances.",
+    inputSchema: z.object({
+      id: id.describe("From list_transactions"),
+      amount: z.number().positive().max(1_000_000_000).optional().describe("In pounds, like 1500 or 65.50"),
+      direction: z.enum(directions).optional(),
+      accountId: id.optional(),
+      transferAccountId: id.nullable().optional().describe("The account a transfer goes to"),
+      categoryId: id.nullable().optional(),
+      occurredAt: isoTime("When it happened").optional(),
+      merchant: z.string().max(120).nullable().optional(),
+      note: z.string().max(500).nullable().optional(),
+    }),
+    write: true,
+    run: async ({ id: txId, amount, ...rest }) => {
+      const before = (await describeTransactions([await getTransaction(txId)]))[0];
+      const updated = await updateTransaction(txId, { ...rest, ...(amount !== undefined ? { amountMinor: toMinor(amount) } : {}) });
+      const after = (await describeTransactions([updated]))[0];
+      return { summary: "Changed the transaction.", data: { before, after } };
+    },
+  }),
+  tool({
+    name: "delete_transaction",
+    title: "Delete a transaction",
+    description: "Delete one transaction for good, as deleting it in the app does. Ask the user before calling: it changes their balances and can't be undone.",
+    inputSchema: z.object({ id: id.describe("From list_transactions") }),
+    write: true,
+    run: async ({ id: txId }) => {
+      const deleted = (await describeTransactions([await getTransaction(txId)]))[0];
+      await deleteTransaction(txId);
+      return { summary: "Deleted the transaction.", data: { deleted } };
+    },
+  }),
+);
+
+/** Tools that change or remove what is already there. */
+const CHANGES = new Set(["update_transaction", "delete_transaction"]);
+
 export type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
 
 const errorResult = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
@@ -192,7 +328,7 @@ export function registerTools(server: Pick<McpServer, "registerTool">) {
   for (const def of TOOLS) {
     server.registerTool(
       def.name,
-      { title: def.title, description: def.description, inputSchema: def.inputSchema, annotations: def.write ? WRITE : READ },
+      { title: def.title, description: def.description, inputSchema: def.inputSchema, annotations: CHANGES.has(def.name) ? CHANGE : def.write ? WRITE : READ },
       (args: unknown) => callTool(def, args),
     );
   }

@@ -5,7 +5,7 @@ import type { McpConfig } from "./config";
 import { registerTools } from "./tools";
 
 const INSTRUCTIONS =
-  "Life tracker: plan the user's days and set up client projects. Call get_planning_context first. Times are ISO with the user's offset (from the context's timezone). Money amounts are in pounds, not piastres. Retries are safe: tasks, projects, milestones and payments are not added twice. You cannot collect payments, delete or edit anything, or read balances.";
+  "Life tracker: plan the user's days and set up client projects. Call get_planning_context first. Times are ISO with the user's offset (from the context's timezone). Money amounts are in pounds, not piastres. Retries are safe: tasks, projects, milestones and payments are not added twice. list_accounts gives balances and list_transactions the transactions behind them. update_transaction and delete_transaction change the user's money records: ask the user before each one. You cannot collect payments or delete anything else.";
 
 /** Browser-based clients (MCP Inspector) need to read the 401 challenge and send these headers. Tokens, no cookies. */
 const CORS_HEADERS = {
