@@ -262,9 +262,9 @@ export const moneySummary = z.object({
   fixedBillsMinor: minor,
   fixedBillsCount: z.number().int(),
   /**
-   * Net saved this month: money that came into savings accounts (and counts as savings) minus saved money that
-   * left them. Money leaving an account uses its opening balance and other unsaved money first, so that never
-   * lowers Saved. Transfers between two savings accounts don't count. Negative when the month spent earlier savings.
+   * Net saved this month: money that came into savings accounts (and counts as savings) minus money that left
+   * them, plus a savings account's opening balance in the month it was set. Transfers between two savings
+   * accounts don't count. Can be negative.
    */
   savedMinor: minor,
   savingRatePercent: z.number().int(),

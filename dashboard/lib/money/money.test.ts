@@ -199,27 +199,44 @@ describe("net saved", () => {
     expect((await updateTransaction(off.id, { note: "Parked" })).countsAsSavings).toBe(false);
   });
 
-  it("goes below zero in a month that spends what earlier months saved", async () => {
+  it("goes below zero when more left savings than came in", async () => {
     const savings = (await createAccount({ name: "Feb savings", kind: "bank", isSavings: true })).id;
     const wallet = (await createAccount({ name: "Feb cash", kind: "cash" })).id;
-    // Saved in late January, taken out in February
-    await createTransaction({ accountId: wallet, direction: "transfer", amountMinor: 60_000, transferAccountId: savings, occurredAt: new Date(Date.UTC(2027, 0, 30, 10)).toISOString() });
     await createTransaction({ accountId: savings, direction: "transfer", amountMinor: 40_000, transferAccountId: wallet, occurredAt: new Date(Date.UTC(2027, 1, 3, 10)).toISOString() });
     const m = await moneySummary("2027-02-01");
     expect(m.savedMinor).toBe(-40_000);
     expect(m.savingRatePercent).toBe(0);
   });
 
-  it("never takes an account's opening balance off Saved", async () => {
-    // A savings account that started with 1,700: emptying it in March saves nothing and loses nothing
-    const old = (await createAccount({ name: "Old savings", kind: "bank", isSavings: true, openingBalanceMinor: 17_000_000 })).id;
-    const wallet = (await createAccount({ name: "Mar cash", kind: "cash" })).id;
-    const mar = (day: number) => new Date(Date.UTC(2027, 2, day, 10)).toISOString();
-    await createTransaction({ accountId: old, direction: "transfer", amountMinor: 17_000_000, transferAccountId: wallet, occurredAt: mar(3) });
-    expect((await moneySummary("2027-03-01")).savedMinor).toBe(0);
-    // Money saved later and then taken out does come off
-    await createTransaction({ accountId: wallet, direction: "transfer", amountMinor: 50_000, transferAccountId: old, occurredAt: mar(5) });
-    await createTransaction({ accountId: old, direction: "out", amountMinor: 20_000, occurredAt: mar(6) });
-    expect((await moneySummary("2027-03-01")).savedMinor).toBe(30_000);
+  it("counts a savings account's opening balance once, in the month you set it", async () => {
+    // Your example: 2,000 set aside in April, nothing saved in May but 1,000 spent: May is −1,000
+    vi.setSystemTime(new Date("2027-04-10T10:00:00Z"));
+    const box = (await createAccount({ name: "Apr savings", kind: "bank", isSavings: true, openingBalanceMinor: 200_000 })).id;
+    expect((await moneySummary("2027-04-01")).savedMinor).toBe(200_000);
+    vi.setSystemTime(new Date("2027-05-05T10:00:00Z"));
+    await createTransaction({ accountId: box, direction: "out", amountMinor: 100_000, occurredAt: new Date().toISOString() });
+    expect((await moneySummary("2027-05-01")).savedMinor).toBe(-100_000);
+    expect((await moneySummary("2027-04-01")).savedMinor).toBe(200_000); // April keeps its opening balance
+    // Setting the opening balance again counts the difference in the month you change it
+    await updateAccount(box, { openingBalanceMinor: 300_000 });
+    expect((await moneySummary("2027-05-01")).savedMinor).toBe(0);
+    await updateAccount(box, { name: "Renamed" }); // other edits change nothing
+    expect((await moneySummary("2027-05-01")).savedMinor).toBe(0);
+  });
+
+  it("adds up December the way you described it", async () => {
+    // Opening balance 170,000, then −8,000, +7,000, +32,352, −200,000 = 1,352 left, then 1,352 moved to another account = 0
+    vi.setSystemTime(new Date("2027-06-01T08:00:00Z"));
+    const acct = (await createAccount({ name: "Jun savings", kind: "bank", isSavings: true, openingBalanceMinor: 17_000_000 })).id;
+    const cashJun = (await createAccount({ name: "Jun cash", kind: "cash" })).id;
+    const jun = (day: number) => new Date(Date.UTC(2027, 5, day, 10)).toISOString();
+    await createTransaction({ accountId: acct, direction: "out", amountMinor: 800_000, occurredAt: jun(2) });
+    await createTransaction({ accountId: acct, direction: "in", amountMinor: 700_000, occurredAt: jun(3) });
+    await createTransaction({ accountId: cashJun, direction: "transfer", amountMinor: 3_235_200, transferAccountId: acct, occurredAt: jun(4) });
+    await createTransaction({ accountId: acct, direction: "transfer", amountMinor: 20_000_000, transferAccountId: cashJun, occurredAt: jun(5) });
+    expect((await moneySummary("2027-06-01")).savedMinor).toBe(135_200);
+    await createTransaction({ accountId: acct, direction: "transfer", amountMinor: 135_200, transferAccountId: cashJun, occurredAt: jun(6) });
+    expect((await moneySummary("2027-06-01")).savedMinor).toBe(0);
+    vi.setSystemTime(new Date("2026-12-08T10:00:00Z"));
   });
 });

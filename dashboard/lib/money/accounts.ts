@@ -81,6 +81,7 @@ export async function createAccount(input: AccountInput): Promise<Account> {
       isSavings: data.isSavings,
     })
     .returning();
+  await logOpeningChange(row!.id, data.openingBalanceMinor);
   return toApi(row!, 0);
 }
 
@@ -94,8 +95,11 @@ export async function updateAccount(id: string, patch: AccountPatch): Promise<Ac
     if (number && !data.last4) values.last4 = number.replace(/\D/g, "").slice(-4) || null;
   }
   if (Object.keys(values).length === 0) return getAccount(id);
+  const [before] = await db.select({ opening: schema.accounts.openingBalanceMinor }).from(schema.accounts).where(eq(schema.accounts.id, id));
+  if (!before) throw notFound("Account");
   const [row] = await db.update(schema.accounts).set(values).where(eq(schema.accounts.id, id)).returning();
   if (!row) throw notFound("Account");
+  await logOpeningChange(id, row.openingBalanceMinor - before.opening);
   return getAccount(id);
 }
 
@@ -168,4 +172,12 @@ export async function anchorBalance(accountId: string, balanceMinor: number): Pr
   if (gap === 0) return;
   const db = await getDb();
   await db.update(schema.accounts).set({ openingBalanceMinor: account.openingBalanceMinor + gap }).where(eq(schema.accounts.id, accountId));
+  await logOpeningChange(accountId, gap);
+}
+
+/** Record a change to an opening balance; for a savings account it counts as saved in that month (see moneySummary). */
+async function logOpeningChange(accountId: string, deltaMinor: number): Promise<void> {
+  if (!deltaMinor) return;
+  const db = await getDb();
+  await db.insert(schema.accountOpeningChanges).values({ accountId, deltaMinor, changedAt: new Date() });
 }

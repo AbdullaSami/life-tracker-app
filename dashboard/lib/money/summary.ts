@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, gte, lte, sql, type SQL } from "drizzle-orm";
 import {
   addDays,
   addMonths,
@@ -7,14 +7,12 @@ import {
   computeAllowance,
   monthEnd,
   monthStart,
-  netSavedBetween,
   percent,
   spendableForMonth,
   type CategorySpend,
   type IsoDate,
   type MoneySummary,
   type SafeToSpend,
-  type SavingsMovement,
 } from "@life/domain";
 import { getDb, schema } from "@/db";
 import { listCategories } from "./categories";
@@ -81,41 +79,37 @@ async function plannedSavingsMinor(today: IsoDate): Promise<number> {
 const isIncome = sql`(${t.projectId} is not null or exists (select 1 from ${schema.categories} c where c.id = ${t.categoryId} and c.kind = 'income'))`;
 
 /**
- * Net saved for a month: money that came into your savings accounts (and counts as savings) minus money that left
- * them, where money leaving an account takes its opening balance and other unsaved money first (see netSavedBetween).
- * A transfer between two savings accounts, or between two other accounts, changes nothing.
+ * Net saved: money that came into a savings account minus money that left one, for transactions that count as
+ * savings. Income or a transfer into a savings account adds; an expense or a transfer out of one takes away.
+ * A transfer between two savings accounts, or between two other accounts, changes nothing. Can be negative.
+ * A savings account's opening balance counts once, in the month you set it (and a later change to it, in that
+ * change's month), so spending it later shows as money that left your savings.
  */
-async function netSaved(month: IsoDate, end: IsoDate, ctx: Awaited<ReturnType<typeof moneyContext>>): Promise<number> {
+async function netSaved(where: SQL, month: IsoDate, end: IsoDate, ctx: Awaited<ReturnType<typeof moneyContext>>): Promise<number> {
   const db = await getDb();
+  const src = sql`exists (select 1 from ${schema.accounts} a where a.id = ${t.accountId} and a.is_savings)`;
+  const dst = sql`exists (select 1 from ${schema.accounts} a where a.id = ${t.transferAccountId} and a.is_savings)`;
+  const intoSavings = sql`((${t.direction} = 'in' and ${src}) or (${t.direction} = 'transfer' and ${dst} and not ${src}))`;
+  const outOfSavings = sql`((${t.direction} = 'out' and ${src}) or (${t.direction} = 'transfer' and ${src} and not ${dst}))`;
+  const o = schema.accountOpeningChanges;
   const a = schema.accounts;
-  const savings = await db.select({ id: a.id, openingBalanceMinor: a.openingBalanceMinor, currency: a.currency }).from(a).where(eq(a.isSavings, true));
-  if (!savings.length) return 0;
-  const ids = new Set(savings.map((x) => x.id));
-  const opening: Record<string, number> = {};
-  for (const x of savings) opening[x.id] = await toBaseMinor(x.openingBalanceMinor, x.currency, ctx.today);
-
-  const rows = await db
-    .select({
-      day: sql<string>`${localDate(ctx.timezone)}::text`,
-      direction: t.direction,
-      accountId: t.accountId,
-      transferAccountId: t.transferAccountId,
-      amountMinor: t.baseAmountMinor,
-      countsAsSavings: t.countsAsSavings,
-    })
-    .from(t)
-    .where(and(or(inArray(t.accountId, [...ids]), inArray(t.transferAccountId, [...ids])), sql`${localDate(ctx.timezone)} <= ${end}::date`))
-    .orderBy(t.occurredAt, t.id);
-
-  const movements: SavingsMovement[] = rows.map((r) => ({
-    day: r.day,
-    // Money in lands in the account; money out and transfers leave it; a transfer lands in its other account
-    from: r.direction !== "in" && ids.has(r.accountId) ? r.accountId : undefined,
-    to: r.direction === "in" ? r.accountId : r.direction === "transfer" && r.transferAccountId && ids.has(r.transferAccountId) ? r.transferAccountId : undefined,
-    amountMinor: r.amountMinor,
-    countsAsSavings: r.countsAsSavings,
-  }));
-  return netSavedBetween(opening, movements, month, end);
+  const [[moved], openings] = await Promise.all([
+    db
+      .select({
+        v: sql<string>`coalesce(sum(case when ${intoSavings} then ${t.baseAmountMinor} when ${outOfSavings} then -${t.baseAmountMinor} else 0 end), 0)::bigint`,
+      })
+      .from(t)
+      .where(and(where, eq(t.countsAsSavings, true))),
+    db
+      .select({ currency: a.currency, v: sql<string>`sum(${o.deltaMinor})::bigint` })
+      .from(o)
+      .innerJoin(a, eq(a.id, o.accountId))
+      .where(and(eq(a.isSavings, true), sql`(${o.changedAt} at time zone ${ctx.timezone})::date between ${month}::date and ${end}::date`))
+      .groupBy(a.currency),
+  ]);
+  let total = Number(moved?.v ?? 0);
+  for (const r of openings) total += await toBaseMinor(Number(r.v), r.currency, ctx.today);
+  return total;
 }
 
 /** Money for day-to-day spending this month: the month's total budget if set, else income − fixed bills − savings. */
@@ -165,7 +159,7 @@ export async function moneySummary(monthInput?: IsoDate): Promise<MoneySummary> 
       .from(t)
       .where(and(inMonth, eq(t.direction, "in"), isIncome, sql`${t.currency} <> ${ctx.baseCurrency}`))
       .groupBy(t.currency),
-    netSaved(month, end, ctx),
+    netSaved(inMonth, month, end, ctx),
   ]);
 
   const spent = byCat.reduce((s, r) => s + Number(r.v), 0);

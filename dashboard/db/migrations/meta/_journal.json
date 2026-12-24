@@ -78,6 +78,13 @@
       "when": 1798104002155,
       "tag": "0010_transaction_counts_as_savings",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798108950263,
+      "tag": "0011_account_opening_changes",
+      "breakpoints": true
     }
   ]
 }

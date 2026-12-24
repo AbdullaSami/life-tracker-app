@@ -106,6 +106,25 @@ export const accounts = pgTable(
   (t) => [index("accounts_bank_idx").on(t.bankId), index("accounts_last4_idx").on(t.last4), index("accounts_card_last4_idx").on(t.cardLast4)],
 );
 
+/**
+ * Every change to an account's opening balance, with when it happened: setting it when you add the account,
+ * editing it, or a bank message lining the balance up. For a savings account, the change counts as saved in
+ * that month, once.
+ */
+export const accountOpeningChanges = pgTable(
+  "account_opening_changes",
+  {
+    id: pk(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    /** New opening balance minus the old one, in the account's currency */
+    deltaMinor: money("delta_minor").notNull(),
+    changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("account_opening_changes_account_idx").on(t.accountId, t.changedAt)],
+);
+
 // ---------- Money ----------
 export const categories = pgTable("categories", {
   id: pk(),
