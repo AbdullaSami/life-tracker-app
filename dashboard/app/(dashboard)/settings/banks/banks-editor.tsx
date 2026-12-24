@@ -332,7 +332,7 @@ function AccountForm({ account, bankId, onDone }: { account?: Account; bankId: s
       <label className="row-between">
         <span className="stack stack-2">
           <span>Savings account</span>
-          <span className="t-label muted">Money moved here counts as saved</span>
+          <span className="t-label muted">Money that comes in counts as saved, and money that leaves comes off</span>
         </span>
         <Switch label="Savings account" checked={isSavings} onChange={setSavings} />
       </label>

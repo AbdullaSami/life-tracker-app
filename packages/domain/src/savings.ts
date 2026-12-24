@@ -74,3 +74,19 @@ export function describeGoal(g: {
   }
   return `Reached by ${formatShortMonth(g.expectedFinishOn)} at ${formatMoney(g.monthlyMinor, g.currency)} a month`;
 }
+
+/**
+ * Which way a transaction moves money for "Saved": "in" when it lands in a savings account, "out" when it
+ * leaves one, null when it does neither (including a transfer between two savings accounts).
+ * Forms show the "counts as savings" switch only when this is not null.
+ */
+export function savingsDirection(
+  direction: "in" | "out" | "transfer",
+  from: { isSavings: boolean } | undefined,
+  to?: { isSavings: boolean },
+): "in" | "out" | null {
+  if (direction === "in") return from?.isSavings ? "in" : null;
+  if (direction === "out") return from?.isSavings ? "out" : null;
+  if (!from || !to || from.isSavings === to.isSavings) return null;
+  return to.isSavings ? "in" : "out";
+}

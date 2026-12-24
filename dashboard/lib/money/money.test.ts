@@ -156,3 +156,55 @@ describe("transactions", () => {
     expect(csv).toContain(",out,-1,EGP,-1,'=HYPERLINK(1)");
   });
 });
+
+describe("net saved", () => {
+  // January 2027, with accounts of its own, so the December figures above stay as they are.
+  const jan = (day: number, hh = 12) => new Date(Date.UTC(2027, 0, day, hh - 2)).toISOString();
+
+  it("counts money into savings minus money out of savings, and skips what you mark as not savings", async () => {
+    const wallet = (await createAccount({ name: "Jan cash", kind: "cash" })).id;
+    const checking = (await createAccount({ name: "CIB checking", kind: "bank" })).id;
+    const savings = (await createAccount({ name: "CIB savings", kind: "bank", isSavings: true })).id;
+    const other = (await createAccount({ name: "Second savings", kind: "bank", isSavings: true })).id;
+
+    // 32,352 in cash, into checking, 20,000 back to cash, 1,352 to savings: only the 1,352 is saved
+    await createTransaction({ accountId: wallet, direction: "in", amountMinor: 3_235_200, categoryId: salary, occurredAt: jan(2) });
+    await createTransaction({ accountId: wallet, direction: "transfer", amountMinor: 3_235_200, transferAccountId: checking, occurredAt: jan(2, 13) });
+    await createTransaction({ accountId: checking, direction: "transfer", amountMinor: 2_000_000, transferAccountId: wallet, occurredAt: jan(2, 14) });
+    await createTransaction({ accountId: checking, direction: "transfer", amountMinor: 135_200, transferAccountId: savings, occurredAt: jan(2, 15) });
+    expect((await moneySummary("2027-01-01")).savedMinor).toBe(135_200);
+
+    // Income straight into savings counts; money between two savings accounts doesn't
+    await createTransaction({ accountId: savings, direction: "in", amountMinor: 700_000, occurredAt: jan(3) });
+    await createTransaction({ accountId: savings, direction: "transfer", amountMinor: 50_000, transferAccountId: other, occurredAt: jan(3, 13) });
+    // Money out of savings comes off: an expense, and a transfer back to cash
+    await createTransaction({ accountId: savings, direction: "out", amountMinor: 30_000, occurredAt: jan(4) });
+    await createTransaction({ accountId: savings, direction: "transfer", amountMinor: 100_000, transferAccountId: wallet, occurredAt: jan(4, 13) });
+    expect((await moneySummary("2027-01-01")).savedMinor).toBe(135_200 + 700_000 - 30_000 - 100_000);
+
+    // Marked as not savings: money parked in savings and taken out again changes nothing
+    const parked = await createTransaction({ accountId: checking, direction: "transfer", amountMinor: 500_000, transferAccountId: savings, countsAsSavings: false, occurredAt: jan(5) });
+    expect(parked.countsAsSavings).toBe(false);
+    await createTransaction({ accountId: savings, direction: "transfer", amountMinor: 500_000, transferAccountId: checking, countsAsSavings: false, occurredAt: jan(5, 13) });
+    const m = await moneySummary("2027-01-01");
+    expect(m.savedMinor).toBe(705_200);
+    expect(m.savingRatePercent).toBe(22); // 7,052 of 32,352 income
+
+    // Turning it on later counts it
+    const on = await updateTransaction(parked.id, { countsAsSavings: true });
+    expect(on.countsAsSavings).toBe(true);
+    expect((await moneySummary("2027-01-01")).savedMinor).toBe(1_205_200);
+    // Other edits keep the choice
+    const off = await updateTransaction(parked.id, { countsAsSavings: false });
+    expect((await updateTransaction(off.id, { note: "Parked" })).countsAsSavings).toBe(false);
+  });
+
+  it("goes below zero when more left savings than came in", async () => {
+    const savings = (await createAccount({ name: "Feb savings", kind: "bank", isSavings: true })).id;
+    const wallet = (await createAccount({ name: "Feb cash", kind: "cash" })).id;
+    await createTransaction({ accountId: savings, direction: "transfer", amountMinor: 40_000, transferAccountId: wallet, occurredAt: new Date(Date.UTC(2027, 1, 3, 10)).toISOString() });
+    const m = await moneySummary("2027-02-01");
+    expect(m.savedMinor).toBe(-40_000);
+    expect(m.savingRatePercent).toBe(0);
+  });
+});

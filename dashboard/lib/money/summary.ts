@@ -78,6 +78,26 @@ async function plannedSavingsMinor(today: IsoDate): Promise<number> {
  */
 const isIncome = sql`(${t.projectId} is not null or exists (select 1 from ${schema.categories} c where c.id = ${t.categoryId} and c.kind = 'income'))`;
 
+/**
+ * Net saved: money that came into a savings account minus money that left one, for transactions that count as
+ * savings. Income or a transfer into a savings account adds; an expense or a transfer out of one takes away.
+ * A transfer between two savings accounts, or between two other accounts, changes nothing.
+ */
+async function netSaved(where: SQL): Promise<number> {
+  const db = await getDb();
+  const src = sql`exists (select 1 from ${schema.accounts} a where a.id = ${t.accountId} and a.is_savings)`;
+  const dst = sql`exists (select 1 from ${schema.accounts} a where a.id = ${t.transferAccountId} and a.is_savings)`;
+  const intoSavings = sql`((${t.direction} = 'in' and ${src}) or (${t.direction} = 'transfer' and ${dst} and not ${src}))`;
+  const outOfSavings = sql`((${t.direction} = 'out' and ${src}) or (${t.direction} = 'transfer' and ${src} and not ${dst}))`;
+  const [r] = await db
+    .select({
+      v: sql<string>`coalesce(sum(case when ${intoSavings} then ${t.baseAmountMinor} when ${outOfSavings} then -${t.baseAmountMinor} else 0 end), 0)::bigint`,
+    })
+    .from(t)
+    .where(and(where, eq(t.countsAsSavings, true)));
+  return Number(r?.v ?? 0);
+}
+
 /** Money for day-to-day spending this month: the month's total budget if set, else income − fixed bills − savings. */
 async function spendable(month: IsoDate, ctx: Awaited<ReturnType<typeof moneyContext>>) {
   const [budgets, fixed, savings, actualIncome] = await Promise.all([
@@ -125,9 +145,7 @@ export async function moneySummary(monthInput?: IsoDate): Promise<MoneySummary> 
       .from(t)
       .where(and(inMonth, eq(t.direction, "in"), isIncome, sql`${t.currency} <> ${ctx.baseCurrency}`))
       .groupBy(t.currency),
-    sumBase(
-      and(inMonth, eq(t.direction, "transfer"), sql`exists (select 1 from ${schema.accounts} a where a.id = ${t.transferAccountId} and a.is_savings)`)!,
-    ),
+    netSaved(inMonth),
   ]);
 
   const spent = byCat.reduce((s, r) => s + Number(r.v), 0);

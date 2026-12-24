@@ -3,8 +3,8 @@ import { KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 're
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import { DateTimePicker } from '@/components/ui/date-picker';
 import { router } from 'expo-router';
-import { formatMoney, parseAmountToMinor, type Direction, type SmsMessage, type Transaction } from '@life/domain';
-import { Button, Chips, Field, Icon, Panel, Row, Segmented, Text } from '@/components/ui';
+import { formatMoney, parseAmountToMinor, savingsDirection, type Direction, type SmsMessage, type Transaction } from '@life/domain';
+import { Button, Chips, Field, Icon, Panel, Row, Segmented, Switch, Text } from '@/components/ui';
 import { accountLabel, useAccounts, useBanks, useCategories, useCreateTransaction, useDeleteTransaction, useUpdateTransaction } from '@/lib/money';
 import { useResolveReview } from '@/lib/review';
 import { useOpenCollections, useProjects } from '@/lib/tasks';
@@ -50,6 +50,7 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
   const [note, setNote] = useState(tx?.note ?? '');
   const [projectId, setProjectId] = useState<string | null>(tx?.projectId ?? null);
   const [collectionId, setCollectionId] = useState<string | null>(null);
+  const [countsAsSavings, setCountsAsSavings] = useState(tx?.countsAsSavings ?? true);
   const projects = (useProjects().data ?? []).filter((p) => p.status === 'active' || p.status === 'on_hold' || p.id === tx?.projectId);
   const allPayments = useOpenCollections().data ?? [];
   // With a project picked, only its payments are offered
@@ -76,6 +77,10 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
   // A bank message about an ATM withdrawal: the money moved to your cash account, it was not spent.
   const cashAccount = active.find((a) => a.kind === 'cash');
   const canMarkWithdrawal = direction === 'out' && !!cashAccount && !!account && account.kind !== 'cash' && (!!review || tx?.source === 'sms');
+
+  // Money moving into or out of a savings account: you choose whether it counts toward what you saved.
+  const [fromAcc, toAcc] = cashMove ? (cashMove === 'deposit' ? [cashAccount, bank] : [bank, cashAccount]) : [account, toAccount];
+  const savingsMove = savingsDirection(direction, fromAcc, toAcc);
 
   function pickProject() {
     const options = ['No project', ...projects.map((p) => p.name), 'Cancel'];
@@ -126,6 +131,7 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
       note: note.trim() || (asWithdrawal || cashMove === 'withdraw' ? 'Cash withdrawal' : cashMove === 'deposit' ? 'Cash deposit' : null) || null,
       projectId: dir === 'transfer' ? null : projectId,
       collectionId: dir === 'in' ? collectionId : null,
+      countsAsSavings,
     };
     const onError = (e: Error) => Alert.alert('Could not save', e.message);
     if (review) resolve.mutate({ id: review.id, action: { action: 'confirm', transaction: input } }, { onError });
@@ -242,6 +248,17 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
           ) : null}
           {direction === 'in' && payments.length ? (
             <SheetRow label="Project payment" value={payment ? payment.title : 'None'} onPress={pickPayment} />
+          ) : null}
+          {savingsMove ? (
+            <View style={s.row}>
+              <View style={{ flex: 1 }}>
+                <Text>{savingsMove === 'in' ? 'Counts as savings' : 'Comes out of savings'}</Text>
+                <Text variant="label" tone="muted">
+                  {savingsMove === 'in' ? 'Off when the money only passes through savings' : "Off when it wasn't counted as saved"}
+                </Text>
+              </View>
+              <Switch value={countsAsSavings} onValueChange={setCountsAsSavings} label={savingsMove === 'in' ? 'Counts as savings' : 'Comes out of savings'} />
+            </View>
           ) : null}
           <View style={s.row}>
             <Text style={{ width: 90 }}>Note</Text>

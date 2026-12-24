@@ -11,6 +11,7 @@ import {
   formatMoney,
   fromLocalInput,
   parseAmountToMinor,
+  savingsDirection,
   toLocalInput,
   type Category,
   type Collection,
@@ -28,6 +29,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
+import { SavingsSwitch } from "./savings-switch";
 import { deleteTransactionAction, saveTransactionAction } from "./actions";
 
 type Ctx = { open: (tx?: Transaction) => void };
@@ -137,6 +139,9 @@ function TransactionForm({
   const shownPayments = projectId
     ? payments.filter((p) => p.projectId === projectId)
     : payments;
+  const [countsAsSavings, setCountsAsSavings] = useState(
+    tx?.countsAsSavings ?? true,
+  );
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -148,6 +153,14 @@ function TransactionForm({
 
   // A bank message about an ATM withdrawal: the money moved to your cash account, it was not spent.
   const cashAccount = active.find((a) => a.kind === "cash");
+
+  // Money moving into or out of a savings account: you choose whether it counts toward what you saved.
+  const [fromAcc, toAcc] = cashMove
+    ? cashMove === "deposit"
+      ? [cashAccount, account]
+      : [account, cashAccount]
+    : [account, active.find((a) => a.id === toAccountId)];
+  const savingsMove = savingsDirection(direction, fromAcc, toAcc);
   const canMarkWithdrawal =
     direction === "out" &&
     !!cashAccount &&
@@ -191,6 +204,7 @@ function TransactionForm({
               : null),
         projectId: dir === "transfer" ? null : projectId || null,
         collectionId: dir === "in" && paymentId ? paymentId : null,
+        countsAsSavings,
       });
       if (res.ok) onDone();
       else setError(res.error);
@@ -386,6 +400,13 @@ function TransactionForm({
             </Select>
           )}
         </Field>
+      )}
+      {savingsMove && (
+        <SavingsSwitch
+          move={savingsMove}
+          checked={countsAsSavings}
+          onChange={setCountsAsSavings}
+        />
       )}
       <Field label="Date and time">
         {(id) => (

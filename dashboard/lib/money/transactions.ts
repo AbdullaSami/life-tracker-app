@@ -26,6 +26,7 @@ export const toApiTransaction = (r: Row): Transaction => ({
   transferAccountId: r.transferAccountId,
   smsMessageId: r.smsMessageId,
   projectId: r.projectId,
+  countsAsSavings: r.countsAsSavings,
 });
 
 /** Calendar date of a timestamp in your timezone, as SQL. */
@@ -118,6 +119,7 @@ export async function createTransaction(input: TransactionInput, source: Row["so
       transferAccountId: data.direction === "transfer" ? data.transferAccountId! : null,
       smsMessageId: opts.smsMessageId ?? null,
       projectId: data.direction === "transfer" ? null : (data.projectId ?? null),
+      countsAsSavings: data.countsAsSavings ?? true,
     })
     .returning();
   if (data.collectionId) await linkCollectionPayment(data.collectionId, row!);
@@ -151,6 +153,7 @@ export async function updateTransaction(id: string, patch: TransactionPatch): Pr
       note: next.note?.trim() || null,
       transferAccountId: next.direction === "transfer" ? next.transferAccountId : null,
       projectId: next.direction === "transfer" ? null : next.projectId,
+      countsAsSavings: next.countsAsSavings,
     })
     .where(eq(t.id, id))
     .returning();

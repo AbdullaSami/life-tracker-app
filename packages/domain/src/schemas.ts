@@ -138,6 +138,8 @@ export const transaction = z.object({
   transferAccountId: id.nullable(),
   smsMessageId: id.nullable(),
   projectId: id.nullable(),
+  /** Money into a savings account counts as saved, money out of one comes off it. False: it doesn't count. */
+  countsAsSavings: z.boolean(),
 });
 export const transactionInput = z
   .object({
@@ -153,6 +155,8 @@ export const transactionInput = z
     projectId: id.nullable().optional(),
     /** Income only: mark this project payment (collection) as collected by this transaction. */
     collectionId: id.nullable().optional(),
+    /** Only matters when money moves into or out of a savings account. Default true. */
+    countsAsSavings: z.boolean().optional(),
   })
   .refine((t) => t.direction !== "transfer" || !!t.transferAccountId, {
     message: "A transfer needs the account it goes to",
@@ -170,6 +174,7 @@ export const transactionPatch = z.object({
   transferAccountId: id.nullable().optional(),
   projectId: id.nullable().optional(),
   collectionId: id.nullable().optional(),
+  countsAsSavings: z.boolean().optional(),
 });
 export const transactionQuery = listQuery.extend({
   q: z.string().optional(),
@@ -256,7 +261,10 @@ export const moneySummary = z.object({
   spendableMinor: minor,
   fixedBillsMinor: minor,
   fixedBillsCount: z.number().int(),
-  /** Moved into savings accounts this month */
+  /**
+   * Net saved this month: money that came into savings accounts (and counts as savings) minus money that left
+   * them. Transfers between two savings accounts don't count. Can be negative.
+   */
   savedMinor: minor,
   savingRatePercent: z.number().int(),
   byCategory: z.array(categorySpend),

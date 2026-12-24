@@ -132,6 +132,8 @@ export interface AccountOption {
   chip: string;
   kind: Account["kind"];
   currency: string;
+  /** Money in counts as saved, money out comes off what you saved. */
+  isSavings: boolean;
   archived: boolean;
 }
 
@@ -150,6 +152,7 @@ export async function accountOptions(): Promise<AccountOption[]> {
       chip: bank ?? (a.kind === "cash" ? "Cash" : a.name.slice(0, 4)),
       kind: a.kind,
       currency: a.currency,
+      isSavings: a.isSavings,
       archived: a.archived,
     };
   });

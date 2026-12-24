@@ -98,7 +98,7 @@ export const accounts = pgTable(
     cardLast4: text("card_last4"),
     currency: text("currency").notNull().default("EGP"),
     openingBalanceMinor: money("opening_balance_minor").notNull().default(0),
-    /** Money moved into this account counts as "saved" in the monthly report. */
+    /** Money that comes into this account counts as "saved" in the monthly report, and money that leaves it comes off. */
     isSavings: boolean("is_savings").notNull().default(false),
     archived: boolean("archived").notNull().default(false),
     createdAt: createdAt(),
@@ -139,6 +139,12 @@ export const transactions = pgTable(
     smsMessageId: uuid("sms_message_id"),
     /** The project an expense belongs to (counts against its budget). */
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    /**
+     * Money moved into a savings account counts as saved, and money moved out of one comes off what you saved.
+     * Off: this money passes through the savings account without counting (it was never savings).
+     * Ignored for transactions that don't cross into or out of a savings account.
+     */
+    countsAsSavings: boolean("counts_as_savings").notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

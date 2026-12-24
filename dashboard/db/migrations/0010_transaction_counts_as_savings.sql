@@ -1,0 +1,1 @@
+ALTER TABLE "transactions" ADD COLUMN "counts_as_savings" boolean DEFAULT true NOT NULL;

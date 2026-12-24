@@ -3,11 +3,12 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { currencies, formatDayTime, formatMoney, parseAmountToMinor, type Category, type Direction, type SmsMessage } from "@life/domain";
+import { currencies, formatDayTime, formatMoney, parseAmountToMinor, savingsDirection, type Category, type Direction, type SmsMessage } from "@life/domain";
 import { Badge, Button, Empty, Field, Input, LogoChip, Select } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
 import { cx } from "@/lib/cx";
 import { resolveReviewAction } from "./actions";
+import { SavingsSwitch } from "../money/savings-switch";
 
 import { bankChip } from "@/lib/chip";
 
@@ -63,8 +64,10 @@ function ReviewForm({ message, accounts, categories, timezone }: { message: SmsM
   const [toAccountId, setToAccountId] = useState("");
   const [merchant, setMerchant] = useState(s.merchant ?? "");
   const [categoryId, setCategoryId] = useState(s.categoryId ?? "");
+  const [countsAsSavings, setCountsAsSavings] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const savingsMove = savingsDirection(direction, accounts.find((a) => a.id === accountId), accounts.find((a) => a.id === toAccountId));
   const cats = categories.filter((c) => !c.archived && c.kind === (direction === "in" ? "income" : "expense"));
 
   function confirm() {
@@ -85,6 +88,7 @@ function ReviewForm({ message, accounts, categories, timezone }: { message: SmsM
           categoryId: direction === "transfer" ? null : categoryId || null,
           transferAccountId: direction === "transfer" ? toAccountId : null,
           occurredAt: message.receivedAt,
+          countsAsSavings,
         },
       });
       if (!r.ok) return setError(r.error);
@@ -183,6 +187,7 @@ function ReviewForm({ message, accounts, categories, timezone }: { message: SmsM
             </>
           )}
         </div>
+        {savingsMove && <SavingsSwitch move={savingsMove} checked={countsAsSavings} onChange={setCountsAsSavings} />}
         <p className="t-label muted">
           {s.from === "rule" ? "Filled in from the rule that matched." : "Best guess from the message text. Nothing is saved until you confirm."}
           {s.balanceMinor && s.balanceMatches !== undefined

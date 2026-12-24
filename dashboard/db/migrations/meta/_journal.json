@@ -71,6 +71,13 @@
       "when": 1797706210123,
       "tag": "0009_invoice_payment_link",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798104002155,
+      "tag": "0010_transaction_counts_as_savings",
+      "breakpoints": true
     }
   ]
 }

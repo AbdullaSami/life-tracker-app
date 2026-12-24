@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatMonth, formatShortMonth, parseMonth } from "./dates";
-import { projectGoal } from "./savings";
+import { projectGoal, savingsDirection } from "./savings";
 
 describe("projectGoal", () => {
   it("projects the finish month at the monthly amount", () => {
@@ -68,5 +68,23 @@ describe("agenda wording helpers", async () => {
     expect(sinceLabel("2026-12-03", "2026-12-08")).toBe("Thursday");
     expect(sinceLabel("2026-11-20", "2026-12-08")).toBe("20 Nov");
     expect(hourIn("Africa/Cairo", new Date("2026-12-08T05:30:00Z"))).toBe(7);
+  });
+});
+
+describe("savingsDirection", () => {
+  const savings = { isSavings: true };
+  const checking = { isSavings: false };
+  it("is in for money landing in savings and out for money leaving it", () => {
+    expect(savingsDirection("in", savings)).toBe("in");
+    expect(savingsDirection("out", savings)).toBe("out");
+    expect(savingsDirection("transfer", checking, savings)).toBe("in");
+    expect(savingsDirection("transfer", savings, checking)).toBe("out");
+  });
+  it("is null when no savings account is crossed, or between two savings accounts", () => {
+    expect(savingsDirection("in", checking)).toBeNull();
+    expect(savingsDirection("out", checking)).toBeNull();
+    expect(savingsDirection("transfer", checking, checking)).toBeNull();
+    expect(savingsDirection("transfer", savings, savings)).toBeNull();
+    expect(savingsDirection("transfer", checking, undefined)).toBeNull();
   });
 });
