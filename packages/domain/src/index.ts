@@ -7,6 +7,7 @@ export * from "./settlements";
 export * from "./duplicates";
 export * from "./history";
 export * from "./fees";
+export * from "./atm-fee";
 export * from "./subscriptions";
 export * from "./messages";
 export * from "./tasks";

@@ -174,6 +174,11 @@ export const transactions = pgTable(
      * at one expense (paid back in parts). Cleared when the expense is deleted.
      */
     settlesTransactionId: uuid("settles_transaction_id").references((): AnyPgColumn => transactions.id, { onDelete: "set null" }),
+    /**
+     * A fee recorded for another transaction: another bank's ATM fee for a cash withdrawal. Kept in step with
+     * that withdrawal (same account and time, deleted and restored with it).
+     */
+    feeForTransactionId: uuid("fee_for_transaction_id").references((): AnyPgColumn => transactions.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -183,6 +188,7 @@ export const transactions = pgTable(
     index("transactions_account_idx").on(t.accountId, t.occurredAt),
     index("transactions_category_idx").on(t.categoryId, t.occurredAt),
     index("transactions_settles_idx").on(t.settlesTransactionId),
+    index("transactions_fee_for_idx").on(t.feeForTransactionId),
   ],
 );
 
@@ -219,6 +225,8 @@ export const transactionChanges = pgTable(
 );
 export interface TransactionLinks {
   settledBy?: string[];
+  /** Fees recorded with it (another bank's ATM fee), deleted with it and restored with it */
+  feeIds?: string[];
   smsMessageIds?: string[];
   subscriptionPaymentIds?: string[];
   collectionIds?: string[];
@@ -360,6 +368,8 @@ export type SmsSuggestion = {
   categoryId?: string;
   from?: "rule" | "guess";
   reason?: string;
+  /** A cash withdrawal at another bank's ATM (the 5 EGP fee goes with it) */
+  atmFee?: boolean;
 };
 
 export const smsMessages = pgTable(

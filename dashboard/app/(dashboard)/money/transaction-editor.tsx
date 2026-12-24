@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  canHaveAtmFee,
   expenseLabel,
   formatMoney,
   fromLocalInput,
@@ -30,7 +31,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
-import { SavingsSwitch } from "./savings-switch";
+import { AtmFeeSwitch, SavingsSwitch } from "./savings-switch";
 import { checkDuplicatesAction, deleteTransactionAction, saveTransactionAction } from "./actions";
 import { DuplicateWarning, lookupsFor, TransactionHistory } from "./history";
 
@@ -181,6 +182,9 @@ function TransactionForm({
       : [account, cashAccount]
     : [account, active.find((a) => a.id === toAccountId)];
   const savingsMove = savingsDirection(direction, fromAcc, toAcc);
+  // Cash out of a bank account: taken at another bank's ATM, the bank keeps a 5 EGP fee
+  const [atmFee, setAtmFee] = useState(!!tx?.atmFee);
+  const withdrawalFee = canHaveAtmFee(direction, fromAcc?.currency ?? "", fromAcc, toAcc);
   const canMarkWithdrawal =
     direction === "out" &&
     !!cashAccount &&
@@ -227,6 +231,7 @@ function TransactionForm({
       countsAsSavings,
       settlesTransactionId:
         dir === "in" && settles && settlesId ? settlesId : null,
+      atmFee: withdrawalFee && !asWithdrawal ? atmFee : undefined,
     };
     // Look for the same money already recorded: when adding, or when an edit changes the amount, accounts, type or date
     const occurredAt = input.occurredAt!;
@@ -478,6 +483,9 @@ function TransactionForm({
             </Select>
           )}
         </Field>
+      )}
+      {withdrawalFee && (
+        <AtmFeeSwitch checked={atmFee} onChange={setAtmFee} />
       )}
       {savingsMove && (
         <SavingsSwitch

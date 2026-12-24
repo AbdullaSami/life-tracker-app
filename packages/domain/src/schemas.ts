@@ -160,6 +160,10 @@ export const transaction = z.object({
   settles: settledExpense.nullable(),
   /** Expenses: how much of it has been paid back so far, in the expense's currency (0 when none). */
   paidBackMinor: z.number().int().nonnegative(),
+  /** A fee recorded for another transaction (another bank's ATM fee for a withdrawal): that transaction. */
+  feeForTransactionId: id.nullable(),
+  /** Cash withdrawals: the other bank's ATM fee recorded with it, or null. */
+  atmFee: z.object({ id, amountMinor: positiveMinor, currency }).nullable(),
 });
 export const transactionInput = z
   .object({
@@ -179,6 +183,8 @@ export const transactionInput = z
     countsAsSavings: z.boolean().optional(),
     /** Income in a category that settles expenses only: the expense this money pays you back for. */
     settlesTransactionId: id.nullable().optional(),
+    /** Cash withdrawals in EGP only: taken at another bank's ATM, so record its 5 EGP fee with it. */
+    atmFee: z.boolean().optional(),
     /** You were warned these transactions look like the same money, and saved anyway: stop flagging the pair. */
     notDuplicateOf: z.array(id).max(20).optional(),
   })
@@ -200,6 +206,8 @@ export const transactionPatch = z.object({
   collectionId: id.nullable().optional(),
   countsAsSavings: z.boolean().optional(),
   settlesTransactionId: id.nullable().optional(),
+  /** Cash withdrawals in EGP only: add (true) or remove (false) the other bank's ATM fee. Left out: kept as it is. */
+  atmFee: z.boolean().optional(),
   /** You were warned these transactions look like the same money, and saved anyway: stop flagging the pair. */
   notDuplicateOf: z.array(id).max(20).optional(),
 });
@@ -450,6 +458,8 @@ export const smsMessage = z.object({
       reason: z.string().optional(),
       /** The balance in the SMS agrees with the account balance after this transaction */
       balanceMatches: z.boolean().optional(),
+      /** A cash withdrawal at another bank's ATM: its 5 EGP fee is added when you confirm */
+      atmFee: z.boolean().optional(),
     })
     .nullable(),
   bankName: z.string().nullable(),
@@ -491,6 +501,8 @@ export const transactionSnapshot = z.object({
   projectId: id.nullable(),
   countsAsSavings: z.boolean(),
   settlesTransactionId: id.nullable(),
+  /** Older history has no such field. */
+  feeForTransactionId: id.nullable().optional(),
   createdAt: timestamp,
 });
 export const transactionChange = z.object({

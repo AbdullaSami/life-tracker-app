@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { Category, CategoryInput, CategoryPatch } from "@life/domain";
 import { schemas as S } from "@life/domain";
 import { getDb, schema } from "@/db";
@@ -59,4 +59,15 @@ export async function deleteCategory(id: string): Promise<{ archived: boolean }>
   const deleted = await db.delete(schema.categories).where(eq(schema.categories.id, id)).returning({ id: schema.categories.id });
   if (!deleted.length) throw notFound("Category");
   return { archived: false };
+}
+
+/** The "Bank fees" expense category, created the first time it is needed. */
+export async function bankFeesCategoryId(): Promise<string> {
+  const db = await getDb();
+  const c = schema.categories;
+  const [found] = await db.select({ id: c.id }).from(c).where(and(sql`lower(${c.name}) = 'bank fees'`, eq(c.kind, "expense")));
+  if (found) return found.id;
+  const [{ next } = { next: 0 }] = await db.select({ next: sql<number>`coalesce(max(${c.sortOrder}), 0)::int + 1` }).from(c);
+  const [created] = await db.insert(c).values({ name: "Bank fees", kind: "expense", icon: "landmark", color: "#5E6B67", sortOrder: next }).returning({ id: c.id });
+  return created!.id;
 }

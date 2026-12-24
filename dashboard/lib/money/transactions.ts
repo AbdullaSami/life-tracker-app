@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, ilike, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { schemas as S, parseAmountToMinor, todayIn, type ChangeSource, type List, type Transaction, type TransactionInput, type TransactionPatch, type TransactionQuery, type QuickExpenseInput, type UndoResult } from "@life/domain";
+import { schemas as S, ATM_FEE_CURRENCY, ATM_FEE_MERCHANT, atmFeeNote, atmFromNote, canHaveAtmFee, OTHER_BANK_ATM_FEE_MINOR, parseAmountToMinor, todayIn, type ChangeSource, type List, type Transaction, type TransactionInput, type TransactionPatch, type TransactionQuery, type QuickExpenseInput, type UndoResult } from "@life/domain";
 import { getDb, schema } from "@/db";
 import { badRequest, notFound } from "@/lib/api";
 import { getSettings } from "@/lib/settings";
@@ -10,6 +10,7 @@ import { toBaseMinor } from "./rates";
 import { linkCollectionPayment } from "@/lib/collections";
 import { recordChange, undoChange, unlinkSettlements } from "./history";
 import { dismissDuplicates } from "./duplicates";
+import { bankFeesCategoryId } from "./categories";
 
 const t = schema.transactions;
 type Row = typeof t.$inferSelect;
@@ -33,6 +34,8 @@ export const toApiTransaction = (r: Row): Transaction => ({
   settlesTransactionId: r.settlesTransactionId,
   settles: null,
   paidBackMinor: 0,
+  feeForTransactionId: r.feeForTransactionId,
+  atmFee: null,
 });
 
 /**
@@ -43,9 +46,10 @@ export async function withSettlements(rows: Row[]): Promise<Transaction[]> {
   const out = rows.map(toApiTransaction);
   const expenseIds = rows.filter((r) => r.direction === "out").map((r) => r.id);
   const linkedIds = [...new Set(rows.map((r) => r.settlesTransactionId).filter((v): v is string => !!v))];
-  if (!expenseIds.length && !linkedIds.length) return out;
+  const transferIds = rows.filter((r) => r.direction === "transfer").map((r) => r.id);
+  if (!expenseIds.length && !linkedIds.length && !transferIds.length) return out;
   const db = await getDb();
-  const [paid, linked] = await Promise.all([
+  const [paid, linked, fees] = await Promise.all([
     expenseIds.length
       ? db
           .select({ id: t.settlesTransactionId, v: sql<string>`sum(${t.baseAmountMinor})::bigint` })
@@ -59,7 +63,11 @@ export async function withSettlements(rows: Row[]): Promise<Transaction[]> {
           .from(t)
           .where(inArray(t.id, linkedIds))
       : [],
+    transferIds.length
+      ? db.select({ id: t.id, for: t.feeForTransactionId, amountMinor: t.amountMinor, currency: t.currency }).from(t).where(inArray(t.feeForTransactionId, transferIds))
+      : [],
   ]);
+  const feeOf = new Map(fees.map((f) => [f.for!, { id: f.id, amountMinor: f.amountMinor, currency: f.currency as Transaction["currency"] }]));
   const paidBase = new Map(paid.map((p) => [p.id!, Number(p.v)]));
   const expense = new Map(linked.map((e) => [e.id, { ...e, currency: e.currency as Transaction["currency"], occurredAt: e.occurredAt.toISOString() }]));
   return out.map((tx, i) => {
@@ -69,6 +77,7 @@ export async function withSettlements(rows: Row[]): Promise<Transaction[]> {
       ...tx,
       settles: r.settlesTransactionId ? (expense.get(r.settlesTransactionId) ?? null) : null,
       paidBackMinor: base && r.baseAmountMinor ? Math.round((base * r.amountMinor) / r.baseAmountMinor) : 0,
+      atmFee: feeOf.get(r.id) ?? null,
     };
   });
 }
@@ -194,7 +203,7 @@ const defaultBy = (source: Row["source"]): ChangeSource => (source === "sms" ? "
 export async function createTransaction(
   input: TransactionInput,
   source: Row["source"] = "manual",
-  opts: { smsMessageId?: string; by?: ChangeSource } = {},
+  opts: { smsMessageId?: string; by?: ChangeSource; feeForTransactionId?: string } = {},
 ): Promise<Transaction> {
   const data = S.transactionInput.parse(input);
   if (data.direction === "transfer" && data.transferAccountId === data.accountId) throw badRequest("Pick two different accounts for a transfer");
@@ -222,9 +231,11 @@ export async function createTransaction(
       projectId: data.direction === "transfer" ? null : (data.projectId ?? null),
       countsAsSavings: data.countsAsSavings ?? true,
       settlesTransactionId,
+      feeForTransactionId: opts.feeForTransactionId ?? null,
     })
     .returning();
   await recordChange({ transactionId: row!.id, action: "create", source: opts.by ?? defaultBy(source), before: null, after: row! });
+  if (data.atmFee) await syncAtmFee(row!, true, opts.by ?? defaultBy(source));
   if (data.notDuplicateOf?.length) await dismissDuplicates(row!.id, data.notDuplicateOf);
   if (data.collectionId) {
     await linkCollectionPayment(data.collectionId, row!);
@@ -274,6 +285,7 @@ export async function updateTransaction(id: string, patch: TransactionPatch, by:
     .where(eq(t.id, id))
     .returning();
   await recordChange({ transactionId: id, action: "update", source: by, before: current, after: row! });
+  await syncAtmFee(row!, data.atmFee, by);
   if (data.notDuplicateOf?.length) await dismissDuplicates(id, data.notDuplicateOf);
   if (data.collectionId) {
     await linkCollectionPayment(data.collectionId, row!);
@@ -291,6 +303,9 @@ export async function deleteTransaction(id: string, by: ChangeSource = "system",
   const [current] = await db.select().from(t).where(eq(t.id, id));
   if (!current) throw notFound("Transaction");
   const settledBy = current.direction === "out" ? await unlinkSettlements(id) : [];
+  // Its fees go with it (and come back with it on Restore)
+  const fees = await db.select({ id: t.id }).from(t).where(eq(t.feeForTransactionId, id));
+  for (const f of fees) await deleteTransaction(f.id, by);
   const [sms, payments, collections] = await Promise.all([
     db.select({ id: schema.smsMessages.id }).from(schema.smsMessages).where(eq(schema.smsMessages.transactionId, id)),
     db.select({ id: schema.subscriptionPayments.id }).from(schema.subscriptionPayments).where(eq(schema.subscriptionPayments.transactionId, id)),
@@ -306,8 +321,59 @@ export async function deleteTransaction(id: string, by: ChangeSource = "system",
     before: current,
     after: null,
     undoOf: opts.undoOf,
-    links: { settledBy: settledBy.length ? settledBy : undefined, smsMessageIds: ids(sms), subscriptionPaymentIds: ids(payments), collectionIds: ids(collections) },
+    links: { settledBy: settledBy.length ? settledBy : undefined, feeIds: ids(fees), smsMessageIds: ids(sms), subscriptionPaymentIds: ids(payments), collectionIds: ids(collections) },
   });
+}
+
+/**
+ * Keep a cash withdrawal's "another bank's ATM" fee in step with it: a 5 EGP Bank fees expense on the same
+ * account, at the same time. `want` true adds it, false removes it, undefined keeps it as it is. A withdrawal
+ * that stops being one (another type, account, or currency) loses its fee.
+ */
+async function syncAtmFee(parent: Row, want: boolean | undefined, by: ChangeSource): Promise<void> {
+  const db = await getDb();
+  const [fee] = await db.select().from(t).where(eq(t.feeForTransactionId, parent.id)).limit(1);
+  if (want === undefined && !fee) return;
+  let eligible = false;
+  if (parent.direction === "transfer" && parent.transferAccountId && parent.currency === ATM_FEE_CURRENCY) {
+    const accs = await db.select({ id: schema.accounts.id, kind: schema.accounts.kind }).from(schema.accounts).where(inArray(schema.accounts.id, [parent.accountId, parent.transferAccountId]));
+    const kind = new Map(accs.map((a) => [a.id, a]));
+    eligible = canHaveAtmFee(parent.direction, parent.currency, kind.get(parent.accountId), kind.get(parent.transferAccountId));
+  }
+  const keep = eligible && (want ?? !!fee);
+  if (!keep) {
+    if (fee) await deleteTransaction(fee.id, by);
+    return;
+  }
+  if (!fee) {
+    await createTransaction(
+      {
+        accountId: parent.accountId,
+        direction: "out",
+        amountMinor: OTHER_BANK_ATM_FEE_MINOR,
+        currency: ATM_FEE_CURRENCY,
+        categoryId: await bankFeesCategoryId(),
+        merchant: ATM_FEE_MERCHANT,
+        note: atmFeeNote(atmFromNote(parent.note)),
+        occurredAt: parent.occurredAt.toISOString(),
+      },
+      parent.source,
+      { smsMessageId: parent.smsMessageId ?? undefined, by, feeForTransactionId: parent.id },
+    );
+    return;
+  }
+  // Same account and time as the withdrawal
+  if (fee.accountId !== parent.accountId || fee.occurredAt.getTime() !== parent.occurredAt.getTime()) {
+    await updateTransaction(fee.id, { accountId: parent.accountId, occurredAt: parent.occurredAt.toISOString() }, by);
+  }
+}
+
+/** Add (true) or remove (false) a withdrawal's other-bank ATM fee. */
+export async function setAtmFee(transactionId: string, want: boolean, by: ChangeSource = "system"): Promise<void> {
+  const db = await getDb();
+  const [row] = await db.select().from(t).where(eq(t.id, transactionId));
+  if (!row) throw notFound("Transaction");
+  await syncAtmFee(row, want, by);
 }
 
 /** Undo one change from a transaction's history (see history.ts). */

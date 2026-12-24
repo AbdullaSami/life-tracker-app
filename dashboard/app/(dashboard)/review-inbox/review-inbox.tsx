@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  canHaveAtmFee,
   currencies,
   formatDayTime,
   formatMoney,
@@ -19,7 +20,7 @@ import { Badge, Button, Empty, Field, Input, LogoChip, Select } from "@/componen
 import type { AccountOption } from "@/lib/money/accounts";
 import { cx } from "@/lib/cx";
 import { resolveReviewAction } from "./actions";
-import { SavingsSwitch } from "../money/savings-switch";
+import { AtmFeeSwitch, SavingsSwitch } from "../money/savings-switch";
 import { checkDuplicatesAction } from "../money/actions";
 import { DuplicateWarning, lookupsFor } from "../money/history";
 
@@ -83,6 +84,9 @@ function ReviewForm({ message, accounts, categories, timezone }: { message: SmsM
   // Already-recorded money that looks like this message (say you entered the withdrawal by hand)
   const [dups, setDups] = useState<{ items: Transaction[]; transaction: TransactionInput } | null>(null);
   const savingsMove = savingsDirection(direction, accounts.find((a) => a.id === accountId), accounts.find((a) => a.id === toAccountId));
+  // A withdrawal at another bank's ATM (read from the message): its 5 EGP fee is saved with it
+  const [atmFee, setAtmFee] = useState(!!s.atmFee);
+  const withdrawalFee = canHaveAtmFee(direction, currency, accounts.find((a) => a.id === accountId), accounts.find((a) => a.id === toAccountId));
   const cats = categories.filter((c) => !c.archived && c.kind === (direction === "in" ? "income" : "expense"));
 
   function confirm() {
@@ -102,6 +106,7 @@ function ReviewForm({ message, accounts, categories, timezone }: { message: SmsM
       transferAccountId: direction === "transfer" ? toAccountId : null,
       occurredAt: message.receivedAt,
       countsAsSavings,
+      atmFee: withdrawalFee ? atmFee : false,
     };
     start(async () => {
       const check = await checkDuplicatesAction({ ...transaction, direction });
@@ -212,6 +217,7 @@ function ReviewForm({ message, accounts, categories, timezone }: { message: SmsM
             </>
           )}
         </div>
+        {withdrawalFee && <AtmFeeSwitch checked={atmFee} onChange={setAtmFee} />}
         {savingsMove && <SavingsSwitch move={savingsMove} checked={countsAsSavings} onChange={setCountsAsSavings} />}
         <p className="t-label muted">
           {s.from === "rule" ? "Filled in from the rule that matched." : "Best guess from the message text. Nothing is saved until you confirm."}

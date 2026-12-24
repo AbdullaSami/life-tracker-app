@@ -17,3 +17,17 @@ export function SavingsSwitch({ move, checked, onChange }: { move: "in" | "out";
     </label>
   );
 }
+
+/** A cash withdrawal taken at another bank's ATM: the 5 EGP fee is saved with it as a Bank fees expense. */
+export function AtmFeeSwitch({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  const label = "Another bank's ATM";
+  return (
+    <label className="row-between">
+      <span className="stack stack-2">
+        <span>{label}</span>
+        <span className="t-label muted">Adds the 5 EGP bank fee from the same account, under Bank fees</span>
+      </span>
+      <Switch label={label} checked={checked} onChange={onChange} />
+    </label>
+  );
+}

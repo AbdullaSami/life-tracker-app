@@ -1,23 +1,13 @@
 import "server-only";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { isInstaPay } from "@life/sms-parser";
 import { instapayFeeMinor, instapayFeeNote, type Transaction } from "@life/domain";
 import { getDb, schema } from "@/db";
 import { createTransaction, toApiTransaction } from "./transactions";
+import { bankFeesCategoryId } from "./categories";
 
 /** Merchant name on fee transactions; also how a transfer's existing fee is found. */
 export const INSTAPAY_FEE_MERCHANT = "InstaPay fee";
-
-/** The "Bank fees" expense category, created the first time it is needed. */
-async function bankFeesCategoryId(): Promise<string> {
-  const db = await getDb();
-  const c = schema.categories;
-  const [found] = await db.select({ id: c.id }).from(c).where(and(sql`lower(${c.name}) = 'bank fees'`, eq(c.kind, "expense")));
-  if (found) return found.id;
-  const [{ next } = { next: 0 }] = await db.select({ next: sql<number>`coalesce(max(${c.sortOrder}), 0)::int + 1` }).from(c);
-  const [created] = await db.insert(c).values({ name: "Bank fees", kind: "expense", icon: "landmark", color: "#5E6B67", sortOrder: next }).returning({ id: c.id });
-  return created!.id;
-}
 
 /**
  * Record the InstaPay fee for a transfer you sent (0.1%, min 0.50, max 20.00 EGP) as its own

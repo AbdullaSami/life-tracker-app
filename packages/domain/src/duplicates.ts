@@ -21,6 +21,7 @@ export interface DuplicateLike {
   occurredAt: string | Date;
   smsMessageId?: string | null;
   settlesTransactionId?: string | null;
+  feeForTransactionId?: string | null;
 }
 
 /** "acc:+1" for money in, "acc:-1" for money out. */
@@ -39,6 +40,9 @@ export function isLikelyDuplicate(a: DuplicateLike, b: DuplicateLike): boolean {
   if (Math.abs(time(a.occurredAt) - time(b.occurredAt)) > WINDOW_MS) return false;
   // A pay-back and the expense it settles are linked on purpose
   if ((a.id && b.settlesTransactionId === a.id) || (b.id && a.settlesTransactionId === b.id)) return false;
+  // A fee recorded with a withdrawal, and two such fees (each belongs to its own withdrawal)
+  if ((a.id && b.feeForTransactionId === a.id) || (b.id && a.feeForTransactionId === b.id)) return false;
+  if (a.feeForTransactionId && b.feeForTransactionId) return false;
   const legs = new Set(moneyLegs(a));
   return moneyLegs(b).some((l) => legs.has(l));
 }

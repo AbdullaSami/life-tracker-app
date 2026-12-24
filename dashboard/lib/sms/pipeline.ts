@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { dedupeKey, guessFromSms, normalizeBody, normalizeSender, testRule } from "@life/sms-parser";
 import {
   formatMoney,
+  isOwnBankAtm,
   schemas as S,
   type Account,
   type List,
@@ -72,6 +73,8 @@ async function classify(body: string, bank: Bank | null, accounts: Account[]): P
     const withdrawal = rule.action === "withdrawal";
     // A cash withdrawal moves money from the bank account to your cash account of the same currency.
     const cash = withdrawal ? accounts.find((a) => a.kind === "cash" && !a.archived && (!account || a.currency === account.currency)) : undefined;
+    // The message names the ATM: another bank's ATM costs a 5 EGP fee (none when it names no ATM)
+    const atmFee = withdrawal && (f.currency ?? account?.currency ?? "EGP") === "EGP" && isOwnBankAtm(f.merchant, bank) === false;
     const suggestion = await withCategory({
       direction: rule.action === "withdrawal" ? "transfer" : rule.action,
       amountMinor: f.amountMinor,
@@ -81,6 +84,7 @@ async function classify(body: string, bank: Bank | null, accounts: Account[]): P
       balanceMinor: f.balanceMinor,
       accountId: account?.id,
       from: "rule",
+      ...(atmFee ? { atmFee: true } : {}),
     });
     // Transfers need a target account: always confirm them by hand.
     const missing = !f.amountMinor
@@ -109,6 +113,7 @@ async function classify(body: string, bank: Bank | null, accounts: Account[]): P
             amountMinor: f.amountMinor!,
             currency: (f.currency ?? account!.currency) as TransactionInput["currency"],
             note: f.merchant ? `Cash withdrawal, ${f.merchant}` : "Cash withdrawal",
+            atmFee,
           }
         : {
             accountId: account!.id,
@@ -166,6 +171,7 @@ async function apply(row: Pick<SmsRow, "id" | "receivedAt" | "body">, bankId: st
     await db.update(sms).set({ status: "needs_review", suggestion: outcome.suggestion, bankId, ruleId: outcome.ruleId }).where(eq(sms.id, row.id));
     return { id: row.id, status: "needs_review", transactionId: null };
   }
+  // An ATM fee is saved with the withdrawal, before the balance below: the bank's figure stays the balance.
   const tx = await createTransaction({ ...outcome.tx, occurredAt: row.receivedAt.toISOString() }, "sms", { smsMessageId: row.id });
   // The message states the bank's balance after the withdrawal: trust it over our running total.
   if (outcome.anchorBalanceMinor !== undefined) await anchorBalance(outcome.tx.accountId, outcome.anchorBalanceMinor);
@@ -287,6 +293,8 @@ export async function resolveReview(id: string, action: ReviewAction): Promise<S
     merchant: s.merchant ?? null,
     categoryId: s.categoryId ?? null,
   };
+  // A withdrawal read from the message: its ATM fee goes with it unless the form says otherwise
+  if (input.atmFee === undefined && s.atmFee) input.atmFee = true;
   if (!input.accountId) throw badRequest("Pick the account first");
   if (!input.amountMinor) throw badRequest("Enter the amount first");
   const tx = await createTransaction({ ...input, occurredAt: input.occurredAt ?? row.receivedAt.toISOString() }, "sms", { smsMessageId: id, by: "review" });

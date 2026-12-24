@@ -35,6 +35,7 @@ export function snapshot(r: Row): TransactionSnapshot {
     projectId: r.projectId,
     countsAsSavings: r.countsAsSavings,
     settlesTransactionId: r.settlesTransactionId,
+    feeForTransactionId: r.feeForTransactionId,
     createdAt: r.createdAt.toISOString(),
   };
 }
@@ -55,6 +56,7 @@ const keys: (keyof TransactionSnapshot)[] = [
   "projectId",
   "countsAsSavings",
   "settlesTransactionId",
+  "feeForTransactionId",
 ];
 
 /** Same row (by value). Timestamps compare as instants. */
@@ -172,10 +174,11 @@ async function columnsFor(s: TransactionSnapshot, selfId: string) {
   if (!accounts.has(s.accountId) || (s.transferAccountId && !accounts.has(s.transferAccountId))) {
     throw badRequest("An account this transaction used was deleted, so it can't be put back");
   }
-  const [cats, projects, expenses] = await Promise.all([
+  const [cats, projects, expenses, feeFor] = await Promise.all([
     existing(schema.categories, [s.categoryId]),
     existing(schema.projects, [s.projectId]),
     existing(t, [s.settlesTransactionId === selfId ? null : s.settlesTransactionId]),
+    existing(t, [s.feeForTransactionId === selfId ? null : (s.feeForTransactionId ?? null)]),
   ]);
   return {
     accountId: s.accountId,
@@ -193,6 +196,7 @@ async function columnsFor(s: TransactionSnapshot, selfId: string) {
     projectId: s.projectId && projects.has(s.projectId) ? s.projectId : null,
     countsAsSavings: s.countsAsSavings,
     settlesTransactionId: s.settlesTransactionId && expenses.has(s.settlesTransactionId) ? s.settlesTransactionId : null,
+    feeForTransactionId: s.feeForTransactionId && feeFor.has(s.feeForTransactionId) ? s.feeForTransactionId : null,
   };
 }
 
@@ -220,6 +224,20 @@ async function restore(id: string, s: TransactionSnapshot, links: TransactionLin
   if (links?.collectionIds?.length) {
     const c = schema.collections;
     await db.update(c).set({ transactionId: id }).where(and(inArray(c.id, links.collectionIds), isNull(c.transactionId)));
+  }
+  // Fees deleted with it (another bank's ATM fee) come back with it, unless they were already put back
+  for (const feeId of links?.feeIds ?? []) {
+    const [gone] = await db.select({ id: t.id }).from(t).where(eq(t.id, feeId));
+    if (gone) continue;
+    const [del] = await db
+      .select()
+      .from(h)
+      .where(and(eq(h.transactionId, feeId), eq(h.action, "delete"), isNull(h.undoneAt)))
+      .orderBy(desc(h.seq))
+      .limit(1);
+    if (!del?.before) continue;
+    await restore(feeId, { ...del.before, feeForTransactionId: id }, del.links ?? null, source, del.id);
+    await db.update(h).set({ undoneAt: new Date() }).where(eq(h.id, del.id));
   }
   return row!;
 }

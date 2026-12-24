@@ -1,0 +1,3 @@
+ALTER TABLE "transactions" ADD COLUMN "fee_for_transaction_id" uuid;--> statement-breakpoint
+ALTER TABLE "transactions" ADD CONSTRAINT "transactions_fee_for_transaction_id_transactions_id_fk" FOREIGN KEY ("fee_for_transaction_id") REFERENCES "public"."transactions"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "transactions_fee_for_idx" ON "transactions" USING btree ("fee_for_transaction_id");

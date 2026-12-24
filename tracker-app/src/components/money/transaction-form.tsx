@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 're
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import { DateTimePicker } from '@/components/ui/date-picker';
 import { router } from 'expo-router';
-import { DUPLICATE_WINDOW_HOURS, expenseLabel, formatMoney, parseAmountToMinor, savingsDirection, snapshotLine, type Direction, type SmsMessage, type Transaction } from '@life/domain';
+import { canHaveAtmFee, DUPLICATE_WINDOW_HOURS, expenseLabel, formatMoney, parseAmountToMinor, savingsDirection, snapshotLine, type Direction, type SmsMessage, type Transaction } from '@life/domain';
 import { Button, Chips, Field, Icon, Panel, Row, Segmented, Switch, Text } from '@/components/ui';
 import {
   accountLabel,
@@ -100,6 +100,9 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
   // Money moving into or out of a savings account: you choose whether it counts toward what you saved.
   const [fromAcc, toAcc] = cashMove ? (cashMove === 'deposit' ? [cashAccount, bank] : [bank, cashAccount]) : [account, toAccount];
   const savingsMove = savingsDirection(direction, fromAcc, toAcc);
+  // Cash out of a bank account at another bank's ATM: the bank keeps a 5 EGP fee, saved with the withdrawal
+  const [atmFee, setAtmFee] = useState(tx ? !!tx.atmFee : !!s0?.atmFee);
+  const withdrawalFee = canHaveAtmFee(direction, fromAcc?.currency ?? '', fromAcc, toAcc);
 
   function pickProject() {
     const options = ['No project', ...projects.map((p) => p.name), 'Cancel'];
@@ -162,6 +165,7 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
       collectionId: dir === 'in' ? collectionId : null,
       countsAsSavings,
       settlesTransactionId: dir === 'in' && settles ? settlesId : null,
+      atmFee: withdrawalFee && !asWithdrawal ? atmFee : undefined,
     };
     // Look for the same money already recorded: when adding, confirming a bank message, or when an edit
     // changes the amount, accounts, type or date. Offline, the check says nothing and the save goes ahead.
@@ -315,6 +319,17 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
             <SheetRow label="Project payment" value={payment ? payment.title : 'None'} onPress={pickPayment} />
           ) : null}
           {settles ? <SheetRow label="Expense it settles" value={settled ? (settled.merchant ?? settled.note ?? 'Expense') : 'None'} onPress={pickExpense} /> : null}
+          {withdrawalFee ? (
+            <View style={s.row}>
+              <View style={{ flex: 1 }}>
+                <Text>{"Another bank's ATM"}</Text>
+                <Text variant="label" tone="muted">
+                  Adds the 5 EGP bank fee from the same account
+                </Text>
+              </View>
+              <Switch value={atmFee} onValueChange={setAtmFee} label="Another bank's ATM" />
+            </View>
+          ) : null}
           {savingsMove ? (
             <View style={s.row}>
               <View style={{ flex: 1 }}>
