@@ -80,10 +80,19 @@ describe("settling an expense", () => {
     expect((await getTransaction(back.id)).settlesTransactionId).toBeNull();
   });
 
-  it("leaves Spent and Income as they were: the expense is still spent, the pay-back is still income", async () => {
+  it("keeps the expense in Spent, and never counts a pay-back as income, linked or not", async () => {
     const m = await moneySummary("2026-09-01");
-    // Expenses: dinner 1,200 + taxi 200 (tickets deleted). Income: salary 9,000 + pay-backs 500 + 700 + 400.
+    // Expenses: dinner 1,200 + taxi 200 (tickets deleted). Income: salary 9,000 only; the pay-backs
+    // (500 + 700 linked to the dinner, 400 whose expense was deleted) settle expenses, so they are not income.
     expect(m.spentMinor).toBe(140_000);
-    expect(m.incomeMinor).toBe(900_000 + 50_000 + 70_000 + 40_000);
+    expect(m.incomeMinor).toBe(900_000);
+  });
+
+  it("counts new salary as income, but not new money filed as settling an expense", async () => {
+    const before = (await moneySummary("2026-09-01")).incomeMinor;
+    await createTransaction({ accountId: cib, direction: "in", amountMinor: 30_000, categoryId: settling, merchant: "Omar", occurredAt: at(20) });
+    expect((await moneySummary("2026-09-01")).incomeMinor).toBe(before);
+    await createTransaction({ accountId: cib, direction: "in", amountMinor: 60_000, categoryId: salary, occurredAt: at(21) });
+    expect((await moneySummary("2026-09-01")).incomeMinor).toBe(before + 60_000);
   });
 });

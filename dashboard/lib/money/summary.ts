@@ -75,8 +75,12 @@ async function plannedSavingsMinor(today: IsoDate): Promise<number> {
 /**
  * Incoming money counts as income only when you said so: it has an income category (Salary, Freelance),
  * or it is a payment of one of your projects. Other money in (a refund, a friend paying you back) is not income.
+ * Money in a category that settles expenses ("Settling an account or an invoice") pays you back for something
+ * you spent, so it is never income, linked to an expense or not.
  */
-const isIncome = sql`(${t.projectId} is not null or exists (select 1 from ${schema.categories} c where c.id = ${t.categoryId} and c.kind = 'income'))`;
+const settlesExpenses = sql`exists (select 1 from ${schema.categories} c where c.id = ${t.categoryId} and c.settles_expenses)`;
+const isIncome = sql`((${t.projectId} is not null or exists (select 1 from ${schema.categories} c where c.id = ${t.categoryId} and c.kind = 'income'))
+  and not ${settlesExpenses})`;
 
 /**
  * Net saved: money that came into a savings account minus money that left one, for transactions that count as
