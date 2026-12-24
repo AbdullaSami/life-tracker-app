@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  expenseLabel,
   formatMoney,
   fromLocalInput,
   parseAmountToMinor,
@@ -43,6 +44,8 @@ interface Lookups {
   /** Projects an expense can be tagged to, and the project payments still to collect (an income can mark one as collected). */
   projects?: Project[];
   payments?: Collection[];
+  /** Expenses an income in a settling category can point at (not fully paid back yet). */
+  settleable?: Transaction[];
 }
 
 /** Holds the add/edit drawer for the Money page. Any child can call useTransactionEditor().open(tx). */
@@ -108,6 +111,7 @@ function TransactionForm({
   timezone,
   projects = [],
   payments = [],
+  settleable = [],
   onDone,
 }: Lookups & { tx?: Transaction; onDone: () => void }) {
   const active = accounts.filter(
@@ -142,6 +146,7 @@ function TransactionForm({
   const [countsAsSavings, setCountsAsSavings] = useState(
     tx?.countsAsSavings ?? true,
   );
+  const [settlesId, setSettlesId] = useState(tx?.settlesTransactionId ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -149,6 +154,16 @@ function TransactionForm({
   const cats = categories.filter(
     (c) => c.kind === kind && (!c.archived || c.id === categoryId),
   );
+  // Income in a category like "Settling an account or an invoice": pick the expense it pays you back for.
+  const settles =
+    direction === "in" &&
+    !!categories.find((c) => c.id === categoryId)?.settlesExpenses;
+  const expenseOptions = [
+    ...(tx?.settles && !settleable.some((e) => e.id === tx.settles!.id)
+      ? [tx.settles]
+      : []),
+    ...settleable,
+  ];
   const account = cashMove ? bankAccounts.find((a) => a.id === bankId) : active.find((a) => a.id === accountId);
 
   // A bank message about an ATM withdrawal: the money moved to your cash account, it was not spent.
@@ -205,6 +220,8 @@ function TransactionForm({
         projectId: dir === "transfer" ? null : projectId || null,
         collectionId: dir === "in" && paymentId ? paymentId : null,
         countsAsSavings,
+        settlesTransactionId:
+          dir === "in" && settles && settlesId ? settlesId : null,
       });
       if (res.ok) onDone();
       else setError(res.error);
@@ -395,6 +412,27 @@ function TransactionForm({
               {shownPayments.map((p) => (
                 <option key={p.id} value={p.id}>
                   {`${projects.find((x) => x.id === p.projectId)?.name ?? "Project"}: ${p.title} · ${formatMoney(p.amountMinor, p.currency)}`}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
+      {settles && (
+        <Field
+          label="Expense it settles"
+          hint="The expense you paid that this money pays you back for. It can be paid back in parts."
+        >
+          {(id) => (
+            <Select
+              id={id}
+              value={settlesId}
+              onChange={(e) => setSettlesId(e.target.value)}
+            >
+              <option value="">No expense</option>
+              {expenseOptions.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {expenseLabel(e, timezone)}
                 </option>
               ))}
             </Select>

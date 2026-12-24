@@ -83,6 +83,8 @@ export function createApiClient(opts: ApiClientOptions) {
       list: (query?: T.TransactionQuery) => get<T.List<T.Transaction>>("/transactions", query as Query),
       /** Dictated cash expense: { amount: "65", note } */
       quick: (input: T.QuickExpenseInput) => post<T.Transaction>("/transactions/quick", input),
+      /** Expenses an income can settle: the ones not fully paid back yet, newest first, plus `include`. */
+      settleable: (include?: string) => get<T.List<T.Transaction>>("/transactions/settleable", include ? { include } : undefined),
     },
     accounts: {
       ...crud<T.Account, T.AccountInput, T.AccountPatch>("/accounts"),

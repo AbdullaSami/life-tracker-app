@@ -104,6 +104,8 @@ export const category = z.object({
   icon: z.string().nullable(),
   /** Fixed bills do not count toward the daily allowance. */
   isFixed: z.boolean(),
+  /** Income only: money in with this category pays you back for an expense, and can point at that expense. */
+  settlesExpenses: z.boolean(),
   archived: z.boolean(),
 });
 export const categoryPatch = z.object({
@@ -111,6 +113,7 @@ export const categoryPatch = z.object({
   color: hexColor.nullable().optional(),
   icon: z.string().max(40).nullable().optional(),
   isFixed: z.boolean().optional(),
+  settlesExpenses: z.boolean().optional(),
   archived: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
 });
@@ -120,6 +123,17 @@ export const categoryInput = z.object({
   color: hexColor.nullable().optional(),
   icon: z.string().max(40).nullable().optional(),
   isFixed: z.boolean().default(false),
+  settlesExpenses: z.boolean().default(false),
+});
+
+/** The expense an income pays you back for, as shown next to that income. */
+export const settledExpense = z.object({
+  id,
+  merchant: z.string().nullable(),
+  note: z.string().nullable(),
+  amountMinor: positiveMinor,
+  currency,
+  occurredAt: timestamp,
 });
 
 export const transaction = z.object({
@@ -140,6 +154,12 @@ export const transaction = z.object({
   projectId: id.nullable(),
   /** Money into a savings account counts as saved, money out of one comes off it. False: it doesn't count. */
   countsAsSavings: z.boolean(),
+  /** Income that settles an expense: the expense it pays you back for. */
+  settlesTransactionId: id.nullable(),
+  /** That expense, for showing it next to the income. */
+  settles: settledExpense.nullable(),
+  /** Expenses: how much of it has been paid back so far, in the expense's currency (0 when none). */
+  paidBackMinor: z.number().int().nonnegative(),
 });
 export const transactionInput = z
   .object({
@@ -157,6 +177,8 @@ export const transactionInput = z
     collectionId: id.nullable().optional(),
     /** Only matters when money moves into or out of a savings account. Default true. */
     countsAsSavings: z.boolean().optional(),
+    /** Income in a category that settles expenses only: the expense this money pays you back for. */
+    settlesTransactionId: id.nullable().optional(),
   })
   .refine((t) => t.direction !== "transfer" || !!t.transferAccountId, {
     message: "A transfer needs the account it goes to",
@@ -175,6 +197,7 @@ export const transactionPatch = z.object({
   projectId: id.nullable().optional(),
   collectionId: id.nullable().optional(),
   countsAsSavings: z.boolean().optional(),
+  settlesTransactionId: id.nullable().optional(),
 });
 export const transactionQuery = listQuery.extend({
   q: z.string().optional(),
@@ -203,6 +226,9 @@ export const statementQuery = z
   .refine((q) => q.from <= q.to, { message: "The start day must be on or before the end day", path: ["to"] });
 /** A short-lived link to the statement file, for the app (it opens in the browser, which can share or save it). */
 export const statementLink = z.object({ url: z.string(), expiresAt: timestamp });
+
+/** Expenses an income can settle. include: the expense it already points at, so it stays in the list. */
+export const settleableQuery = z.object({ include: id.optional() });
 
 /** "Log cash expense" Shortcut: dictated amount and note. */
 export const quickExpenseInput = z.object({
@@ -982,6 +1008,7 @@ export type AccountInput = z.input<typeof accountInput>;
 export type Category = z.infer<typeof category>;
 export type CategoryInput = z.input<typeof categoryInput>;
 export type Transaction = z.infer<typeof transaction>;
+export type SettledExpense = z.infer<typeof settledExpense>;
 export type TransactionInput = z.input<typeof transactionInput>;
 export type TransactionPatch = z.input<typeof transactionPatch>;
 export type TransactionQuery = z.input<typeof transactionQuery>;

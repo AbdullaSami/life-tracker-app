@@ -133,8 +133,9 @@ export function BudgetsEditor({
               <h3 className="t-body-m">Income categories</h3>
               <div className="chips">
                 {income.map((c) => (
-                  <button key={c.id} type="button" className="chip" onClick={() => openEditor(c)}>
+                  <button key={c.id} type="button" className="chip" onClick={() => openEditor(c)} title={c.settlesExpenses ? "Pays you back for an expense" : undefined}>
                     {c.name}
+                    {c.settlesExpenses ? " · settles expenses" : ""}
                   </button>
                 ))}
               </div>
@@ -219,6 +220,7 @@ function CategoryForm({ cat, onDone }: { cat?: Category; onDone: () => void }) {
   const [color, setColor] = useState(cat?.color ?? COLORS[0]!);
   const [icon, setIcon] = useState(cat?.icon ?? "");
   const [isFixed, setFixed] = useState(cat?.isFixed ?? false);
+  const [settlesExpenses, setSettles] = useState(cat?.settlesExpenses ?? false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -228,7 +230,7 @@ function CategoryForm({ cat, onDone }: { cat?: Category; onDone: () => void }) {
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          const r = await saveCategoryAction(cat?.id ?? null, { name, kind, color, icon: icon || null, isFixed, archived: cat ? false : undefined });
+          const r = await saveCategoryAction(cat?.id ?? null, { name, kind, color, icon: icon || null, isFixed, settlesExpenses: kind === "income" && settlesExpenses, archived: cat ? false : undefined });
           if (r.ok) onDone();
           else setError(r.error);
         });
@@ -271,6 +273,15 @@ function CategoryForm({ cat, onDone }: { cat?: Category; onDone: () => void }) {
             <span className="t-label muted">Rent, internet: not counted in the daily allowance</span>
           </span>
           <Switch label="Fixed bill" checked={isFixed} onChange={setFixed} />
+        </label>
+      )}
+      {kind === "income" && (
+        <label className="row-between">
+          <span className="stack stack-2">
+            <span>Settles an expense</span>
+            <span className="t-label muted">Someone paying you back: income here can point at the expense it covers</span>
+          </span>
+          <Switch label="Settles an expense" checked={settlesExpenses} onChange={setSettles} />
         </label>
       )}
       {error && <p className="form-error">{error}</p>}

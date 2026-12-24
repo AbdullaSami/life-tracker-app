@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { formatDayTime, type Account, type Category, type Transaction } from '@life/domain';
+import { formatDayTime, paidBackText, type Account, type Category, type Transaction } from '@life/domain';
 import { TransactionRow } from '@/components/ui';
 import { accountChip, accountLabel, categoryName, sourceLabel, useBanks } from '@/lib/money';
 
@@ -10,7 +10,9 @@ export function TransactionItem({ tx, accounts, categories }: { tx: Transaction;
   const to = tx.transferAccountId ? accounts?.find((a) => a.id === tx.transferAccountId) : undefined;
   const title = tx.merchant ?? (tx.direction === 'transfer' ? `Transfer to ${to?.name ?? 'account'}` : (tx.note ?? categoryName(categories, tx.categoryId) ?? 'Expense'));
   const when = formatDayTime(tx.occurredAt);
-  const meta = [to ? `${accountLabel(from, banks)} → ${accountLabel(to, banks)}` : accountLabel(from, banks), sourceLabel[tx.source], when].join(' · ');
+  // An expense someone paid you back for, and income that pays one back
+  const settled = tx.direction === 'out' ? paidBackText(tx) : tx.settles ? `Pays back ${tx.settles.merchant ?? tx.settles.note ?? 'an expense'}` : null;
+  const meta = [to ? `${accountLabel(from, banks)} → ${accountLabel(to, banks)}` : accountLabel(from, banks), sourceLabel[tx.source], when, settled].filter(Boolean).join(' · ');
   return (
     <TransactionRow
       merchant={title}

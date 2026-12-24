@@ -5,7 +5,7 @@ import { addMonths, formatMoney, formatMonth, monthEnd, parseMonth, schemas } fr
 import { Empty, Icon, PageHeader, Panel, Section, StatTile } from "@/components/ui";
 import { listCollections } from "@/lib/collections";
 import { listProjects } from "@/lib/tasks";
-import { accountOptions, listCategories, listTransactions, moneyContext, moneySummary } from "@/lib/money";
+import { accountOptions, listCategories, listSettleableExpenses, listTransactions, moneyContext, moneySummary } from "@/lib/money";
 import { MonthSelect, ShowMore, TransactionToolbar } from "./toolbar";
 import { CategorySpendList } from "./category-spend";
 import { TransactionTable } from "./transaction-table";
@@ -42,7 +42,15 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
     limit,
   });
 
-  const [summary, page, accounts, categories, projects, payments] = await Promise.all([moneySummary(month), listTransactions(filters), accountOptions(), listCategories(), listProjects(), listCollections({ openOnly: true })]);
+  const [summary, page, accounts, categories, projects, payments, settleable] = await Promise.all([
+    moneySummary(month),
+    listTransactions(filters),
+    accountOptions(),
+    listCategories(),
+    listProjects(),
+    listCollections({ openOnly: true }),
+    listSettleableExpenses(),
+  ]);
 
   const months = Array.from({ length: 13 }, (_, i) => addMonths(ctx.month, -i)).map((m) => ({ value: m.slice(0, 7), label: formatMonth(m) }));
   const exportQuery = new URLSearchParams(Object.entries({ ...filters, limit: undefined }).filter(([, v]) => v) as [string, string][]);
@@ -57,7 +65,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
   }));
 
   return (
-    <TransactionEditorProvider accounts={accounts} categories={categories} timezone={ctx.timezone} projects={projects} payments={payments}>
+    <TransactionEditorProvider accounts={accounts} categories={categories} timezone={ctx.timezone} projects={projects} payments={payments} settleable={settleable}>
       <PageHeader
         kicker={formatMonth(month)}
         title="Money"

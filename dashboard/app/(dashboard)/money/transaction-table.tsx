@@ -1,6 +1,6 @@
 "use client";
 
-import { formatDayTime, type Category, type Transaction } from "@life/domain";
+import { expenseLabel, formatDayTime, paidBackText, type Category, type Transaction } from "@life/domain";
 import { Amount, Badge, Empty, LogoChip, type Tone } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
 import { useTransactionEditor } from "./transaction-editor";
@@ -54,6 +54,7 @@ export function TransactionTable({
             const cat = tx.categoryId ? category.get(tx.categoryId) : undefined;
             const title = tx.merchant ?? (tx.direction === "transfer" ? `Transfer to ${to?.name ?? "account"}` : (tx.note ?? cat?.name ?? (tx.direction === "in" ? "Income" : "Expense")));
             const src = sourceBadge[tx.source];
+            const paidBack = tx.direction === "out" ? paidBackText(tx) : null;
             return (
               <tr
                 key={tx.id}
@@ -74,11 +75,18 @@ export function TransactionTable({
                     <div className="stack stack-2">
                       <span>{title}</span>
                       <span className="t-label muted">{to ? `${from?.label} → ${to.label}` : from?.label}</span>
+                      {tx.settles && <span className="t-label muted">{`Pays back: ${expenseLabel(tx.settles, timezone)}`}</span>}
                     </div>
                   </div>
                 </td>
                 <td>
                   {tx.direction === "transfer" ? <Badge tone="brass">Transfer</Badge> : cat ? <Badge tone={cat.kind === "income" ? "nile" : "neutral"}>{cat.name}</Badge> : <span className="t-label muted">—</span>}
+                  {paidBack && (
+                    <>
+                      {" "}
+                      <Badge tone="nile">{paidBack}</Badge>
+                    </>
+                  )}
                 </td>
                 <td>{formatDayTime(tx.occurredAt, timezone)}</td>
                 <td>

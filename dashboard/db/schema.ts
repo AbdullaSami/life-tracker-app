@@ -5,6 +5,7 @@
  */
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   date,
@@ -133,6 +134,8 @@ export const categories = pgTable("categories", {
   color: text("color"),
   icon: text("icon"),
   isFixed: boolean("is_fixed").notNull().default(false),
+  /** Income categories only: money in with this category pays you back for an expense, and can point at it. */
+  settlesExpenses: boolean("settles_expenses").notNull().default(false),
   archived: boolean("archived").notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: createdAt(),
@@ -164,6 +167,11 @@ export const transactions = pgTable(
      * Ignored for transactions that don't cross into or out of a savings account.
      */
     countsAsSavings: boolean("counts_as_savings").notNull().default(true),
+    /**
+     * Income in a category that settles expenses: the expense it pays you back for. Several incomes can point
+     * at one expense (paid back in parts). Cleared when the expense is deleted.
+     */
+    settlesTransactionId: uuid("settles_transaction_id").references((): AnyPgColumn => transactions.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -172,6 +180,7 @@ export const transactions = pgTable(
     index("transactions_occurred_idx").on(t.occurredAt),
     index("transactions_account_idx").on(t.accountId, t.occurredAt),
     index("transactions_category_idx").on(t.categoryId, t.occurredAt),
+    index("transactions_settles_idx").on(t.settlesTransactionId),
   ],
 );
 

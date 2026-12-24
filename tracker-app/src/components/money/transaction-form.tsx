@@ -3,9 +3,9 @@ import { KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 're
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import { DateTimePicker } from '@/components/ui/date-picker';
 import { router } from 'expo-router';
-import { formatMoney, parseAmountToMinor, savingsDirection, type Direction, type SmsMessage, type Transaction } from '@life/domain';
+import { expenseLabel, formatMoney, parseAmountToMinor, savingsDirection, type Direction, type SmsMessage, type Transaction } from '@life/domain';
 import { Button, Chips, Field, Icon, Panel, Row, Segmented, Switch, Text } from '@/components/ui';
-import { accountLabel, useAccounts, useBanks, useCategories, useCreateTransaction, useDeleteTransaction, useUpdateTransaction } from '@/lib/money';
+import { accountLabel, useAccounts, useBanks, useCategories, useCreateTransaction, useDeleteTransaction, useSettleableExpenses, useUpdateTransaction } from '@/lib/money';
 import { useResolveReview } from '@/lib/review';
 import { useOpenCollections, useProjects } from '@/lib/tasks';
 import { makeStyles, textStyles, useTheme } from '@/theme';
@@ -51,6 +51,7 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
   const [projectId, setProjectId] = useState<string | null>(tx?.projectId ?? null);
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [countsAsSavings, setCountsAsSavings] = useState(tx?.countsAsSavings ?? true);
+  const [settlesId, setSettlesId] = useState<string | null>(tx?.settlesTransactionId ?? null);
   const projects = (useProjects().data ?? []).filter((p) => p.status === 'active' || p.status === 'on_hold' || p.id === tx?.projectId);
   const allPayments = useOpenCollections().data ?? [];
   // With a project picked, only its payments are offered
@@ -65,6 +66,10 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
   const toAccount = active.find((a) => a.id === toAccountId);
   const kind = direction === 'in' ? 'income' : 'expense';
   const cats = (categories.data ?? []).filter((c) => c.kind === kind);
+  // Income in a category like "Settling an account or an invoice": pick the expense it pays you back for.
+  const settles = direction === 'in' && !!categories.data?.find((c) => c.id === categoryId)?.settlesExpenses;
+  const expenses = useSettleableExpenses(tx?.settlesTransactionId ?? undefined, settles).data ?? [];
+  const settled = expenses.find((e) => e.id === settlesId) ?? (tx?.settles?.id === settlesId ? tx?.settles : undefined);
 
   function pickAccount(title: string, exclude: string | undefined, set: (id: string) => void, only = active) {
     const options = only.filter((a) => a.id !== exclude);
@@ -107,6 +112,14 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
     });
   }
 
+  function pickExpense() {
+    const options = ['No expense', ...expenses.map((e) => expenseLabel(e)), 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: 'Expense it settles', message: 'The expense this money pays you back for', options, cancelButtonIndex: options.length - 1 }, (i) => {
+      if (i === 0) setSettlesId(null);
+      else if (i <= expenses.length) setSettlesId(expenses[i - 1]!.id);
+    });
+  }
+
   function save(asWithdrawal = false) {
     const amountMinor = parseAmountToMinor(amount);
     if (!amountMinor) return Alert.alert('Enter an amount', 'For example 65 or 1,250.50');
@@ -132,6 +145,7 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
       projectId: dir === 'transfer' ? null : projectId,
       collectionId: dir === 'in' ? collectionId : null,
       countsAsSavings,
+      settlesTransactionId: dir === 'in' && settles ? settlesId : null,
     };
     const onError = (e: Error) => Alert.alert('Could not save', e.message);
     if (review) resolve.mutate({ id: review.id, action: { action: 'confirm', transaction: input } }, { onError });
@@ -249,6 +263,7 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
           {direction === 'in' && payments.length ? (
             <SheetRow label="Project payment" value={payment ? payment.title : 'None'} onPress={pickPayment} />
           ) : null}
+          {settles ? <SheetRow label="Expense it settles" value={settled ? (settled.merchant ?? settled.note ?? 'Expense') : 'None'} onPress={pickExpense} /> : null}
           {savingsMove ? (
             <View style={s.row}>
               <View style={{ flex: 1 }}>

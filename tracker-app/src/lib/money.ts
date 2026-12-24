@@ -19,6 +19,7 @@ export const moneyKeys = {
   budgets: (month?: string) => ['money', 'budgets', month ?? 'current'] as const,
   savingsGoals: ['money', 'savings-goals'] as const,
   createTransaction: ['money', 'transactions', 'create'] as const,
+  settleable: (include?: string) => ['money', 'settleable', include ?? 'none'] as const,
 };
 
 export function useMoneySummary(month?: string) {
@@ -64,6 +65,12 @@ export function useTransactions(q: Omit<TransactionQuery, 'cursor'> = {}) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
+}
+
+/** Expenses an income can settle (not fully paid back yet), plus `include`: the one it already points at. */
+export function useSettleableExpenses(include: string | undefined, enabled: boolean) {
+  const api = useApi();
+  return useQuery({ queryKey: moneyKeys.settleable(include), enabled, queryFn: async () => (await api.transactions.settleable(include)).items });
 }
 
 /** A transaction from any cached list, else fetched. */

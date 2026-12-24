@@ -5,7 +5,7 @@ import { AllowanceBand, Banner, Button, CategoryRow, Empty, MessageRow, PageHead
 import { getDashboard } from "@/lib/dashboard";
 import { listCollections } from "@/lib/collections";
 import { listProjects } from "@/lib/tasks";
-import { accountOptions, listCategories } from "@/lib/money";
+import { accountOptions, listCategories, listSettleableExpenses } from "@/lib/money";
 import { getSettings } from "@/lib/settings";
 import { firstName } from "@/lib/user";
 import { AddTransactionButton, TransactionEditorProvider } from "./money/transaction-editor";
@@ -31,7 +31,16 @@ function messageTime(iso: string, today: string, tz: string): string {
 
 async function Overview() {
   await io();
-  const [d, settings, accounts, categories, name, projects, payments] = await Promise.all([getDashboard(), getSettings(), accountOptions(), listCategories(), firstName(), listProjects(), listCollections({ openOnly: true })]);
+  const [d, settings, accounts, categories, name, projects, payments, settleable] = await Promise.all([
+    getDashboard(),
+    getSettings(),
+    accountOptions(),
+    listCategories(),
+    firstName(),
+    listProjects(),
+    listCollections({ openOnly: true }),
+    listSettleableExpenses(),
+  ]);
   const tz = settings.timezone;
   const a = d.allowance;
   const m = (minor: number) => formatMoney(minor, d.money.currency);
@@ -44,7 +53,7 @@ async function Overview() {
   const l = d.learning;
 
   return (
-    <TransactionEditorProvider accounts={accounts.filter((x) => !x.archived)} categories={categories} timezone={tz} projects={projects} payments={payments}>
+    <TransactionEditorProvider accounts={accounts.filter((x) => !x.archived)} categories={categories} timezone={tz} projects={projects} payments={payments} settleable={settleable}>
       <PageHeader
         kicker={formatLongDay(d.today)}
         title={`${greeting(d.hour)}${name ? `, ${name}` : ""}`}

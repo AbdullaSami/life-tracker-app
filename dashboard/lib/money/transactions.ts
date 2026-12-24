@@ -1,5 +1,6 @@
 import "server-only";
 import { and, desc, eq, ilike, inArray, lt, or, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { schemas as S, parseAmountToMinor, todayIn, type List, type Transaction, type TransactionInput, type TransactionPatch, type TransactionQuery, type QuickExpenseInput } from "@life/domain";
 import { getDb, schema } from "@/db";
 import { badRequest, notFound } from "@/lib/api";
@@ -27,7 +28,96 @@ export const toApiTransaction = (r: Row): Transaction => ({
   smsMessageId: r.smsMessageId,
   projectId: r.projectId,
   countsAsSavings: r.countsAsSavings,
+  settlesTransactionId: r.settlesTransactionId,
+  settles: null,
+  paidBackMinor: 0,
 });
+
+/**
+ * Transactions with their settlement details: for an income that settles an expense, that expense; for an
+ * expense, how much has been paid back so far (incomes pointing at it, converted at the expense's own rate).
+ */
+export async function withSettlements(rows: Row[]): Promise<Transaction[]> {
+  const out = rows.map(toApiTransaction);
+  const expenseIds = rows.filter((r) => r.direction === "out").map((r) => r.id);
+  const linkedIds = [...new Set(rows.map((r) => r.settlesTransactionId).filter((v): v is string => !!v))];
+  if (!expenseIds.length && !linkedIds.length) return out;
+  const db = await getDb();
+  const [paid, linked] = await Promise.all([
+    expenseIds.length
+      ? db
+          .select({ id: t.settlesTransactionId, v: sql<string>`sum(${t.baseAmountMinor})::bigint` })
+          .from(t)
+          .where(inArray(t.settlesTransactionId, expenseIds))
+          .groupBy(t.settlesTransactionId)
+      : [],
+    linkedIds.length
+      ? db
+          .select({ id: t.id, merchant: t.merchant, note: t.note, amountMinor: t.amountMinor, currency: t.currency, occurredAt: t.occurredAt })
+          .from(t)
+          .where(inArray(t.id, linkedIds))
+      : [],
+  ]);
+  const paidBase = new Map(paid.map((p) => [p.id!, Number(p.v)]));
+  const expense = new Map(linked.map((e) => [e.id, { ...e, currency: e.currency as Transaction["currency"], occurredAt: e.occurredAt.toISOString() }]));
+  return out.map((tx, i) => {
+    const r = rows[i]!;
+    const base = paidBase.get(r.id) ?? 0;
+    return {
+      ...tx,
+      settles: r.settlesTransactionId ? (expense.get(r.settlesTransactionId) ?? null) : null,
+      paidBackMinor: base && r.baseAmountMinor ? Math.round((base * r.amountMinor) / r.baseAmountMinor) : 0,
+    };
+  });
+}
+
+/**
+ * The expense an income settles, checked: only income in a category that settles expenses can point at one,
+ * and it must point at an expense. Returns null when the transaction doesn't qualify (the link is dropped).
+ */
+async function settlementLink(direction: Row["direction"], categoryId: string | null, settlesTransactionId: string | null | undefined, selfId?: string): Promise<string | null> {
+  if (!settlesTransactionId) return null;
+  const db = await getDb();
+  let qualifies = false;
+  if (direction === "in" && categoryId) {
+    const [c] = await db.select({ settles: schema.categories.settlesExpenses }).from(schema.categories).where(eq(schema.categories.id, categoryId));
+    qualifies = !!c?.settles;
+  }
+  if (!qualifies) throw badRequest("Only income in a category that settles expenses can point at an expense");
+  if (settlesTransactionId === selfId) throw badRequest("A transaction can't settle itself");
+  const [target] = await db.select({ direction: t.direction }).from(t).where(eq(t.id, settlesTransactionId));
+  if (!target) throw badRequest("The expense it settles was not found");
+  if (target.direction !== "out") throw badRequest("Pick an expense for the income to settle");
+  return settlesTransactionId;
+}
+
+/** Keeps a link only while the transaction still qualifies (income in a settling category); never throws. */
+async function keepLink(direction: Row["direction"], categoryId: string | null, current: string | null): Promise<string | null> {
+  if (!current || direction !== "in" || !categoryId) return null;
+  const db = await getDb();
+  const [c] = await db.select({ settles: schema.categories.settlesExpenses }).from(schema.categories).where(eq(schema.categories.id, categoryId));
+  return c?.settles ? current : null;
+}
+
+/**
+ * Expenses an income can settle: the ones not fully paid back yet, newest first (up to 100), plus `include`
+ * (the expense an income already points at, so it stays pickable).
+ */
+export async function listSettleableExpenses({ include }: { include?: string } = {}): Promise<Transaction[]> {
+  const db = await getDb();
+  const i = alias(t, "settling");
+  const paid = sql`coalesce(sum(${i.baseAmountMinor}), 0)`;
+  const rows = await db
+    .select({ tx: t })
+    .from(t)
+    .leftJoin(i, eq(i.settlesTransactionId, t.id))
+    .where(eq(t.direction, "out"))
+    .groupBy(t.id)
+    .having(include ? or(sql`${paid} < ${t.baseAmountMinor}`, eq(t.id, include)) : sql`${paid} < ${t.baseAmountMinor}`)
+    .orderBy(desc(t.occurredAt), desc(t.id))
+    .limit(100);
+  return withSettlements(rows.map((r) => r.tx));
+}
 
 /** Calendar date of a timestamp in your timezone, as SQL. */
 export const localDate = (tz: string) => sql<string>`(${t.occurredAt} at time zone ${tz})::date`;
@@ -79,14 +169,14 @@ export async function listTransactions(query: TransactionQuery): Promise<List<Tr
     .orderBy(desc(t.occurredAt), desc(t.id))
     .limit(q.limit + 1);
   const page = rows.slice(0, q.limit);
-  return { items: page.map(toApiTransaction), nextCursor: rows.length > q.limit ? encodeCursor(page[page.length - 1]!) : null };
+  return { items: await withSettlements(page), nextCursor: rows.length > q.limit ? encodeCursor(page[page.length - 1]!) : null };
 }
 
 export async function getTransaction(id: string): Promise<Transaction> {
   const db = await getDb();
   const [row] = await db.select().from(t).where(eq(t.id, id));
   if (!row) throw notFound("Transaction");
-  return toApiTransaction(row);
+  return (await withSettlements([row]))[0]!;
 }
 
 async function accountCurrency(accountId: string): Promise<string> {
@@ -102,12 +192,14 @@ export async function createTransaction(input: TransactionInput, source: Row["so
   const occurredAt = data.occurredAt ? new Date(data.occurredAt) : new Date();
   const currency = data.currency ?? (await accountCurrency(data.accountId));
   const { timezone } = await getSettings();
+  const categoryId = data.direction === "transfer" ? null : (data.categoryId ?? null);
+  const settlesTransactionId = await settlementLink(data.direction, categoryId, data.settlesTransactionId);
   const db = await getDb();
   const [row] = await db
     .insert(t)
     .values({
       accountId: data.accountId,
-      categoryId: data.direction === "transfer" ? null : (data.categoryId ?? null),
+      categoryId,
       direction: data.direction,
       amountMinor: data.amountMinor,
       currency,
@@ -120,10 +212,11 @@ export async function createTransaction(input: TransactionInput, source: Row["so
       smsMessageId: opts.smsMessageId ?? null,
       projectId: data.direction === "transfer" ? null : (data.projectId ?? null),
       countsAsSavings: data.countsAsSavings ?? true,
+      settlesTransactionId,
     })
     .returning();
   if (data.collectionId) await linkCollectionPayment(data.collectionId, row!);
-  return toApiTransaction(row!);
+  return (await withSettlements([row!]))[0]!;
 }
 
 export async function updateTransaction(id: string, patch: TransactionPatch): Promise<Transaction> {
@@ -137,13 +230,21 @@ export async function updateTransaction(id: string, patch: TransactionPatch): Pr
   if (next.direction === "transfer" && !next.transferAccountId) throw badRequest("A transfer needs the account it goes to");
   if (next.direction === "transfer" && next.transferAccountId === next.accountId) throw badRequest("Pick two different accounts for a transfer");
 
+  const categoryId = next.direction === "transfer" ? null : next.categoryId;
+  const settlesTransactionId =
+    data.settlesTransactionId !== undefined
+      ? await settlementLink(next.direction, categoryId, data.settlesTransactionId, id)
+      : await keepLink(next.direction, categoryId, current.settlesTransactionId);
+  // An expense that became something else can no longer be settled: incomes pointing at it let go.
+  if (current.direction === "out" && next.direction !== "out") await db.update(t).set({ settlesTransactionId: null }).where(eq(t.settlesTransactionId, id));
+
   const { timezone } = await getSettings();
   const amountChanged = data.amountMinor !== undefined || data.currency !== undefined || data.occurredAt !== undefined;
   const [row] = await db
     .update(t)
     .set({
       accountId: next.accountId,
-      categoryId: next.direction === "transfer" ? null : next.categoryId,
+      categoryId,
       direction: next.direction,
       amountMinor: next.amountMinor,
       currency: next.currency,
@@ -154,11 +255,12 @@ export async function updateTransaction(id: string, patch: TransactionPatch): Pr
       transferAccountId: next.direction === "transfer" ? next.transferAccountId : null,
       projectId: next.direction === "transfer" ? null : next.projectId,
       countsAsSavings: next.countsAsSavings,
+      settlesTransactionId,
     })
     .where(eq(t.id, id))
     .returning();
   if (data.collectionId) await linkCollectionPayment(data.collectionId, row!);
-  return toApiTransaction(row!);
+  return (await withSettlements([row!]))[0]!;
 }
 
 export async function deleteTransaction(id: string): Promise<void> {
