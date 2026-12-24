@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatMonth, formatShortMonth, parseMonth } from "./dates";
-import { projectGoal, savingsDirection } from "./savings";
+import { netSavedBetween, projectGoal, savingsDirection } from "./savings";
 
 describe("projectGoal", () => {
   it("projects the finish month at the monthly amount", () => {
@@ -86,5 +86,37 @@ describe("savingsDirection", () => {
     expect(savingsDirection("transfer", checking, checking)).toBeNull();
     expect(savingsDirection("transfer", savings, savings)).toBeNull();
     expect(savingsDirection("transfer", checking, undefined)).toBeNull();
+  });
+});
+
+describe("netSavedBetween", () => {
+  const into = (day: string, amountMinor: number, countsAsSavings = true) => ({ day, to: "A", amountMinor, countsAsSavings });
+  const outOf = (day: string, amountMinor: number, countsAsSavings = true, from = "A") => ({ day, from, amountMinor, countsAsSavings });
+  const dec = ["2026-12-01", "2026-12-31"] as const;
+  it("never takes the opening balance off what you saved", () => {
+    // 1,700 opening balance spent in December: nothing was saved, so Saved stays 0, not −1,700
+    expect(netSavedBetween({ A: 170_000 }, [outOf("2026-12-05", 170_000)], ...dec)).toBe(0);
+  });
+  it("counts money in, and money out only once the account's other money is used up", () => {
+    const moves = [into("2026-12-02", 135_200), outOf("2026-12-10", 50_000), outOf("2026-12-12", 100_000)];
+    // 300 opening: the first 300 out comes from it, the rest (1,200) off the 1,352 saved
+    expect(netSavedBetween({ A: 30_000 }, moves, ...dec)).toBe(135_200 - 120_000);
+  });
+  it("money marked as not savings is other money: in, it adds nothing; out, it takes nothing", () => {
+    const moves = [into("2026-12-02", 100_000), into("2026-12-03", 500_000, false), outOf("2026-12-04", 500_000), outOf("2026-12-05", 40_000, false)];
+    expect(netSavedBetween({}, moves, ...dec)).toBe(100_000);
+  });
+  it("keeps each account's opening balance to that account", () => {
+    // B's opening balance doesn't cover money leaving A
+    expect(netSavedBetween({ B: 1_000_000 }, [into("2026-12-02", 50_000), outOf("2026-12-03", 20_000)], ...dec)).toBe(30_000);
+  });
+  it("a move between two savings accounts carries saved money across and changes nothing", () => {
+    const moves = [into("2026-12-02", 50_000), { day: "2026-12-03", from: "A", to: "B", amountMinor: 50_000, countsAsSavings: true }, outOf("2026-12-04", 20_000, true, "B")];
+    expect(netSavedBetween({}, moves, ...dec)).toBe(30_000);
+  });
+  it("a month can be negative when it spends what earlier months saved, and only counts its own days", () => {
+    const moves = [into("2026-11-10", 300_000), outOf("2026-12-04", 100_000), outOf("2027-01-02", 50_000)];
+    expect(netSavedBetween({}, moves, "2026-11-01", "2026-11-30")).toBe(300_000);
+    expect(netSavedBetween({}, moves, ...dec)).toBe(-100_000);
   });
 });

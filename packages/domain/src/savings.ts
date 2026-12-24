@@ -90,3 +90,65 @@ export function savingsDirection(
   if (!from || !to || from.isSavings === to.isSavings) return null;
   return to.isSavings ? "in" : "out";
 }
+
+/**
+ * One movement of money that touches a savings account, oldest first, in the base currency.
+ * `from` is the savings account it leaves, `to` the savings account it lands in (either or both).
+ */
+export interface SavingsMovement {
+  /** Local calendar date, "2026-12-24" */
+  day: string;
+  from?: string;
+  to?: string;
+  amountMinor: number;
+  /** The transaction's "counts as savings" switch */
+  countsAsSavings: boolean;
+}
+
+/**
+ * Net saved between `fromDay` and `toDay` (inclusive local dates).
+ *
+ * Each savings account holds two kinds of money: what you saved (money that came in and counts as savings)
+ * and everything else (its opening balance, and money marked as not savings). Money that leaves an account
+ * takes its other money first, and only then comes off what you saved there. So spending an opening balance
+ * never lowers Saved, and Saved over all time never drops below zero. A move between two savings accounts
+ * carries both kinds across and changes nothing. `movements` must cover all history up to `toDay`, oldest first.
+ */
+export function netSavedBetween(openingMinor: Record<string, number>, movements: SavingsMovement[], fromDay: string, toDay: string): number {
+  const pots = new Map<string, { other: number; saved: number }>();
+  const pot = (id: string) => {
+    let p = pots.get(id);
+    if (!p) pots.set(id, (p = { other: Math.max(0, openingMinor[id] ?? 0), saved: 0 }));
+    return p;
+  };
+  /** Money out of an account: its other money first, then (when it counts) what you saved. */
+  const take = (id: string, amount: number, fromSaved: boolean) => {
+    const p = pot(id);
+    const other = Math.min(amount, p.other);
+    p.other -= other;
+    const saved = fromSaved ? Math.min(amount - other, p.saved) : 0;
+    p.saved -= saved;
+    return { other, saved };
+  };
+
+  let net = 0;
+  for (const m of movements) {
+    if (m.day > toDay) break;
+    let change = 0;
+    if (m.from && m.to) {
+      const moved = take(m.from, m.amountMinor, true);
+      const dest = pot(m.to);
+      dest.other += moved.other;
+      dest.saved += moved.saved;
+    } else if (m.to) {
+      if (m.countsAsSavings) {
+        pot(m.to).saved += m.amountMinor;
+        change = m.amountMinor;
+      } else pot(m.to).other += m.amountMinor;
+    } else if (m.from) {
+      change = -take(m.from, m.amountMinor, m.countsAsSavings).saved;
+    }
+    if (m.day >= fromDay) net += change;
+  }
+  return net;
+}

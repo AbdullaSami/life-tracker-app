@@ -199,12 +199,27 @@ describe("net saved", () => {
     expect((await updateTransaction(off.id, { note: "Parked" })).countsAsSavings).toBe(false);
   });
 
-  it("goes below zero when more left savings than came in", async () => {
+  it("goes below zero in a month that spends what earlier months saved", async () => {
     const savings = (await createAccount({ name: "Feb savings", kind: "bank", isSavings: true })).id;
     const wallet = (await createAccount({ name: "Feb cash", kind: "cash" })).id;
+    // Saved in late January, taken out in February
+    await createTransaction({ accountId: wallet, direction: "transfer", amountMinor: 60_000, transferAccountId: savings, occurredAt: new Date(Date.UTC(2027, 0, 30, 10)).toISOString() });
     await createTransaction({ accountId: savings, direction: "transfer", amountMinor: 40_000, transferAccountId: wallet, occurredAt: new Date(Date.UTC(2027, 1, 3, 10)).toISOString() });
     const m = await moneySummary("2027-02-01");
     expect(m.savedMinor).toBe(-40_000);
     expect(m.savingRatePercent).toBe(0);
+  });
+
+  it("never takes an account's opening balance off Saved", async () => {
+    // A savings account that started with 1,700: emptying it in March saves nothing and loses nothing
+    const old = (await createAccount({ name: "Old savings", kind: "bank", isSavings: true, openingBalanceMinor: 17_000_000 })).id;
+    const wallet = (await createAccount({ name: "Mar cash", kind: "cash" })).id;
+    const mar = (day: number) => new Date(Date.UTC(2027, 2, day, 10)).toISOString();
+    await createTransaction({ accountId: old, direction: "transfer", amountMinor: 17_000_000, transferAccountId: wallet, occurredAt: mar(3) });
+    expect((await moneySummary("2027-03-01")).savedMinor).toBe(0);
+    // Money saved later and then taken out does come off
+    await createTransaction({ accountId: wallet, direction: "transfer", amountMinor: 50_000, transferAccountId: old, occurredAt: mar(5) });
+    await createTransaction({ accountId: old, direction: "out", amountMinor: 20_000, occurredAt: mar(6) });
+    expect((await moneySummary("2027-03-01")).savedMinor).toBe(30_000);
   });
 });
