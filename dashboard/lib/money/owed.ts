@@ -1,0 +1,138 @@
+import "server-only";
+import { and, asc, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
+import { BASE_CURRENCY, owedState, schemas as S, type OwedClose, type OwedInput, type OwedItem, type OwedOverview, type Transaction } from "@life/domain";
+import { getDb, schema } from "@/db";
+import { badRequest, notFound } from "@/lib/api";
+import { withSettlements } from "./transactions";
+
+/**
+ * Owed to me: expenses you paid for someone else, what came back (incomes that settle the expense) and what is
+ * still owed. Marking an expense never changes the expense or its pay-backs.
+ */
+
+const t = schema.transactions;
+const o = schema.owedExpenses;
+type OwedRow = typeof o.$inferSelect;
+type TxRow = typeof t.$inferSelect;
+
+const LIST_LIMIT = 50;
+
+async function buildItems(expenses: TxRow[], marks: Map<string, OwedRow>): Promise<OwedItem[]> {
+  if (!expenses.length) return [];
+  const db = await getDb();
+  const ids = expenses.map((e) => e.id);
+  const [withPaid, paybacks] = await Promise.all([
+    withSettlements(expenses),
+    db
+      .select({ id: t.id, expenseId: t.settlesTransactionId, merchant: t.merchant, note: t.note, amountMinor: t.amountMinor, currency: t.currency, occurredAt: t.occurredAt })
+      .from(t)
+      .where(inArray(t.settlesTransactionId, ids))
+      .orderBy(asc(t.occurredAt), asc(t.id)),
+  ]);
+  const byExpense = new Map<string, OwedItem["paybacks"]>();
+  for (const p of paybacks) {
+    const list = byExpense.get(p.expenseId!) ?? [];
+    list.push({ id: p.id, merchant: p.merchant, note: p.note, amountMinor: p.amountMinor, currency: p.currency as Transaction["currency"], occurredAt: p.occurredAt.toISOString() });
+    byExpense.set(p.expenseId!, list);
+  }
+  return withPaid.map((expense, i) => {
+    const row = expenses[i]!;
+    const mark = marks.get(expense.id) ?? null;
+    const owedMinor = mark?.amountMinor ?? null;
+    const { status, remainingMinor } = owedState({ owedMinor, paidBackMinor: expense.paidBackMinor, closed: mark?.closed ?? null });
+    return {
+      expense,
+      owedBy: mark?.owedBy ?? null,
+      owedMinor,
+      paidBackMinor: expense.paidBackMinor,
+      remainingMinor,
+      remainingBaseMinor: row.amountMinor ? Math.round((remainingMinor * row.baseAmountMinor) / row.amountMinor) : 0,
+      status,
+      closedAt: mark?.closedAt ? mark.closedAt.toISOString() : null,
+      paybacks: byExpense.get(expense.id) ?? [],
+    };
+  });
+}
+
+const newestFirst = (a: OwedItem, b: OwedItem) => b.expense.occurredAt.localeCompare(a.expense.occurredAt) || b.expense.id.localeCompare(a.expense.id);
+
+/** Everything owed to you, what was paid back or closed, and expenses money came back for that you never marked. */
+export async function listOwed(): Promise<OwedOverview> {
+  const db = await getDb();
+  const marked = await db
+    .select({ mark: o, tx: t })
+    .from(o)
+    .innerJoin(t, eq(t.id, o.expenseId))
+    .where(eq(t.direction, "out"));
+  const marks = new Map(marked.map((r) => [r.mark.expenseId, r.mark]));
+  const markedIds = [...marks.keys()];
+
+  // Expenses that incomes settle, but nobody said how much is owed
+  const settled = await db
+    .selectDistinct({ id: t.settlesTransactionId })
+    .from(t)
+    .where(markedIds.length ? and(isNotNull(t.settlesTransactionId), notInArray(t.settlesTransactionId, markedIds)) : isNotNull(t.settlesTransactionId));
+  const unmarkedIds = settled.map((r) => r.id!);
+  const unmarkedRows = unmarkedIds.length ? await db.select().from(t).where(and(inArray(t.id, unmarkedIds), eq(t.direction, "out"))) : [];
+
+  const [items, unmarked] = await Promise.all([buildItems(marked.map((r) => r.tx), marks), buildItems(unmarkedRows, new Map())]);
+  const open = items.filter((i) => i.status === "open").sort(newestFirst);
+  const closed = items.filter((i) => i.status !== "open").sort(newestFirst).slice(0, LIST_LIMIT);
+  return {
+    open,
+    closed,
+    unmarked: unmarked.sort(newestFirst).slice(0, LIST_LIMIT),
+    totalRemainingMinor: open.reduce((sum, i) => sum + i.remainingBaseMinor, 0),
+    currency: BASE_CURRENCY,
+  };
+}
+
+async function expenseRow(expenseId: string): Promise<TxRow> {
+  const db = await getDb();
+  const [row] = await db.select().from(t).where(eq(t.id, expenseId));
+  if (!row) throw notFound("Expense");
+  if (row.direction !== "out") throw badRequest("Only an expense can be owed to you");
+  return row;
+}
+
+/** One expense, marked or not. */
+export async function getOwed(expenseId: string): Promise<OwedItem> {
+  const row = await expenseRow(expenseId);
+  const db = await getDb();
+  const [mark] = await db.select().from(o).where(eq(o.expenseId, expenseId));
+  return (await buildItems([row], mark ? new Map([[expenseId, mark]]) : new Map()))[0]!;
+}
+
+/** Mark an expense as paid for someone (or change who owes and how much). Keeps it settled or forgiven if it was. */
+export async function setOwed(expenseId: string, input: OwedInput): Promise<OwedItem> {
+  const data = S.owedInput.parse(input);
+  const row = await expenseRow(expenseId);
+  if (data.amountMinor > row.amountMinor) throw badRequest("What is owed can't be more than the expense");
+  const db = await getDb();
+  await db
+    .insert(o)
+    .values({ expenseId, owedBy: data.owedBy, amountMinor: data.amountMinor })
+    .onConflictDoUpdate({ target: o.expenseId, set: { owedBy: data.owedBy, amountMinor: data.amountMinor, updatedAt: new Date() } });
+  return getOwed(expenseId);
+}
+
+/** Close it by hand (settled outside the app, or forgiven), or open it again. */
+export async function closeOwed(expenseId: string, input: OwedClose): Promise<OwedItem> {
+  const { closed } = S.owedClose.parse(input);
+  await expenseRow(expenseId);
+  const db = await getDb();
+  const [updated] = await db
+    .update(o)
+    .set({ closed, closedAt: closed ? new Date() : null, updatedAt: new Date() })
+    .where(eq(o.expenseId, expenseId))
+    .returning({ id: o.id });
+  if (!updated) throw badRequest("Say who owes you for this expense first");
+  return getOwed(expenseId);
+}
+
+/** Nobody owes you for this expense after all. Its pay-backs stay as they are. */
+export async function removeOwed(expenseId: string): Promise<{ ok: true }> {
+  const db = await getDb();
+  await db.delete(o).where(eq(o.expenseId, expenseId));
+  return { ok: true };
+}

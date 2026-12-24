@@ -14,6 +14,16 @@ export const transactionSources = ["manual", "sms", "shortcut", "import"] as con
 export type TransactionSource = (typeof transactionSources)[number];
 
 /** Who made a change to a transaction, for its history. */
+/**
+ * Money someone owes you for an expense you paid for them. open: still owed; paid: what came back covers it;
+ * settled: you marked it settled by hand (paid outside the app); forgiven: you let it go.
+ */
+export const owedStatuses = ["open", "paid", "settled", "forgiven"] as const;
+export type OwedStatus = (typeof owedStatuses)[number];
+/** How you closed it by hand. */
+export const owedClosures = ["settled", "forgiven"] as const;
+export type OwedClosure = (typeof owedClosures)[number];
+
 export const changeSources = ["dashboard", "app", "shortcut", "sms", "review", "connector", "system"] as const;
 export type ChangeSource = (typeof changeSources)[number];
 

@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { Pressable, RefreshControl } from 'react-native';
 import { ActionSheetIOS } from '@/lib/dialogs';
 import { addMonths, formatMoney, formatMonth, percent } from '@life/domain';
-import { Banner, Button, CategoryRow, Empty, Panel, Screen, ScreenHeader, Section, StatTile, Stats, Text } from '@/components/ui';
+import { Banner, Button, CategoryRow, Empty, ListRow, Panel, Screen, ScreenHeader, Section, StatTile, Stats, Text } from '@/components/ui';
 import { AccountRow, sortAccounts, totalsByCurrency } from '@/components/money/account-row';
 import { BalanceToggle, maskedMoney } from '@/components/money/balance-toggle';
 import { GoalRow } from '@/components/money/goal-row';
 import { PossibleDuplicates, RecentlyDeleted } from '@/components/money/money-checks';
 import { TransactionItem } from '@/components/money/transaction-item';
 import { QueryState } from '@/components/shell/query-state';
-import { moneyKeys, useAccounts, useBanks, useCategories, useMoneySummary, useSavingsGoals, useTransactions } from '@/lib/money';
+import { moneyKeys, useAccounts, useBanks, useCategories, useMoneySummary, useOwed, useSavingsGoals, useTransactions } from '@/lib/money';
 import { useQueryClient } from '@tanstack/react-query';
 import { useHideBalances } from '@/lib/preferences';
 import { makeStyles } from '@/theme';
@@ -26,6 +26,7 @@ export default function MoneyScreen() {
   const activeAccounts = sortAccounts((accounts.data ?? []).filter((a) => !a.archived));
   const totals = totalsByCurrency(activeAccounts);
   const categories = useCategories();
+  const owed = useOwed();
   const s = useStyles();
 
   const data = summary.data;
@@ -50,6 +51,7 @@ export default function MoneyScreen() {
       accounts.refetch(),
       qc.invalidateQueries({ queryKey: moneyKeys.duplicates }),
       qc.invalidateQueries({ queryKey: moneyKeys.deleted }),
+      owed.refetch(),
     ]);
   };
   const m = (minor: number) => formatMoney(minor, data?.currency ?? 'EGP', { currency: false });
@@ -144,6 +146,23 @@ export default function MoneyScreen() {
           </Panel>
         </Section>
       ) : null}
+
+      <Section title="Owed to me">
+        <Panel list>
+          <ListRow
+            icon="wallet"
+            label={
+              owed.data?.open.length
+                ? `${owed.data.open.length} ${owed.data.open.length === 1 ? 'expense' : 'expenses'} not paid back yet`
+                : owed.data?.unmarked.length
+                  ? `Money came back for ${owed.data.unmarked.length}: set what's owed`
+                  : 'Expenses you paid for someone else'
+            }
+            value={owed.data?.totalRemainingMinor ? formatMoney(owed.data.totalRemainingMinor, owed.data.currency) : undefined}
+            href="/money/owed"
+          />
+        </Panel>
+      </Section>
 
       <PossibleDuplicates accounts={accounts.data} categories={categories.data} />
 

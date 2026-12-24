@@ -242,6 +242,57 @@ export const statementLink = z.object({ url: z.string(), expiresAt: timestamp })
 /** Expenses an income can settle. include: the expense it already points at, so it stays in the list. */
 export const settleableQuery = z.object({ include: id.optional() });
 
+// ---------- Owed to me ----------
+/** An income that paid you back (part of) an expense. */
+export const owedPayback = z.object({
+  id,
+  merchant: z.string().nullable(),
+  note: z.string().nullable(),
+  amountMinor: positiveMinor,
+  currency,
+  occurredAt: timestamp,
+});
+/**
+ * An expense you paid for someone else. Paid back = incomes that settle it (in the expense's currency).
+ * owedBy / owedMinor are null for an expense you never marked, listed only because money already came
+ * back for it: you can set what is owed.
+ */
+export const owedItem = z.object({
+  expense: transaction,
+  owedBy: z.string().nullable(),
+  /** How much of the expense others owe you, in the expense's currency. */
+  owedMinor: positiveMinor.nullable(),
+  paidBackMinor: minor.nonnegative(),
+  /** Still owed (0 when paid, settled, forgiven or not marked). */
+  remainingMinor: minor.nonnegative(),
+  /** remainingMinor in the base currency, at the expense's own rate. */
+  remainingBaseMinor: minor.nonnegative(),
+  /** null when not marked. */
+  status: z.enum(E.owedStatuses).nullable(),
+  /** When you marked it settled or forgiven. */
+  closedAt: timestamp.nullable(),
+  /** Incomes that paid it back, oldest first. */
+  paybacks: z.array(owedPayback),
+});
+export const owedOverview = z.object({
+  /** Still owed, newest first. */
+  open: z.array(owedItem),
+  /** Paid back, settled or forgiven, newest first (up to 50). */
+  closed: z.array(owedItem),
+  /** Money came back for these but you never said how much is owed, newest first (up to 50). */
+  unmarked: z.array(owedItem),
+  /** Everything still owed, in the base currency. */
+  totalRemainingMinor: minor.nonnegative(),
+  currency,
+});
+/** Mark an expense as paid for someone: who owes you and how much of it (at most the expense's amount). */
+export const owedInput = z.object({
+  owedBy: z.string().trim().min(1).max(120),
+  amountMinor: positiveMinor,
+});
+/** Close it by hand (settled outside the app, or forgiven), or open it again (null). */
+export const owedClose = z.object({ closed: z.enum(E.owedClosures).nullable() });
+
 /** "Log cash expense" Shortcut: dictated amount and note. */
 export const quickExpenseInput = z.object({
   amount: z.union([z.number().positive(), z.string().min(1)]),
@@ -1078,6 +1129,11 @@ export type Category = z.infer<typeof category>;
 export type CategoryInput = z.input<typeof categoryInput>;
 export type Transaction = z.infer<typeof transaction>;
 export type SettledExpense = z.infer<typeof settledExpense>;
+export type OwedPayback = z.infer<typeof owedPayback>;
+export type OwedItem = z.infer<typeof owedItem>;
+export type OwedOverview = z.infer<typeof owedOverview>;
+export type OwedInput = z.input<typeof owedInput>;
+export type OwedClose = z.input<typeof owedClose>;
 export type TransactionInput = z.input<typeof transactionInput>;
 export type TransactionPatch = z.input<typeof transactionPatch>;
 export type TransactionQuery = z.input<typeof transactionQuery>;

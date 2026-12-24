@@ -1,0 +1,241 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import {
+  expenseLabel,
+  formatDayMonth,
+  formatMoney,
+  owedStatusLabel,
+  owedText,
+  parseAmountToMinor,
+  todayIn,
+  type OwedClosure,
+  type OwedItem,
+  type OwedOverview,
+  type Transaction,
+} from "@life/domain";
+import { Badge, Button, Drawer, Empty, Field, Input, Panel, ProgressBar, Section, Select, StatTile, type Tone } from "@/components/ui";
+import { closeOwedAction, removeOwedAction, setOwedAction } from "../actions";
+
+type Editing = { open: false } | { open: true; item: OwedItem | null; key: number };
+
+const title = (e: Pick<Transaction, "merchant" | "note">) => e.merchant || e.note || "Expense";
+const statusTone: Record<NonNullable<OwedItem["status"]>, Tone> = { open: "coral", paid: "nile", settled: "nile", forgiven: "neutral" };
+
+export function OwedList({ overview, expenses, timezone, focus }: { overview: OwedOverview; expenses: Transaction[]; timezone: string; focus: OwedItem | null }) {
+  const router = useRouter();
+  const [editing, setEditing] = useState<Editing>(focus ? { open: true, item: focus, key: 1 } : { open: false });
+  const open = (item: OwedItem | null) => setEditing((s) => ({ open: true, item, key: (s.open ? s.key : 0) + 1 }));
+  const close = () => {
+    setEditing({ open: false });
+    if (focus) router.replace("/money/owed"); // drop ?expense= so a refresh doesn't open it again
+  };
+  const day = (iso: string) => formatDayMonth(todayIn(timezone, new Date(iso)));
+  const people = new Set(overview.open.flatMap((i) => (i.owedBy ?? "").split(/[,،&]| and | و/).map((p) => p.trim()).filter(Boolean)));
+
+  return (
+    <>
+      <div className="stats" style={{ gridTemplateColumns: "repeat(2, 1fr)" }}>
+        <StatTile label="Still owed to you" value={<span className="c-coral">{formatMoney(overview.totalRemainingMinor, overview.currency)}</span>} unit={overview.open.length ? `${overview.open.length} ${overview.open.length === 1 ? "expense" : "expenses"}` : "Nothing open"} />
+        <StatTile label="People" value={String(people.size)} unit={people.size ? [...people].slice(0, 4).join(", ") + (people.size > 4 ? "…" : "") : "Nobody owes you"} />
+      </div>
+
+      <div className="row-between">
+        <p className="t-label muted">Money that comes back is income in a category that settles expenses, pointed at the expense.</p>
+        <Button variant="primary" icon="plus" onClick={() => open(null)}>
+          Someone owes me
+        </Button>
+      </div>
+
+      <Section title="Still owed">
+        {overview.open.length === 0 ? (
+          <Panel>
+            <Empty>Nobody owes you anything right now.</Empty>
+          </Panel>
+        ) : (
+          <div className="grid-2">
+            {overview.open.map((i) => (
+              <OwedCard key={i.expense.id} item={i} day={day} onOpen={() => open(i)} />
+            ))}
+          </div>
+        )}
+      </Section>
+
+      {overview.unmarked.length > 0 && (
+        <Section title="Money came back, amount owed not set">
+          <Panel list>
+            {overview.unmarked.map((i) => (
+              <button key={i.expense.id} type="button" className="list-row" style={{ textAlign: "left", width: "100%" }} onClick={() => open(i)} aria-label={`Set what is owed for ${title(i.expense)}`}>
+                <div className="row-between" style={{ flex: 1 }}>
+                  <span className="stack stack-2">
+                    <span className="t-body">{title(i.expense)}</span>
+                    <span className="t-label muted">
+                      {formatMoney(i.expense.amountMinor, i.expense.currency)} · {day(i.expense.occurredAt)} · {owedText({ ...i, currency: i.expense.currency })}
+                    </span>
+                  </span>
+                  <span className="t-label c-nile">Set what is owed</span>
+                </div>
+              </button>
+            ))}
+          </Panel>
+        </Section>
+      )}
+
+      {overview.closed.length > 0 && (
+        <Section title="Paid back, settled or forgiven">
+          <Panel list>
+            {overview.closed.map((i) => (
+              <button key={i.expense.id} type="button" className="list-row" style={{ textAlign: "left", width: "100%" }} onClick={() => open(i)} aria-label={`Open ${title(i.expense)}`}>
+                <div className="row-between" style={{ flex: 1 }}>
+                  <span className="stack stack-2">
+                    <span className="t-body">
+                      {title(i.expense)} · {i.owedBy}
+                    </span>
+                    <span className="t-label muted">
+                      {day(i.expense.occurredAt)} · {owedText({ ...i, currency: i.expense.currency })}
+                    </span>
+                  </span>
+                  {i.status && <Badge tone={statusTone[i.status]}>{owedStatusLabel[i.status]}</Badge>}
+                </div>
+              </button>
+            ))}
+          </Panel>
+        </Section>
+      )}
+
+      <Drawer open={editing.open} onClose={close} title={editing.open && editing.item?.owedBy ? "Owed to me" : "Someone owes me"}>
+        {editing.open && <OwedForm key={editing.key} item={editing.item} expenses={expenses} timezone={timezone} onDone={close} />}
+      </Drawer>
+    </>
+  );
+}
+
+function OwedCard({ item, day, onOpen }: { item: OwedItem; day: (iso: string) => string; onOpen: () => void }) {
+  const e = item.expense;
+  const share = item.owedMinor ? (Math.min(item.paidBackMinor, item.owedMinor) / item.owedMinor) * 100 : 0;
+  const f = (m: number) => formatMoney(m, e.currency);
+  return (
+    <button type="button" className="panel panel--padded stack stack-8" style={{ textAlign: "left" }} onClick={onOpen} aria-label={`Edit what ${item.owedBy} owes for ${title(e)}`}>
+      <div className="row-between">
+        <span className="t-body-m">{item.owedBy}</span>
+        <span className="t-figure c-coral">{f(item.remainingMinor)}</span>
+      </div>
+      <span className="t-label muted">
+        {title(e)} · {f(e.amountMinor)} · {day(e.occurredAt)}
+      </span>
+      <ProgressBar share={share} tone="nile" label={`Paid back of what ${item.owedBy} owes`} />
+      <span className="t-label muted">{owedText({ ...item, currency: e.currency })}</span>
+      {item.paybacks.length > 0 && (
+        <span className="t-label muted">
+          {item.paybacks.map((p) => `${p.merchant || p.note || "Pay-back"} ${formatMoney(p.amountMinor, p.currency, { currency: false })} (${day(p.occurredAt)})`).join(" · ")}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function OwedForm({ item, expenses, timezone, onDone }: { item: OwedItem | null; expenses: Transaction[]; timezone: string; onDone: () => void }) {
+  const [expenseId, setExpenseId] = useState(item?.expense.id ?? "");
+  const expense = item?.expense ?? expenses.find((e) => e.id === expenseId);
+  const [owedBy, setOwedBy] = useState(item?.owedBy ?? "");
+  const [amount, setAmount] = useState(item?.owedMinor ? String(item.owedMinor / 100) : "");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const marked = !!item?.status;
+
+  function run(fn: () => Promise<{ ok: true } | { ok: false; error: string }>) {
+    setError(null);
+    start(async () => {
+      const r = await fn();
+      if (r.ok) onDone();
+      else setError(r.error);
+    });
+  }
+
+  function submit() {
+    if (!expense) return setError("Pick the expense");
+    if (!owedBy.trim()) return setError("Say who owes you");
+    const amountMinor = parseAmountToMinor(amount || String(expense.amountMinor / 100), expense.currency);
+    if (!amountMinor) return setError("Enter how much is owed");
+    run(() => setOwedAction(expense.id, { owedBy: owedBy.trim(), amountMinor }));
+  }
+
+  const closeAs = (closed: OwedClosure | null) => expense && run(() => closeOwedAction(expense.id, closed));
+
+  return (
+    <form
+      className="stack stack-16"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      {item ? (
+        <div className="stack stack-2">
+          <span className="t-body-m">{title(item.expense)}</span>
+          <span className="t-label muted">{expenseLabel(item.expense, timezone)}</span>
+          {item.paidBackMinor > 0 && (
+            <span className="t-label muted">
+              {formatMoney(item.paidBackMinor, item.expense.currency)} came back from {item.paybacks.map((p) => p.merchant || "someone").join(", ")}
+            </span>
+          )}
+        </div>
+      ) : (
+        <Field label="Expense" hint="Expenses not fully paid back yet, newest first.">
+          {(id) => (
+            <Select id={id} value={expenseId} onChange={(e) => setExpenseId(e.target.value)} required>
+              <option value="">Pick an expense</option>
+              {expenses.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {expenseLabel(e, timezone)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
+      <Field label="Who owes you" hint="One name, or several: Islam, Ahmed, Omar">
+        {(id) => <Input id={id} value={owedBy} onChange={(e) => setOwedBy(e.target.value)} required autoFocus placeholder="Omar" />}
+      </Field>
+      <Field label={`How much they owe${expense ? ` (${expense.currency})` : ""}`} hint={expense ? `Leave empty for the whole ${formatMoney(expense.amountMinor, expense.currency)}.` : undefined}>
+        {(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={expense ? String(expense.amountMinor / 100) : undefined} />}
+      </Field>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      {marked && (
+        <div className="row">
+          {item!.status === "open" ? (
+            <>
+              <Button disabled={pending} onClick={() => closeAs("settled")}>
+                Mark settled
+              </Button>
+              <Button variant="ghost" disabled={pending} onClick={() => closeAs("forgiven")}>
+                Forgive
+              </Button>
+            </>
+          ) : item!.status !== "paid" ? (
+            <Button disabled={pending} onClick={() => closeAs(null)}>
+              Open again
+            </Button>
+          ) : null}
+        </div>
+      )}
+      <div className="row-between">
+        {marked ? (
+          <Button variant="danger" disabled={pending} onClick={() => confirm("Nobody owes you for this expense? The expense and what came back stay as they are.") && run(() => removeOwedAction(item!.expense.id))}>
+            Not owed
+          </Button>
+        ) : (
+          <span />
+        )}
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Saving…" : "Save"}
+        </Button>
+      </div>
+    </form>
+  );
+}

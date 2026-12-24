@@ -1,3 +1,4 @@
+import type { OwedClosure, OwedStatus } from "./enums";
 import { formatDayMonth, todayIn } from "./dates";
 import { formatMoney } from "./money";
 
@@ -23,4 +24,33 @@ export function paidBackText(e: { amountMinor: number; currency: string; paidBac
   if (paid >= e.amountMinor) return "Paid back";
   const f = (m: number) => formatMoney(m, e.currency, { currency: false });
   return `Paid back ${f(paid)} of ${f(e.amountMinor)}`;
+}
+
+/**
+ * Where money owed to you stands. Not marked (owedMinor null): no status. Closed by hand wins; otherwise it is
+ * paid once what came back covers what is owed, else open with the rest still owed.
+ */
+export function owedState(o: { owedMinor: number | null; paidBackMinor: number; closed: OwedClosure | null }): { status: OwedStatus | null; remainingMinor: number } {
+  if (o.owedMinor == null) return { status: null, remainingMinor: 0 };
+  if (o.closed) return { status: o.closed, remainingMinor: 0 };
+  const rest = Math.max(0, o.owedMinor - Math.max(0, o.paidBackMinor));
+  return rest === 0 ? { status: "paid", remainingMinor: 0 } : { status: "open", remainingMinor: rest };
+}
+
+export const owedStatusLabel: Record<OwedStatus, string> = {
+  open: "Still owed",
+  paid: "Paid back",
+  settled: "Settled",
+  forgiven: "Forgiven",
+};
+
+/** "Paid back 425 of 637.50 · 212.50 left", "Paid back", "Forgiven (212.50 was left)"... */
+export function owedText(o: { owedMinor: number | null; paidBackMinor: number; remainingMinor: number; status: OwedStatus | null; currency: string }): string {
+  const f = (m: number) => formatMoney(m, o.currency, { currency: false });
+  if (o.owedMinor == null || !o.status) return o.paidBackMinor > 0 ? `${f(o.paidBackMinor)} came back · how much is owed not set` : "Not marked";
+  const paid = Math.min(o.paidBackMinor, o.owedMinor);
+  if (o.status === "open") return paid > 0 ? `Paid back ${f(paid)} of ${f(o.owedMinor)} · ${f(o.remainingMinor)} left` : `${f(o.owedMinor)} owed`;
+  if (o.status === "paid") return `Paid back ${f(o.owedMinor)}`;
+  const left = o.owedMinor - paid;
+  return left > 0 && paid > 0 ? `${owedStatusLabel[o.status]} · ${f(paid)} of ${f(o.owedMinor)} came back` : `${owedStatusLabel[o.status]} · ${f(o.owedMinor)}`;
 }

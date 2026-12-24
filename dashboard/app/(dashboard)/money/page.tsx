@@ -5,7 +5,7 @@ import { addMonths, formatMoney, formatMonth, monthEnd, parseMonth, schemas } fr
 import { Empty, Icon, PageHeader, Panel, Section, StatTile } from "@/components/ui";
 import { listCollections } from "@/lib/collections";
 import { listProjects } from "@/lib/tasks";
-import { accountOptions, listCategories, listDeletedTransactions, listPossibleDuplicates, listSettleableExpenses, listTransactions, moneyContext, moneySummary } from "@/lib/money";
+import { accountOptions, listCategories, listDeletedTransactions, listOwed, listPossibleDuplicates, listSettleableExpenses, listTransactions, moneyContext, moneySummary } from "@/lib/money";
 import { MonthSelect, ShowMore, TransactionToolbar } from "./toolbar";
 import { CategorySpendList } from "./category-spend";
 import { TransactionTable } from "./transaction-table";
@@ -43,7 +43,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
     limit,
   });
 
-  const [summary, page, accounts, categories, projects, payments, settleable, duplicates, deleted] = await Promise.all([
+  const [summary, page, accounts, categories, projects, payments, settleable, duplicates, deleted, owed] = await Promise.all([
     moneySummary(month),
     listTransactions(filters),
     accountOptions(),
@@ -53,6 +53,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
     listSettleableExpenses(),
     listPossibleDuplicates(),
     listDeletedTransactions(),
+    listOwed(),
   ]);
   const lookups = { accounts, categories, projects, timezone: ctx.timezone };
 
@@ -133,6 +134,21 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
                   </div>
                 ))
               )}
+            </Panel>
+          </Section>
+
+          <Section title="Owed to me" action={{ label: "All", href: "/money/owed" }}>
+            <Panel padded>
+              <Link className="row-between" href="/money/owed">
+                <span>
+                  {owed.open.length
+                    ? `${owed.open.length} ${owed.open.length === 1 ? "expense" : "expenses"} not paid back yet`
+                    : owed.unmarked.length
+                      ? `Money came back for ${owed.unmarked.length} ${owed.unmarked.length === 1 ? "expense" : "expenses"}: say how much is owed`
+                      : "Expenses you paid for someone else"}
+                </span>
+                <span className="t-figure c-coral">{owed.totalRemainingMinor ? formatMoney(owed.totalRemainingMinor, owed.currency) : <Icon name="chevron-right" size="sm" className="muted" />}</span>
+              </Link>
             </Panel>
           </Section>
 

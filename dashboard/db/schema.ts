@@ -28,6 +28,7 @@ import * as E from "@life/domain";
 // ---------- Enums ----------
 export const accountKind = pgEnum("account_kind", E.accountKinds);
 export const direction = pgEnum("direction", E.directions);
+export const owedClosure = pgEnum("owed_closure", E.owedClosures);
 export const transactionSource = pgEnum("transaction_source", E.transactionSources);
 export const categoryKind = pgEnum("category_kind", E.categoryKinds);
 export const subscriptionKind = pgEnum("subscription_kind", E.subscriptionKinds);
@@ -190,6 +191,27 @@ export const transactions = pgTable(
     index("transactions_settles_idx").on(t.settlesTransactionId),
     index("transactions_fee_for_idx").on(t.feeForTransactionId),
   ],
+);
+
+/**
+ * An expense you paid for someone else: who owes you and how much of it (in the expense's currency). What came
+ * back is the incomes that settle the expense. One row per expense. No foreign key, like the history: a deleted
+ * expense restored from its history (same id) gets its row back; while it is deleted the row is not listed.
+ */
+export const owedExpenses = pgTable(
+  "owed_expenses",
+  {
+    id: pk(),
+    expenseId: uuid("expense_id").notNull(),
+    owedBy: text("owed_by").notNull(),
+    amountMinor: money("amount_minor").notNull(),
+    /** Closed by hand: settled outside the app, or forgiven. Null while it counts what comes back. */
+    closed: owedClosure("closed"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("owed_expenses_expense_idx").on(t.expenseId)],
 );
 
 /** A transaction row as stored in its history (jsonb): every column but id and updated_at, timestamps as ISO strings. */

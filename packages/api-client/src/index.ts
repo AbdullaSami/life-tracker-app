@@ -98,6 +98,17 @@ export function createApiClient(opts: ApiClientOptions) {
       /** Undo one change: reverts an edit, deletes an add, restores a delete. */
       undo: (changeId: string) => post<T.UndoResult>(`/transactions/changes/${changeId}/undo`),
     },
+    /** Owed to me: expenses you paid for someone else and what is still owed. Keyed by the expense's id. */
+    owed: {
+      list: () => get<T.OwedOverview>("/owed"),
+      get: (expenseId: string) => get<T.OwedItem>(`/owed/${expenseId}`),
+      /** Who owes you for this expense, and how much of it. */
+      set: (expenseId: string, input: T.OwedInput) => request<T.OwedItem>("PUT", `/owed/${expenseId}`, input),
+      /** Settled outside the app or forgiven, or open again (closed: null). */
+      close: (expenseId: string, input: T.OwedClose) => patch<T.OwedItem>(`/owed/${expenseId}`, input),
+      /** Nobody owes you for it after all. */
+      remove: (expenseId: string) => request<{ ok: true }>("DELETE", `/owed/${expenseId}`),
+    },
     accounts: {
       ...crud<T.Account, T.AccountInput, T.AccountPatch>("/accounts"),
       /** Deletes an unused account, archives one with transactions */

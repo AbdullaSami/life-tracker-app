@@ -24,6 +24,7 @@ import {
 import {
   Button,
   Drawer,
+  Icon,
   Field,
   Input,
   Segmented,
@@ -573,6 +574,12 @@ function TransactionForm({
                       : "Save expense"}
         </Button>
       </div>
+      {tx?.direction === "out" && (
+        <a className="row-between t-label" href={`/money/owed?expense=${tx.id}`}>
+          <span className="c-nile">Someone owes me for this</span>
+          <Icon name="chevron-right" size="sm" className="muted" />
+        </a>
+      )}
       {tx && <TransactionHistory txId={tx.id} lookups={lookups} onUndone={(t) => (t ? open(t) : onDone())} />}
     </form>
   );

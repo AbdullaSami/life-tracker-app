@@ -4,7 +4,7 @@
  * (see the mutation defaults in lib/query.tsx).
  */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Account, Bank, Category, DuplicateCheck, HistoryLookups, Project, Transaction, TransactionInput, TransactionPatch, TransactionQuery } from '@life/domain';
+import type { Account, Bank, Category, DuplicateCheck, HistoryLookups, OwedClosure, OwedInput, Project, Transaction, TransactionInput, TransactionPatch, TransactionQuery } from '@life/domain';
 import { useApi } from './api';
 
 export const moneyKeys = {
@@ -23,6 +23,8 @@ export const moneyKeys = {
   duplicates: ['money', 'duplicates'] as const,
   deleted: ['money', 'deleted'] as const,
   history: (id: string) => ['money', 'history', id] as const,
+  owed: ['money', 'owed'] as const,
+  owedItem: (expenseId: string) => ['money', 'owed', expenseId] as const,
 };
 
 export function useMoneySummary(month?: string) {
@@ -175,6 +177,47 @@ export function historyLookups(accounts: Account[] | undefined, banks: Bank[] | 
     category: (id) => categories?.find((c) => c.id === id)?.name,
     project: (id) => projects?.find((p) => p.id === id)?.name,
   };
+}
+
+// ---------- Owed to me ----------
+/** Expenses you paid for someone else: still owed, closed, and ones money came back for that you never marked. */
+export function useOwed() {
+  const api = useApi();
+  return useQuery({ queryKey: moneyKeys.owed, queryFn: () => api.owed.list() });
+}
+
+/** One expense, marked or not. Starts from the list when it is cached. */
+export function useOwedItem(expenseId: string | undefined) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: moneyKeys.owedItem(expenseId ?? ''),
+    enabled: !!expenseId,
+    queryFn: () => api.owed.get(expenseId!),
+    initialData: () => {
+      const list = qc.getQueryData<Awaited<ReturnType<typeof api.owed.list>>>(moneyKeys.owed);
+      return list ? [...list.open, ...list.unmarked, ...list.closed].find((i) => i.expense.id === expenseId) : undefined;
+    },
+  });
+}
+
+export function useSetOwed() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: ({ expenseId, input }: { expenseId: string; input: OwedInput }) => api.owed.set(expenseId, input), onSettled: invalidate });
+}
+
+/** Settled outside the app or forgiven, or open again (null). */
+export function useCloseOwed() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: ({ expenseId, closed }: { expenseId: string; closed: OwedClosure | null }) => api.owed.close(expenseId, { closed }), onSettled: invalidate });
+}
+
+export function useRemoveOwed() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: (expenseId: string) => api.owed.remove(expenseId), onSettled: invalidate });
 }
 
 // ---------- Labels ----------

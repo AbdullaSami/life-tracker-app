@@ -360,6 +360,11 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
             Delete transaction
           </Button>
         ) : null}
+        {tx?.direction === 'out' ? (
+          <Button block variant="ghost" icon="wallet" onPress={() => router.push(`/owed/${tx.id}`)}>
+            Someone owes me for this
+          </Button>
+        ) : null}
         {tx ? <TransactionHistory transactionId={tx.id} /> : null}
       </ScrollView>
     </KeyboardAvoidingView>
