@@ -97,7 +97,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
         />
       </div>
 
-      <div className="grid-main-side">
+      <div className="grid-main-side grid-main-side--money">
         <section className="section" aria-labelledby="tx">
           <div className="section-header">
             <h2 className="section-header__title" id="tx">
@@ -109,7 +109,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
           {page.nextCursor && <ShowMore limit={limit} />}
         </section>
 
-        <div className="stack stack-24">
+        <div className="stack stack-24 money-side">
           <Section title="Where it went" action={{ label: "Edit budgets", href: "/money/budgets" }}>
             <Panel padded>
               <CategorySpendList rows={spendRows} />

@@ -37,7 +37,14 @@ export function TransactionTable({
 
   return (
     <div className="table-wrap">
-      <table className="table">
+      <table className="table table--tx">
+        <colgroup>
+          <col />
+          <col className="col-category" />
+          <col className="col-date" />
+          <col className="col-source" />
+          <col className="col-amount" />
+        </colgroup>
         <thead>
           <tr>
             <th>Merchant</th>
@@ -73,20 +80,15 @@ export function TransactionTable({
                   <div className="cell-main">
                     <LogoChip label={from?.chip ?? "?"} tone={tx.direction === "in" ? "nile" : from?.kind === "cash" ? "neutral" : "lapis"} />
                     <div className="stack stack-2">
-                      <span>{title}</span>
+                      <span title={title}>{title}</span>
                       <span className="t-label muted">{to ? `${from?.label} → ${to.label}` : from?.label}</span>
                       {tx.settles && <span className="t-label muted">{`Pays back: ${expenseLabel(tx.settles, timezone)}`}</span>}
+                      {paidBack && <span className="t-label c-nile">{paidBack}</span>}
                     </div>
                   </div>
                 </td>
                 <td>
                   {tx.direction === "transfer" ? <Badge tone="brass">Transfer</Badge> : cat ? <Badge tone={cat.kind === "income" ? "nile" : "neutral"}>{cat.name}</Badge> : <span className="t-label muted">—</span>}
-                  {paidBack && (
-                    <>
-                      {" "}
-                      <Badge tone="nile">{paidBack}</Badge>
-                    </>
-                  )}
                 </td>
                 <td>{formatDayTime(tx.occurredAt, timezone)}</td>
                 <td>

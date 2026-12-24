@@ -128,3 +128,22 @@ button.cal__day--button:hover:not(.cal__day--today) { box-shadow: inset 0 0 0 1p
 .cal__note { font: var(--text-caption); color: var(--color-ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 button.section-header__action { background: none; border: 0; padding: 0; cursor: pointer; }
 .secret { display: block; padding: 12px 14px; border-radius: var(--radius-sm, 8px); background: var(--color-bg); font: 14px/20px ui-monospace, Menlo, monospace; word-break: break-all; user-select: all; }
+
+/* ---------- Money page: transactions table and side widgets ---------- */
+/* Fixed columns: the table always fits its column (no sideways scroll); long names end in "…". */
+.grid-main-side--money { grid-template-columns: minmax(0, 1fr) minmax(280px, 320px); }
+.table--tx { table-layout: fixed; }
+.table--tx .col-category { width: 150px; }
+.table--tx .col-date { width: 132px; }
+.table--tx .col-source { width: 100px; }
+.table--tx .col-amount { width: 140px; }
+.table--tx td { overflow: hidden; text-overflow: ellipsis; }
+.table--tx .cell-main { min-width: 0; }
+.table--tx .cell-main > .stack { min-width: 0; }
+.table--tx .cell-main > .stack > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table--tx .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: middle; }
+/* Not enough room for both: the widgets move under the table, side by side. */
+@media (max-width: 1400px) {
+  .grid-main-side--money { grid-template-columns: minmax(0, 1fr); }
+  .grid-main-side--money > .money-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-24); }
+}
