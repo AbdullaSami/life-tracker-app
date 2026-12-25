@@ -106,6 +106,8 @@ export function createApiClient(opts: ApiClientOptions) {
       set: (expenseId: string, input: T.OwedInput) => request<T.OwedItem>("PUT", `/owed/${expenseId}`, input),
       /** Settled outside the app or forgiven, or open again (closed: null). */
       close: (expenseId: string, input: T.OwedClose) => patch<T.OwedItem>(`/owed/${expenseId}`, input),
+      /** Money someone gave back: income into an account, pointed at the expense ({ settle } marks the rest settled). */
+      payBack: (expenseId: string, input: T.OwedPaybackInput) => request<T.OwedItem>("POST", `/owed/${expenseId}/payback`, input),
       /** Nobody owes you for it after all. */
       remove: (expenseId: string) => request<{ ok: true }>("DELETE", `/owed/${expenseId}`),
     },

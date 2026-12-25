@@ -4,7 +4,7 @@
  * (see the mutation defaults in lib/query.tsx).
  */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Account, Bank, Category, DuplicateCheck, HistoryLookups, OwedClosure, OwedInput, Project, Transaction, TransactionInput, TransactionPatch, TransactionQuery } from '@life/domain';
+import type { Account, Bank, Category, DuplicateCheck, HistoryLookups, OwedClosure, OwedInput, OwedPaybackInput, Project, Transaction, TransactionInput, TransactionPatch, TransactionQuery } from '@life/domain';
 import { useApi } from './api';
 
 export const moneyKeys = {
@@ -229,6 +229,13 @@ export function useCloseOwed() {
   const api = useApi();
   const invalidate = useInvalidateMoney();
   return useMutation({ mutationFn: ({ expenseId, closed }: { expenseId: string; closed: OwedClosure | null }) => api.owed.close(expenseId, { closed }), onSettled: invalidate });
+}
+
+/** Money someone gave back: income into an account, pointed at the expense ({ settle } marks the rest settled). */
+export function usePayBackOwed() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: ({ expenseId, input }: { expenseId: string; input: OwedPaybackInput }) => api.owed.payBack(expenseId, input), onSettled: invalidate });
 }
 
 export function useRemoveOwed() {

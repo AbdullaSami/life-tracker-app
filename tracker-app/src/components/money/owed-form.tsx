@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
-import { expenseLabel, formatMoney, owedText, parseAmountToMinor, type OwedClosure, type OwedItem, type Transaction } from '@life/domain';
+import { expenseLabel, formatMoney, owedShortMinor, owedText, parseAmountToMinor, type Account, type OwedClosure, type OwedItem, type Transaction } from '@life/domain';
 import { Button, Field, Input, Panel, Row, Text } from '@/components/ui';
-import { useCloseOwed, useRemoveOwed, useSetOwed, useSettleableExpenses } from '@/lib/money';
+import { useAccounts, useCloseOwed, usePayBackOwed, useRemoveOwed, useSetOwed, useSettleableExpenses } from '@/lib/money';
 
 const title = (e: Pick<Transaction, 'merchant' | 'note'>) => e.merchant || e.note || 'Expense';
 
@@ -19,8 +19,13 @@ export function OwedForm({ item }: { item?: OwedItem }) {
   const set = useSetOwed();
   const close = useCloseOwed();
   const remove = useRemoveOwed();
-  const pending = set.isPending || close.isPending || remove.isPending;
+  const payBack = usePayBackOwed();
+  const accounts = (useAccounts().data ?? []).filter((a) => !a.archived);
+  const pending = set.isPending || close.isPending || remove.isPending || payBack.isPending;
   const marked = !!item?.status;
+  // Recording money that came back: settle (Mark settled) also closes what's left, else only adds the money
+  const [payback, setPayback] = useState<{ settle: boolean } | null>(null);
+  const short = item ? owedShortMinor(item) : 0;
 
   function pickExpense() {
     const list = expenses.data ?? [];
@@ -108,10 +113,21 @@ export function OwedForm({ item }: { item?: OwedItem }) {
         <Button variant="primary" block onPress={save} disabled={pending}>
           {pending ? 'Saving…' : 'Save'}
         </Button>
-        {marked && item!.status === 'open' ? (
+        {marked && payback && item ? (
+          <PaybackForm
+            item={item}
+            accounts={accounts}
+            settle={payback.settle}
+            pending={pending}
+            onCancel={() => setPayback(null)}
+            onSave={(input) => void run(() => payBack.mutateAsync({ expenseId: item.expense.id, input: { ...input, settle: payback.settle } }))}
+            onSettleWithoutMoney={payback.settle ? () => closeAs('settled') : undefined}
+          />
+        ) : null}
+        {marked && !payback && item!.status === 'open' ? (
           <Row gap={8}>
             <View style={{ flex: 1 }}>
-              <Button block onPress={() => closeAs('settled')} disabled={pending}>
+              <Button block onPress={() => setPayback({ settle: true })} disabled={pending}>
                 Mark settled
               </Button>
             </View>
@@ -122,8 +138,13 @@ export function OwedForm({ item }: { item?: OwedItem }) {
             </View>
           </Row>
         ) : null}
-        {marked && (item!.status === 'settled' || item!.status === 'forgiven') ? (
-          <Button block onPress={() => closeAs(null)} disabled={pending}>
+        {marked && !payback && item!.status === 'settled' && short > 0 ? (
+          <Button block onPress={() => setPayback({ settle: false })} disabled={pending}>
+            Record money received
+          </Button>
+        ) : null}
+        {marked && !payback && (item!.status === 'settled' || item!.status === 'forgiven') ? (
+          <Button block variant={item!.status === 'settled' && short > 0 ? 'ghost' : undefined} onPress={() => closeAs(null)} disabled={pending}>
             Open again
           </Button>
         ) : null}
@@ -139,5 +160,90 @@ export function OwedForm({ item }: { item?: OwedItem }) {
         ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+/** How much came back and into which account. Defaults: what is still owed, into your cash. */
+function PaybackForm({
+  item,
+  accounts,
+  settle,
+  pending,
+  onCancel,
+  onSave,
+  onSettleWithoutMoney,
+}: {
+  item: OwedItem;
+  accounts: Account[];
+  settle: boolean;
+  pending: boolean;
+  onCancel: () => void;
+  onSave: (input: { amountMinor: number; accountId: string }) => void;
+  onSettleWithoutMoney?: () => void;
+}) {
+  const e = item.expense;
+  const short = owedShortMinor(item);
+  const [amount, setAmount] = useState(short ? String(short / 100) : '');
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const account = accounts.find((a) => a.id === picked) ?? accounts.find((a) => a.kind === 'cash') ?? accounts[0];
+  const [error, setError] = useState<string | null>(null);
+
+  function pickAccount() {
+    const options = [...accounts.map((a) => a.name), 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: 'Into account', options, cancelButtonIndex: accounts.length }, (i) => {
+      const a = accounts[i];
+      if (a) setPicked(a.id);
+    });
+  }
+
+  function save() {
+    const amountMinor = parseAmountToMinor(amount, e.currency);
+    if (!amountMinor) return setError('Enter how much came back');
+    if (!account) return setError('Pick the account it went into');
+    setError(null);
+    onSave({ amountMinor, accountId: account.id });
+  }
+
+  return (
+    <Panel>
+      <View style={{ gap: 12 }}>
+        <Text variant="bodyMedium">{settle ? 'Settle it: how much came back?' : 'Record money received'}</Text>
+        <Field label={`Amount (${e.currency})`}>
+          <Input value={amount} onChangeText={setAmount} keyboardType="decimal-pad" accessibilityLabel="How much came back" autoFocus />
+        </Field>
+        {short ? (
+          <Text variant="label" tone="muted">
+            {formatMoney(short, e.currency)} is still owed.{settle ? ' If less came back, the rest is marked settled.' : ''}
+          </Text>
+        ) : null}
+        <Field label="Into account">
+          <Button onPress={pickAccount} disabled={!accounts.length} accessibilityLabel="Into account">
+            {account ? account.name : 'Loading accounts…'}
+          </Button>
+        </Field>
+        {error ? (
+          <Text variant="label" tone="coral" accessibilityRole="alert">
+            {error}
+          </Text>
+        ) : null}
+        <Button variant="primary" block onPress={save} disabled={pending || !account}>
+          {pending ? 'Saving…' : `Add to ${account?.name ?? 'account'}`}
+        </Button>
+        <Row gap={8}>
+          <View style={{ flex: 1 }}>
+            <Button block variant="ghost" onPress={onCancel} disabled={pending}>
+              Cancel
+            </Button>
+          </View>
+          {onSettleWithoutMoney ? (
+            <View style={{ flex: 1 }}>
+              <Button block variant="ghost" onPress={onSettleWithoutMoney} disabled={pending}>
+                No money to record
+              </Button>
+            </View>
+          ) : null}
+        </Row>
+      </View>
+    </Panel>
   );
 }

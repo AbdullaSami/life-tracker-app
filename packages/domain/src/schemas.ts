@@ -294,6 +294,21 @@ export const owedInput = z.object({
 });
 /** Close it by hand (settled outside the app, or forgiven), or open it again (null). */
 export const owedClose = z.object({ closed: z.enum(E.owedClosures).nullable() });
+/**
+ * Money someone gave back for an expense they owe you for: recorded as income into an account, pointed at the
+ * expense, so balances move and it never counts as income. settle: also mark the rest settled (when less than
+ * what is still owed came back).
+ */
+export const owedPaybackInput = z.object({
+  amountMinor: positiveMinor,
+  accountId: id,
+  occurredAt: timestamp.optional(),
+  /** Who paid; defaults to who owes you. */
+  merchant: z.string().trim().max(120).optional(),
+  /** An income category that settles expenses; defaults to the first one. */
+  categoryId: id.optional(),
+  settle: z.boolean().default(false),
+});
 
 /** "Log cash expense" Shortcut: dictated amount and note. */
 export const quickExpenseInput = z.object({
@@ -1172,6 +1187,7 @@ export type OwedItem = z.infer<typeof owedItem>;
 export type OwedOverview = z.infer<typeof owedOverview>;
 export type OwedInput = z.input<typeof owedInput>;
 export type OwedClose = z.input<typeof owedClose>;
+export type OwedPaybackInput = z.input<typeof owedPaybackInput>;
 export type TransactionInput = z.input<typeof transactionInput>;
 export type TransactionPatch = z.input<typeof transactionPatch>;
 export type TransactionQuery = z.input<typeof transactionQuery>;

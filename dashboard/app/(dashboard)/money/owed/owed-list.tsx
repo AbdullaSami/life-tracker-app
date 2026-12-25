@@ -7,6 +7,7 @@ import {
   formatDayMonth,
   formatMoney,
   owedStatusLabel,
+  owedShortMinor,
   owedText,
   parseAmountToMinor,
   todayIn,
@@ -16,14 +17,15 @@ import {
   type Transaction,
 } from "@life/domain";
 import { Badge, Button, Drawer, Empty, Field, Input, Panel, ProgressBar, Section, Select, StatTile, type Tone } from "@/components/ui";
-import { closeOwedAction, removeOwedAction, setOwedAction } from "../actions";
+import type { AccountOption } from "@/lib/money/accounts";
+import { closeOwedAction, recordOwedPaybackAction, removeOwedAction, setOwedAction } from "../actions";
 
 type Editing = { open: false } | { open: true; item: OwedItem | null; key: number };
 
 const title = (e: Pick<Transaction, "merchant" | "note">) => e.merchant || e.note || "Expense";
 const statusTone: Record<NonNullable<OwedItem["status"]>, Tone> = { open: "coral", paid: "nile", settled: "nile", forgiven: "neutral" };
 
-export function OwedList({ overview, expenses, timezone, focus }: { overview: OwedOverview; expenses: Transaction[]; timezone: string; focus: OwedItem | null }) {
+export function OwedList({ overview, expenses, accounts, timezone, focus }: { overview: OwedOverview; expenses: Transaction[]; accounts: AccountOption[]; timezone: string; focus: OwedItem | null }) {
   const router = useRouter();
   const [editing, setEditing] = useState<Editing>(focus ? { open: true, item: focus, key: 1 } : { open: false });
   const open = (item: OwedItem | null) => setEditing((s) => ({ open: true, item, key: (s.open ? s.key : 0) + 1 }));
@@ -105,7 +107,7 @@ export function OwedList({ overview, expenses, timezone, focus }: { overview: Ow
       )}
 
       <Drawer open={editing.open} onClose={close} title={editing.open && editing.item?.owedBy ? "Owed to me" : "Someone owes me"}>
-        {editing.open && <OwedForm key={editing.key} item={editing.item} expenses={expenses} timezone={timezone} onDone={close} />}
+        {editing.open && <OwedForm key={editing.key} item={editing.item} expenses={expenses} accounts={accounts} timezone={timezone} onDone={close} />}
       </Drawer>
     </>
   );
@@ -135,7 +137,7 @@ function OwedCard({ item, day, onOpen }: { item: OwedItem; day: (iso: string) =>
   );
 }
 
-function OwedForm({ item, expenses, timezone, onDone }: { item: OwedItem | null; expenses: Transaction[]; timezone: string; onDone: () => void }) {
+function OwedForm({ item, expenses, accounts, timezone, onDone }: { item: OwedItem | null; expenses: Transaction[]; accounts: AccountOption[]; timezone: string; onDone: () => void }) {
   const [expenseId, setExpenseId] = useState(item?.expense.id ?? "");
   const expense = item?.expense ?? expenses.find((e) => e.id === expenseId);
   const [owedBy, setOwedBy] = useState(item?.owedBy ?? "");
@@ -143,6 +145,9 @@ function OwedForm({ item, expenses, timezone, onDone }: { item: OwedItem | null;
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const marked = !!item?.status;
+  // Recording money that came back: settle (Mark settled) also closes what's left, else only adds the money
+  const [payback, setPayback] = useState<{ settle: boolean } | null>(null);
+  const short = item ? owedShortMinor(item) : 0;
 
   function run(fn: () => Promise<{ ok: true } | { ok: false; error: string }>) {
     setError(null);
@@ -206,11 +211,22 @@ function OwedForm({ item, expenses, timezone, onDone }: { item: OwedItem | null;
           {error}
         </p>
       )}
-      {marked && (
+      {marked && payback && item && (
+        <PaybackForm
+          item={item}
+          accounts={accounts}
+          settle={payback.settle}
+          pending={pending}
+          onCancel={() => setPayback(null)}
+          onSave={(input) => run(() => recordOwedPaybackAction(item.expense.id, { ...input, settle: payback.settle }))}
+          onSettleWithoutMoney={payback.settle ? () => closeAs("settled") : undefined}
+        />
+      )}
+      {marked && !payback && (
         <div className="row">
           {item!.status === "open" ? (
             <>
-              <Button disabled={pending} onClick={() => closeAs("settled")}>
+              <Button disabled={pending} onClick={() => setPayback({ settle: true })}>
                 Mark settled
               </Button>
               <Button variant="ghost" disabled={pending} onClick={() => closeAs("forgiven")}>
@@ -218,9 +234,16 @@ function OwedForm({ item, expenses, timezone, onDone }: { item: OwedItem | null;
               </Button>
             </>
           ) : item!.status !== "paid" ? (
-            <Button disabled={pending} onClick={() => closeAs(null)}>
-              Open again
-            </Button>
+            <>
+              {item!.status === "settled" && short > 0 && (
+                <Button disabled={pending} onClick={() => setPayback({ settle: false })}>
+                  Record money received
+                </Button>
+              )}
+              <Button variant={item!.status === "settled" && short > 0 ? "ghost" : undefined} disabled={pending} onClick={() => closeAs(null)}>
+                Open again
+              </Button>
+            </>
           ) : null}
         </div>
       )}
@@ -237,5 +260,79 @@ function OwedForm({ item, expenses, timezone, onDone }: { item: OwedItem | null;
         </Button>
       </div>
     </form>
+  );
+}
+
+/** How much came back and into which account. Defaults: what is still owed, into your cash. */
+function PaybackForm({
+  item,
+  accounts,
+  settle,
+  pending,
+  onCancel,
+  onSave,
+  onSettleWithoutMoney,
+}: {
+  item: OwedItem;
+  accounts: AccountOption[];
+  settle: boolean;
+  pending: boolean;
+  onCancel: () => void;
+  onSave: (input: { amountMinor: number; accountId: string }) => void;
+  onSettleWithoutMoney?: () => void;
+}) {
+  const e = item.expense;
+  const short = owedShortMinor(item);
+  const [amount, setAmount] = useState(short ? String(short / 100) : "");
+  const [accountId, setAccountId] = useState((accounts.find((a) => a.kind === "cash") ?? accounts[0])?.id ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const account = accounts.find((a) => a.id === accountId);
+
+  function save() {
+    const amountMinor = parseAmountToMinor(amount, e.currency);
+    if (!amountMinor) return setError("Enter how much came back");
+    if (!accountId) return setError("Pick the account it went into");
+    setError(null);
+    onSave({ amountMinor, accountId });
+  }
+
+  return (
+    <div className="panel panel--padded stack stack-12">
+      <span className="t-body-m">{settle ? "Settle it: how much came back?" : "Record money received"}</span>
+      <Field label={`Amount (${e.currency})`} hint={short ? `${formatMoney(short, e.currency)} is still owed.${settle ? " If less came back, the rest is marked settled." : ""}` : undefined}>
+        {(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(ev) => setAmount(ev.target.value)} autoFocus />}
+      </Field>
+      <Field label="Into account">
+        {(id) => (
+          <Select id={id} value={accountId} onChange={(ev) => setAccountId(ev.target.value)} required>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.label}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="row-between">
+        <div className="row">
+          <Button variant="ghost" disabled={pending} onClick={onCancel}>
+            Cancel
+          </Button>
+          {onSettleWithoutMoney && (
+            <Button variant="ghost" disabled={pending} onClick={onSettleWithoutMoney}>
+              Settled, no money to record
+            </Button>
+          )}
+        </div>
+        <Button variant="primary" disabled={pending} onClick={save}>
+          {pending ? "Saving…" : `Add to ${account?.name ?? "account"}`}
+        </Button>
+      </div>
+    </div>
   );
 }

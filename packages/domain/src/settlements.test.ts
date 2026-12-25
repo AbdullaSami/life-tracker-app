@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expenseLabel, owedState, owedText, paidBackText } from "./settlements";
+import { expenseLabel, owedShortMinor, owedState, owedText, paidBackText } from "./settlements";
 
 describe("settlements", () => {
   it("labels an expense with its title, amount and day", () => {
@@ -34,5 +34,14 @@ describe("money owed to you", () => {
     expect(owedText({ ...base, paidBackMinor: 42_500, remainingMinor: 0, status: "forgiven" })).toBe("Forgiven · 425 of 637.50 came back");
     expect(owedText({ ...base, paidBackMinor: 0, remainingMinor: 0, status: "settled" })).toBe("Settled · 637.50");
     expect(owedText({ currency: "EGP", owedMinor: null, paidBackMinor: 20_000, remainingMinor: 0, status: null })).toBe("200 came back · how much is owed not set");
+  });
+});
+
+describe("owedShortMinor", () => {
+  it("is what hasn't come back yet, whatever the mark says", () => {
+    expect(owedShortMinor({ owedMinor: 33_000, paidBackMinor: 0 })).toBe(33_000);
+    expect(owedShortMinor({ owedMinor: 33_000, paidBackMinor: 10_000 })).toBe(23_000);
+    expect(owedShortMinor({ owedMinor: 33_000, paidBackMinor: 40_000 })).toBe(0);
+    expect(owedShortMinor({ owedMinor: null, paidBackMinor: 5_000 })).toBe(0);
   });
 });

@@ -1,13 +1,14 @@
 import "server-only";
 import { and, asc, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
-import { BASE_CURRENCY, owedState, schemas as S, type OwedClose, type OwedInput, type OwedItem, type OwedOverview, type Transaction } from "@life/domain";
+import { BASE_CURRENCY, owedShortMinor, owedState, schemas as S, type ChangeSource, type OwedClose, type OwedInput, type OwedItem, type OwedOverview, type OwedPaybackInput, type Transaction } from "@life/domain";
 import { getDb, schema } from "@/db";
 import { badRequest, notFound } from "@/lib/api";
-import { withSettlements } from "./transactions";
+import { createTransaction, withSettlements } from "./transactions";
 
 /**
  * Owed to me: expenses you paid for someone else, what came back (incomes that settle the expense) and what is
- * still owed. Marking an expense never changes the expense or its pay-backs.
+ * still owed. Marking an expense never changes the expense or its pay-backs; recording money that came back
+ * (recordOwedPayback) adds one such income.
  */
 
 const t = schema.transactions;
@@ -136,4 +137,54 @@ export async function removeOwed(expenseId: string): Promise<{ ok: true }> {
   const db = await getDb();
   await db.delete(o).where(eq(o.expenseId, expenseId));
   return { ok: true };
+}
+
+/** The income category money that comes back goes in: the one asked for (it must settle expenses), else the first. */
+async function settlingCategory(categoryId: string | undefined): Promise<string> {
+  const db = await getDb();
+  const c = schema.categories;
+  const [row] = await db
+    .select({ id: c.id })
+    .from(c)
+    .where(categoryId ? and(eq(c.id, categoryId), eq(c.settlesExpenses, true)) : and(eq(c.kind, "income"), eq(c.settlesExpenses, true)))
+    .orderBy(asc(c.sortOrder), asc(c.name))
+    .limit(1);
+  if (!row) throw badRequest(categoryId ? "That category doesn't settle expenses" : "Add an income category that settles expenses first (Money > Budgets)");
+  return row.id;
+}
+
+/**
+ * Someone gave back (part of) what they owe: record it as income into an account, pointed at the expense, so the
+ * account's balance goes up and it is never counted as income. settle: the rest won't come, mark it settled.
+ * Once what came back covers what is owed, a settled mark is dropped so it shows as paid back.
+ */
+export async function recordOwedPayback(expenseId: string, input: OwedPaybackInput, by: ChangeSource = "system"): Promise<OwedItem> {
+  const data = S.owedPaybackInput.parse(input);
+  const expense = await expenseRow(expenseId);
+  const db = await getDb();
+  const [mark] = await db.select().from(o).where(eq(o.expenseId, expenseId));
+  if (!mark) throw badRequest("Say who owes you for this expense first");
+  if (mark.closed === "forgiven") throw badRequest("Open it again before recording money for it");
+  const categoryId = await settlingCategory(data.categoryId);
+  await createTransaction(
+    {
+      accountId: data.accountId,
+      direction: "in",
+      amountMinor: data.amountMinor,
+      categoryId,
+      settlesTransactionId: expense.id,
+      merchant: data.merchant || mark.owedBy,
+      occurredAt: data.occurredAt,
+    },
+    "manual",
+    { by },
+  );
+  const item = await getOwed(expenseId);
+  const covered = owedShortMinor(item) === 0;
+  const closed = covered ? null : data.settle ? "settled" : mark.closed;
+  if (closed !== mark.closed) {
+    await db.update(o).set({ closed, closedAt: closed ? new Date() : null, updatedAt: new Date() }).where(eq(o.expenseId, expenseId));
+    return getOwed(expenseId);
+  }
+  return item;
 }

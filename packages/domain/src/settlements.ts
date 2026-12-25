@@ -54,3 +54,12 @@ export function owedText(o: { owedMinor: number | null; paidBackMinor: number; r
   const left = o.owedMinor - paid;
   return left > 0 && paid > 0 ? `${owedStatusLabel[o.status]} · ${f(paid)} of ${f(o.owedMinor)} came back` : `${owedStatusLabel[o.status]} · ${f(o.owedMinor)}`;
 }
+
+/**
+ * What still came back short of what is owed, ignoring a settled or forgiven mark: the default amount when you
+ * record money someone gave back. 0 when not marked or already covered.
+ */
+export function owedShortMinor(o: { owedMinor: number | null; paidBackMinor: number }): number {
+  if (o.owedMinor == null) return 0;
+  return Math.max(0, o.owedMinor - Math.max(0, o.paidBackMinor || 0));
+}

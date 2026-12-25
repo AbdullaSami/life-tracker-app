@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { owedShortMinor } from "@life/domain";
 import { schema } from "@/db";
 import { freshDb } from "@/test/db";
 import {
@@ -7,11 +8,13 @@ import {
   createCategory,
   createTransaction,
   deleteTransaction,
+  getAccount,
   getOwed,
   getTransaction,
   listOwed,
   listTransactionHistory,
   moneySummary,
+  recordOwedPayback,
   removeOwed,
   setOwed,
   undoTransactionChange,
@@ -123,5 +126,67 @@ describe("owed to me", () => {
     const m = await moneySummary("2026-12-01");
     // Every expense counts in Spent once (the cinema was deleted and restored), whether or not someone owes you for it
     expect(m.spentMinor).toBe(85_000 + 31_500 + 30_000 + 5_000 + 40_000 + 60_000);
+  });
+});
+
+describe("money that comes back for what is owed", () => {
+  let cash: string;
+  beforeAll(async () => {
+    cash = (await createAccount({ name: "Cash", kind: "cash" })).id;
+  });
+  const balance = async () => (await getAccount(cash)).balanceMinor;
+  const cashExpense = (amountMinor: number, day: number, merchant: string) =>
+    createTransaction({ accountId: cash, direction: "out", amountMinor, categoryId: eating, merchant, occurredAt: at(day) });
+
+  it("Mark settled with the full amount adds it to the account and shows it as paid back, not as income", async () => {
+    const dinner = await cashExpense(24_000, 25, "Eating out");
+    await setOwed(dinner.id, { owedBy: "Omar", amountMinor: 12_000 });
+    const incomeBefore = (await moneySummary("2026-12-01")).incomeMinor;
+    const before = await balance();
+
+    const item = await recordOwedPayback(dinner.id, { amountMinor: 12_000, accountId: cash, settle: true }, "dashboard");
+    expect(item).toMatchObject({ status: "paid", paidBackMinor: 12_000, remainingMinor: 0, closedAt: null });
+    expect(item.paybacks).toHaveLength(1);
+    expect(item.paybacks[0]).toMatchObject({ merchant: "Omar", amountMinor: 12_000 });
+
+    expect(await balance()).toBe(before + 12_000);
+    expect((await moneySummary("2026-12-01")).incomeMinor).toBe(incomeBefore);
+    // The expense itself is untouched
+    expect((await getTransaction(dinner.id)).amountMinor).toBe(24_000);
+  });
+
+  it("Mark settled with less than owed records what came and settles the rest", async () => {
+    const taxi = await cashExpense(18_000, 25, "Taxi");
+    await setOwed(taxi.id, { owedBy: "Sara", amountMinor: 9_000 });
+    const before = await balance();
+    const item = await recordOwedPayback(taxi.id, { amountMinor: 5_000, accountId: cash, settle: true });
+    expect(item).toMatchObject({ status: "settled", paidBackMinor: 5_000, remainingMinor: 0 });
+    expect(item.closedAt).not.toBeNull();
+    expect(await balance()).toBe(before + 5_000);
+  });
+
+  it("records money later for an item already settled with nothing recorded, and then shows it as paid back", async () => {
+    const lunch = await cashExpense(33_000, 25, "Eating out");
+    await setOwed(lunch.id, { owedBy: "Ahmed", amountMinor: 9_000 });
+    await closeOwed(lunch.id, { closed: "settled" }); // the old Mark settled: no money
+    expect(owedShortMinor(await getOwed(lunch.id))).toBe(9_000);
+
+    const before = await balance();
+    const part = await recordOwedPayback(lunch.id, { amountMinor: 4_000, accountId: cash });
+    expect(part).toMatchObject({ status: "settled", paidBackMinor: 4_000 }); // still settled, the rest isn't coming
+    const all = await recordOwedPayback(lunch.id, { amountMinor: 5_000, accountId: cash });
+    expect(all).toMatchObject({ status: "paid", paidBackMinor: 9_000, closedAt: null });
+    expect(await balance()).toBe(before + 9_000);
+  });
+
+  it("refuses what was never marked or was forgiven, and needs a category that settles expenses", async () => {
+    const coffee = await cashExpense(6_000, 25, "Coffee");
+    await expect(recordOwedPayback(coffee.id, { amountMinor: 1_000, accountId: cash })).rejects.toThrow(/who owes you/);
+    await setOwed(coffee.id, { owedBy: "Mona", amountMinor: 3_000 });
+    await closeOwed(coffee.id, { closed: "forgiven" });
+    await expect(recordOwedPayback(coffee.id, { amountMinor: 1_000, accountId: cash })).rejects.toThrow(/Open it again/);
+    await closeOwed(coffee.id, { closed: null });
+    await expect(recordOwedPayback(coffee.id, { amountMinor: 1_000, accountId: cash, categoryId: eating })).rejects.toThrow(/doesn't settle/);
+    await expect(recordOwedPayback(coffee.id, { amountMinor: 0, accountId: cash })).rejects.toThrow();
   });
 });

@@ -14,8 +14,8 @@ import {
   undoTransactionChange,
   updateTransaction,
 } from "@/lib/money";
-import type { CategoryInput, CategoryPatch, OwedClosure, OwedInput, SavingsGoalInput, SavingsGoalPatch } from "@life/domain";
-import { closeOwed, createCategory, createSavingsGoal, deleteCategory, deleteSavingsGoal, removeOwed, setBudget, setOwed, updateCategory, updateSavingsGoal } from "@/lib/money";
+import type { CategoryInput, CategoryPatch, OwedClosure, OwedInput, OwedPaybackInput, SavingsGoalInput, SavingsGoalPatch } from "@life/domain";
+import { closeOwed, createCategory, createSavingsGoal, deleteCategory, deleteSavingsGoal, recordOwedPayback, removeOwed, setBudget, setOwed, updateCategory, updateSavingsGoal } from "@/lib/money";
 import { updateSettings } from "@/lib/settings";
 
 export async function saveTransactionAction(id: string | null, input: TransactionInput & TransactionPatch) {
@@ -88,6 +88,10 @@ export async function setOwedAction(expenseId: string, input: OwedInput) {
 
 export async function closeOwedAction(expenseId: string, closed: OwedClosure | null) {
   return runAction(() => closeOwed(expenseId, { closed }));
+}
+
+export async function recordOwedPaybackAction(expenseId: string, input: OwedPaybackInput) {
+  return runAction(() => recordOwedPayback(expenseId, input, "dashboard"));
 }
 
 export async function removeOwedAction(expenseId: string) {
