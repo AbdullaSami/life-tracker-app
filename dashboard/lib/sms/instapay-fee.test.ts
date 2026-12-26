@@ -4,8 +4,9 @@ import { CIB_RULES } from "@life/sms-parser";
 import { getDb, schema } from "@/db";
 import { freshDb } from "@/test/db";
 import { createBank } from "@/lib/banks";
-import { backfillInstapayFees, createAccount, getAccount, INSTAPAY_FEE_MERCHANT, listTransactions, moneySummary } from "@/lib/money";
-import { ingestSms, resolveReview } from "./pipeline";
+import { ATM_FEE_MERCHANT, instapayCashNote } from "@life/domain";
+import { backfillInstapayFees, createAccount, deleteTransaction, getAccount, getTransaction, INSTAPAY_FEE_MERCHANT, listTransactions, moneySummary, updateTransaction } from "@/lib/money";
+import { ingestSms, listReviewInbox, resolveReview } from "./pipeline";
 import { createRule } from "./rules";
 
 vi.useFakeTimers({ toFake: ["Date"] });
@@ -83,5 +84,77 @@ describe("InstaPay fees", () => {
     expect(await backfillInstapayFees()).toEqual({ checked: 5, added: 0 });
     const all = await listTransactions({ q: INSTAPAY_FEE_MERCHANT, limit: 50 });
     expect(all.items).toHaveLength(5);
+  });
+});
+
+describe("InstaPay: got cash for it", () => {
+  let cash: string;
+  const receivedFrom = (amount: string, ref: string) => received.replace("600.00", amount).replace("45657427", ref);
+
+  async function feeRows(smsId: string) {
+    const db = await getDb();
+    const t = schema.transactions;
+    return db.select().from(t).where(eq(t.smsMessageId, smsId));
+  }
+
+  beforeAll(async () => {
+    cash = (await createAccount({ name: "Cash", kind: "cash", openingBalanceMinor: 100_000 })).id;
+  });
+
+  it("turns money you sent into a transfer to Cash: the InstaPay fee stays on the bank account, never an ATM fee", async () => {
+    const r = await ingestSms({ sender: "CIB", body: sent("165.00", "g1") });
+    const tx = await getTransaction(r.transactionId!);
+    expect(tx.instapay).toBe(true);
+    const cashBefore = (await getAccount(cash)).balanceMinor;
+    // Even if an ATM fee is asked for, a cash handover by InstaPay has none
+    const moved = await updateTransaction(tx.id, { direction: "transfer", transferAccountId: cash, categoryId: null, merchant: null, note: instapayCashNote("Ali"), atmFee: true });
+    expect(moved).toMatchObject({ accountId: account, transferAccountId: cash, note: "Cash via InstaPay, Ali", atmFee: null, instapay: true });
+    const rows = await feeRows(r.id);
+    expect(rows.filter((x) => x.merchant === ATM_FEE_MERCHANT)).toHaveLength(0);
+    const fees = rows.filter((x) => x.merchant === INSTAPAY_FEE_MERCHANT);
+    expect(fees).toHaveLength(1);
+    expect(fees[0]).toMatchObject({ accountId: account, amountMinor: 50 });
+    expect((await getAccount(cash)).balanceMinor).toBe(cashBefore + 16_500);
+    // The daily job keeps it as it is
+    await backfillInstapayFees();
+    expect((await feeRows(r.id)).filter((x) => x.merchant === INSTAPAY_FEE_MERCHANT)).toHaveLength(1);
+  });
+
+  it("never puts a fee on Cash for money you received and turned into a transfer from Cash", async () => {
+    const r = await ingestSms({ sender: "CIB", body: receivedFrom("165.00", "h2") });
+    expect(r.status).toBe("parsed");
+    expect((await getTransaction(r.transactionId!)).instapay).toBeUndefined();
+    await updateTransaction(r.transactionId!, { direction: "transfer", accountId: cash, transferAccountId: account, categoryId: null, merchant: null });
+    await backfillInstapayFees();
+    expect((await feeRows(r.id)).filter((x) => x.merchant === INSTAPAY_FEE_MERCHANT)).toHaveLength(0);
+  });
+
+  it("never puts a fee on Cash when a transfer you sent is recorded from Cash", async () => {
+    const r = await ingestSms({ sender: "CIB", body: sent("200.00", "i3") });
+    const db = await getDb();
+    await db.delete(schema.transactions).where(and(eq(schema.transactions.smsMessageId, r.id), eq(schema.transactions.merchant, INSTAPAY_FEE_MERCHANT)));
+    await updateTransaction(r.transactionId!, { direction: "transfer", accountId: cash, transferAccountId: account, categoryId: null, merchant: null });
+    await backfillInstapayFees();
+    expect((await feeRows(r.id)).filter((x) => x.merchant === INSTAPAY_FEE_MERCHANT)).toHaveLength(0);
+  });
+
+  it("does not bring back a fee you deleted", async () => {
+    const r = await ingestSms({ sender: "CIB", body: sent("300.00", "j4") });
+    const [fee] = (await feeRows(r.id)).filter((x) => x.merchant === INSTAPAY_FEE_MERCHANT);
+    await deleteTransaction(fee!.id, "dashboard");
+    await backfillInstapayFees();
+    expect((await feeRows(r.id)).filter((x) => x.merchant === INSTAPAY_FEE_MERCHANT)).toHaveLength(0);
+  });
+
+  it("marks an InstaPay message you sent in the review inbox, and confirming it as cash keeps the fee on the bank", async () => {
+    const body = sent("400.00", "k5").replace("6492", "8888");
+    const r = await ingestSms({ sender: "CIB", body });
+    expect(r.status).toBe("needs_review");
+    const inbox = await listReviewInbox();
+    expect(inbox.items.find((m) => m.id === r.id)!.instapay).toBe(true);
+    await resolveReview(r.id, { action: "confirm", transaction: { accountId: account, direction: "transfer", transferAccountId: cash, amountMinor: 40_000, currency: "EGP", note: instapayCashNote(), atmFee: false } });
+    const rows = await feeRows(r.id);
+    expect(rows.find((x) => x.merchant === INSTAPAY_FEE_MERCHANT)).toMatchObject({ accountId: account, amountMinor: 50 });
+    expect(rows.filter((x) => x.merchant === ATM_FEE_MERCHANT)).toHaveLength(0);
   });
 });

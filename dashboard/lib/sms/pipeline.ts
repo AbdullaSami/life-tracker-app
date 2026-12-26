@@ -18,7 +18,7 @@ import type { SmsSuggestion } from "@/db/schema";
 import { badRequest, notFound } from "@/lib/api";
 import { sha256 } from "@/lib/crypto";
 import { bankForSender, listBanks } from "@/lib/banks";
-import { anchorBalance, budgetAlertsFor, createTransaction, guessCategory, listAccounts, recordInstapayFeeSafely } from "@/lib/money";
+import { anchorBalance, budgetAlertsFor, createTransaction, guessCategory, isInstapaySent, listAccounts, recordInstapayFeeSafely } from "@/lib/money";
 import { sendPush } from "@/lib/push";
 import { matchTransactionSafely } from "@/lib/subscriptions";
 
@@ -176,7 +176,7 @@ async function apply(row: Pick<SmsRow, "id" | "receivedAt" | "body">, bankId: st
   // The message states the bank's balance after the withdrawal: trust it over our running total.
   if (outcome.anchorBalanceMinor !== undefined) await anchorBalance(outcome.tx.accountId, outcome.anchorBalanceMinor);
   // InstaPay messages do not state the fee: record it so the balance matches the bank.
-  await recordInstapayFeeSafely(tx, row.body);
+  await recordInstapayFeeSafely(tx, row.body, outcome.suggestion.direction);
   await matchTransactionSafely(tx);
   await budgetAlertsFor(tx);
   await db.update(sms).set({ status: "parsed", suggestion: outcome.suggestion, bankId, ruleId: outcome.ruleId, transactionId: tx.id }).where(eq(sms.id, row.id));
@@ -255,6 +255,7 @@ async function toApi(rows: SmsRow[]): Promise<SmsMessage[]> {
       transactionId: r.transactionId,
       suggestion: s ? { ...(s as SmsMessage["suggestion"] & object), currency: s.currency, balanceMatches } : null,
       bankName: r.bankId ? (bankName.get(r.bankId) ?? null) : null,
+      instapay: isInstapaySent(r.body, s?.direction),
     };
   });
 }
@@ -298,7 +299,7 @@ export async function resolveReview(id: string, action: ReviewAction): Promise<S
   if (!input.accountId) throw badRequest("Pick the account first");
   if (!input.amountMinor) throw badRequest("Enter the amount first");
   const tx = await createTransaction({ ...input, occurredAt: input.occurredAt ?? row.receivedAt.toISOString() }, "sms", { smsMessageId: id, by: "review" });
-  await recordInstapayFeeSafely(tx, row.body);
+  await recordInstapayFeeSafely(tx, row.body, s.direction);
   await matchTransactionSafely(tx);
   await budgetAlertsFor(tx);
   const [updated] = await db.update(sms).set({ status: "confirmed", transactionId: tx.id }).where(eq(sms.id, id)).returning();

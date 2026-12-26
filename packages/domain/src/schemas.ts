@@ -166,6 +166,8 @@ export const transaction = z.object({
   atmFee: z.object({ id, amountMinor: positiveMinor, currency }).nullable(),
   /** A balance adjustment from a cash check: moves the balance only, never income, spending or saved. */
   isAdjustment: z.boolean(),
+  /** Saved from a bank message about an InstaPay transfer you sent (you can mark that you got cash for it). */
+  instapay: z.boolean().optional(),
 });
 export const transactionInput = z
   .object({
@@ -531,6 +533,8 @@ export const smsMessage = z.object({
     })
     .nullable(),
   bankName: z.string().nullable(),
+  /** The message is about an InstaPay transfer you sent (you can confirm it as cash you got for it). */
+  instapay: z.boolean().optional(),
 });
 export const smsIngestResult = z.object({
   id,

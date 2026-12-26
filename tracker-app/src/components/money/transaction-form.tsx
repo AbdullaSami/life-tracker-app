@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 're
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import { DateTimePicker } from '@/components/ui/date-picker';
 import { router } from 'expo-router';
-import { canHaveAtmFee, DUPLICATE_WINDOW_HOURS, expenseLabel, formatMoney, parseAmountToMinor, savingsDirection, snapshotLine, type Direction, type SmsMessage, type Transaction } from '@life/domain';
+import { canGetCashForInstapay, canHaveAtmFee, DUPLICATE_WINDOW_HOURS, instapayCashNote, expenseLabel, formatMoney, parseAmountToMinor, savingsDirection, snapshotLine, type Direction, type SmsMessage, type Transaction } from '@life/domain';
 import { Button, Chips, Field, Icon, Panel, Row, Segmented, Switch, Text } from '@/components/ui';
 import {
   accountLabel,
@@ -95,14 +95,19 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
 
   // A bank message about an ATM withdrawal: the money moved to your cash account, it was not spent.
   const cashAccount = active.find((a) => a.kind === 'cash');
-  const canMarkWithdrawal = direction === 'out' && !!cashAccount && !!account && account.kind !== 'cash' && (!!review || tx?.source === 'sms');
+  // You sent someone money by InstaPay and they gave you the same amount in cash
+  const instapay = !!(tx?.instapay || review?.instapay);
+  const cashAccounts = active.filter((a) => a.kind === 'cash' && !a.archived && (!account || a.currency === account.currency));
+  const canGetCash = !cashMove && canGetCashForInstapay(instapay, direction, account, cashAccounts.length > 0);
+  const canMarkWithdrawal = !canGetCash && direction === 'out' && !!cashAccount && !!account && account.kind !== 'cash' && (!!review || tx?.source === 'sms');
 
   // Money moving into or out of a savings account: you choose whether it counts toward what you saved.
   const [fromAcc, toAcc] = cashMove ? (cashMove === 'deposit' ? [cashAccount, bank] : [bank, cashAccount]) : [account, toAccount];
   const savingsMove = savingsDirection(direction, fromAcc, toAcc);
   // Cash out of a bank account at another bank's ATM: the bank keeps a 5 EGP fee, saved with the withdrawal
   const [atmFee, setAtmFee] = useState(tx ? !!tx.atmFee : !!s0?.atmFee);
-  const withdrawalFee = canHaveAtmFee(direction, fromAcc?.currency ?? '', fromAcc, toAcc);
+  // No ATM fee for cash you got for an InstaPay transfer: no ATM was used
+  const withdrawalFee = !instapay && canHaveAtmFee(direction, fromAcc?.currency ?? '', fromAcc, toAcc);
 
   function pickProject() {
     const options = ['No project', ...projects.map((p) => p.name), 'Cancel'];
@@ -137,15 +142,18 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
     });
   }
 
-  /** `notDuplicateOf`: you were warned these look like the same money and chose Save anyway. */
-  async function save(asWithdrawal = false, notDuplicateOf?: string[]) {
+  /**
+   * `asWithdrawal`: the money went to your cash account. `gotCash`: the cash account someone who got your
+   * InstaPay transfer gave you the cash into. `notDuplicateOf`: you were warned these look like the same money and chose Save anyway.
+   */
+  async function save(asWithdrawal = false, notDuplicateOf?: string[], gotCash?: (typeof active)[number]) {
     if (checking) return;
     const amountMinor = parseAmountToMinor(amount);
     if (!amountMinor) return Alert.alert('Enter an amount', 'For example 65 or 1,250.50');
     if (!account) return Alert.alert('Add an account first', 'Add one on the dashboard under Banks and accounts.');
     const dir: Direction = asWithdrawal || cashMove ? 'transfer' : direction;
     let from = account;
-    let to = asWithdrawal ? cashAccount : toAccount;
+    let to = gotCash ?? (asWithdrawal ? cashAccount : toAccount);
     if (cashMove) {
       // Deposit: cash goes into the bank account. Withdraw: cash comes out of it.
       if (!cashAccount) return Alert.alert('Add a cash account first');
@@ -160,12 +168,12 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
       categoryId: dir === 'transfer' ? null : categoryId,
       occurredAt: when.toISOString(),
       merchant: dir === 'transfer' ? null : merchant.trim() || null,
-      note: note.trim() || (asWithdrawal || cashMove === 'withdraw' ? 'Cash withdrawal' : cashMove === 'deposit' ? 'Cash deposit' : null) || null,
+      note: note.trim() || (gotCash ? instapayCashNote(merchant) : asWithdrawal || cashMove === 'withdraw' ? 'Cash withdrawal' : cashMove === 'deposit' ? 'Cash deposit' : null) || null,
       projectId: dir === 'transfer' ? null : projectId,
       collectionId: dir === 'in' ? collectionId : null,
       countsAsSavings,
       settlesTransactionId: dir === 'in' && settles ? settlesId : null,
-      atmFee: withdrawalFee && !asWithdrawal ? atmFee : undefined,
+      atmFee: gotCash ? false : withdrawalFee && !asWithdrawal ? atmFee : undefined,
     };
     // Look for the same money already recorded: when adding, confirming a bank message, or when an edit
     // changes the amount, accounts, type or date. Offline, the check says nothing and the save goes ahead.
@@ -195,7 +203,7 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
           `Same amount, same account and way, within ${DUPLICATE_WINDOW_HOURS} hours:\n\n${hits.map((h) => `• ${snapshotLine(h, lookups)}${h.source === 'sms' ? ' (bank message)' : ''}`).join('\n')}\n\nA bank message and an entry by hand for the same withdrawal count twice.`,
           [
             { text: "Don't save", style: 'cancel' },
-            { text: 'Save anyway', style: 'destructive', onPress: () => void save(asWithdrawal, hits.map((h) => h.id)) },
+            { text: 'Save anyway', style: 'destructive', onPress: () => void save(asWithdrawal, hits.map((h) => h.id), gotCash) },
           ],
         );
         return;
@@ -208,6 +216,18 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
     else create.mutate(final, { onError });
     // Close right away: offline, the save is queued and sent when you are back online.
     router.back();
+  }
+
+  /** "Got cash for it": straight to your cash account, or the one you pick when you have several. */
+  function gotCashForIt() {
+    if (cashAccounts.length === 1) return void save(true, undefined, cashAccounts[0]);
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: 'Cash went to', options: [...cashAccounts.map((a) => accountLabel(a, banks)), 'Cancel'], cancelButtonIndex: cashAccounts.length },
+      (i) => {
+        const a = cashAccounts[i];
+        if (a) void save(true, undefined, a);
+      },
+    );
   }
 
   function confirmDelete() {
@@ -360,6 +380,16 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
           <Button block onPress={() => void save(true)} disabled={checking}>
             Mark as cash withdrawal
           </Button>
+        ) : null}
+        {canGetCash ? (
+          <>
+            <Button block onPress={gotCashForIt} disabled={checking}>
+              Got cash for it
+            </Button>
+            <Text variant="label" tone="muted">
+              They gave you the same amount in cash: it moves to your cash account, the InstaPay fee stays on the bank account.
+            </Text>
+          </>
         ) : null}
         {tx ? (
           <Button variant="danger" block onPress={confirmDelete}>

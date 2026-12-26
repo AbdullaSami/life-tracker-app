@@ -9,6 +9,7 @@ export * from "./context";
 export * from "./category-guess";
 export * from "./budget-alerts";
 export * from "./fees";
+export * from "./instapay";
 export * from "./history";
 export * from "./duplicates";
 export * from "./owed";

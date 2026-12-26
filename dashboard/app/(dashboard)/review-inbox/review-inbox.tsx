@@ -4,7 +4,9 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  canGetCashForInstapay,
   canHaveAtmFee,
+  instapayCashNote,
   currencies,
   formatDayTime,
   formatMoney,
@@ -86,30 +88,38 @@ function ReviewForm({ message, accounts, categories, timezone }: { message: SmsM
   const savingsMove = savingsDirection(direction, accounts.find((a) => a.id === accountId), accounts.find((a) => a.id === toAccountId));
   // A withdrawal at another bank's ATM (read from the message): its 5 EGP fee is saved with it
   const [atmFee, setAtmFee] = useState(!!s.atmFee);
-  const withdrawalFee = canHaveAtmFee(direction, currency, accounts.find((a) => a.id === accountId), accounts.find((a) => a.id === toAccountId));
+  const withdrawalFee = !message.instapay && canHaveAtmFee(direction, currency, accounts.find((a) => a.id === accountId), accounts.find((a) => a.id === toAccountId));
+  // An InstaPay transfer you sent to someone who gave you the same amount in cash
+  const cashAccounts = accounts.filter((a) => a.kind === "cash" && !a.archived && a.currency === currency);
+  const [gotCashTo, setGotCashTo] = useState(cashAccounts[0]?.id ?? "");
+  const canGetCash = canGetCashForInstapay(message.instapay, direction, accounts.find((a) => a.id === accountId), cashAccounts.length > 0);
   const cats = categories.filter((c) => !c.archived && c.kind === (direction === "in" ? "income" : "expense"));
 
-  function confirm() {
+  /** `gotCash`: you got the amount in cash for it, so it is a transfer from the bank account to your cash. */
+  function confirm(gotCash = false) {
     const amountMinor = parseAmountToMinor(amount);
     if (!amountMinor) return setError("Enter the amount");
     if (!accountId) return setError("Pick the account");
-    if (direction === "transfer" && !toAccountId) return setError("Pick the account the money went to");
+    const dir: Direction = gotCash ? "transfer" : direction;
+    const to = gotCash ? gotCashTo : toAccountId;
+    if (dir === "transfer" && !to) return setError("Pick the account the money went to");
     setError(null);
     setDups(null);
     const transaction: TransactionInput = {
       accountId,
-      direction,
+      direction: dir,
       amountMinor,
       currency: currency as (typeof currencies)[number],
-      merchant: merchant || null,
-      categoryId: direction === "transfer" ? null : categoryId || null,
-      transferAccountId: direction === "transfer" ? toAccountId : null,
+      merchant: gotCash ? null : merchant || null,
+      categoryId: dir === "transfer" ? null : categoryId || null,
+      transferAccountId: dir === "transfer" ? to : null,
       occurredAt: message.receivedAt,
       countsAsSavings,
-      atmFee: withdrawalFee ? atmFee : false,
+      ...(gotCash ? { note: instapayCashNote(merchant) } : {}),
+      atmFee: !gotCash && withdrawalFee ? atmFee : false,
     };
     start(async () => {
-      const check = await checkDuplicatesAction({ ...transaction, direction });
+      const check = await checkDuplicatesAction({ ...transaction, direction: dir });
       if (check.ok && check.data.length) return setDups({ items: check.data, transaction });
       await save(transaction);
     });
@@ -219,6 +229,19 @@ function ReviewForm({ message, accounts, categories, timezone }: { message: SmsM
         </div>
         {withdrawalFee && <AtmFeeSwitch checked={atmFee} onChange={setAtmFee} />}
         {savingsMove && <SavingsSwitch move={savingsMove} checked={countsAsSavings} onChange={setCountsAsSavings} />}
+        {canGetCash && cashAccounts.length > 1 && (
+          <Field label="If you got cash for it, it went to">
+            {(id) => (
+              <Select id={id} value={gotCashTo} onChange={(e) => setGotCashTo(e.target.value)}>
+                {cashAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
         <p className="t-label muted">
           {s.from === "rule" ? "Filled in from the rule that matched." : "Best guess from the message text. Nothing is saved until you confirm."}
           {s.balanceMinor && s.balanceMatches !== undefined
@@ -241,6 +264,11 @@ function ReviewForm({ message, accounts, categories, timezone }: { message: SmsM
           <Button type="submit" variant="primary" disabled={pending}>
             Confirm and save
           </Button>
+          {canGetCash && (
+            <Button onClick={() => confirm(true)} disabled={pending || !gotCashTo} title="They gave you the same amount in cash: it moves to your cash account, the InstaPay fee stays on the bank account">
+              Got cash for it
+            </Button>
+          )}
           <Button href={ruleHref}>Create a rule from this message</Button>
           <Button variant="danger" className="btn--ghost" onClick={ignore} disabled={pending}>
             Ignore

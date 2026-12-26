@@ -8,7 +8,9 @@ import {
   type ReactNode,
 } from "react";
 import {
+  canGetCashForInstapay,
   canHaveAtmFee,
+  instapayCashNote,
   expenseLabel,
   formatMoney,
   fromLocalInput,
@@ -174,7 +176,10 @@ function TransactionForm({
   const account = cashMove ? bankAccounts.find((a) => a.id === bankId) : active.find((a) => a.id === accountId);
 
   // A bank message about an ATM withdrawal: the money moved to your cash account, it was not spent.
-  const cashAccount = active.find((a) => a.kind === "cash");
+  const cashAccounts = active.filter((a) => a.kind === "cash" && !a.archived);
+  const cashAccount = cashAccounts[0];
+  // You sent someone money by InstaPay and they gave you cash: it moved to the cash account you pick
+  const [gotCashTo, setGotCashTo] = useState(cashAccount?.id ?? "");
 
   // Money moving into or out of a savings account: you choose whether it counts toward what you saved.
   const [fromAcc, toAcc] = cashMove
@@ -185,18 +190,22 @@ function TransactionForm({
   const savingsMove = savingsDirection(direction, fromAcc, toAcc);
   // Cash out of a bank account: taken at another bank's ATM, the bank keeps a 5 EGP fee
   const [atmFee, setAtmFee] = useState(!!tx?.atmFee);
-  const withdrawalFee = canHaveAtmFee(direction, fromAcc?.currency ?? "", fromAcc, toAcc);
+  // No ATM fee for cash you got for an InstaPay transfer: no ATM was used
+  const withdrawalFee = !tx?.instapay && canHaveAtmFee(direction, fromAcc?.currency ?? "", fromAcc, toAcc);
+  const canGetCash = !cashMove && canGetCashForInstapay(tx?.instapay, direction, account, cashAccounts.length > 0);
   const canMarkWithdrawal =
+    !canGetCash &&
     direction === "out" &&
     !!cashAccount &&
     account?.kind !== "cash" &&
     tx?.source === "sms";
 
-  function save(asWithdrawal = false) {
+  /** `asWithdrawal`: the money went to your cash account. `gotCash`: by InstaPay, to someone who gave you the cash. */
+  function save(asWithdrawal = false, gotCash = false) {
     const amountMinor = parseAmountToMinor(amount);
     if (!amountMinor) return setError("Enter an amount, like 65 or 1,250.50");
     let from = accountId;
-    let to = asWithdrawal ? (cashAccount?.id ?? "") : toAccountId;
+    let to = gotCash ? gotCashTo : asWithdrawal ? (cashAccount?.id ?? "") : toAccountId;
     if (cashMove) {
       // Deposit: cash goes into the bank account. Withdraw: cash comes out of it.
       if (!cashAccount) return setError("Add a cash account first");
@@ -222,7 +231,9 @@ function TransactionForm({
       merchant: dir === "transfer" ? null : merchant || null,
       note:
         note ||
-        (asWithdrawal || cashMove === "withdraw"
+        (gotCash
+          ? instapayCashNote(merchant)
+          : asWithdrawal || cashMove === "withdraw"
           ? "Cash withdrawal"
           : cashMove === "deposit"
             ? "Cash deposit"
@@ -232,7 +243,7 @@ function TransactionForm({
       countsAsSavings,
       settlesTransactionId:
         dir === "in" && settles && settlesId ? settlesId : null,
-      atmFee: withdrawalFee && !asWithdrawal ? atmFee : undefined,
+      atmFee: gotCash ? false : withdrawalFee && !asWithdrawal ? atmFee : undefined,
     };
     // Look for the same money already recorded: when adding, or when an edit changes the amount, accounts, type or date
     const occurredAt = input.occurredAt!;
@@ -491,6 +502,19 @@ function TransactionForm({
       {withdrawalFee && (
         <AtmFeeSwitch checked={atmFee} onChange={setAtmFee} />
       )}
+      {canGetCash && cashAccounts.length > 1 && (
+        <Field label="If you got cash for it, it went to">
+          {(id) => (
+            <Select id={id} value={gotCashTo} onChange={(e) => setGotCashTo(e.target.value)}>
+              {cashAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
       {savingsMove && (
         <SavingsSwitch
           move={savingsMove}
@@ -559,6 +583,11 @@ function TransactionForm({
         {canMarkWithdrawal && (
           <Button onClick={() => save(true)} disabled={pending}>
             Mark as cash withdrawal
+          </Button>
+        )}
+        {canGetCash && (
+          <Button onClick={() => save(true, true)} disabled={pending || !gotCashTo} title="They gave you the same amount in cash: it moves to your cash account, the InstaPay fee stays on the bank account">
+            Got cash for it
           </Button>
         )}
         <Button type="submit" variant="primary" disabled={pending}>

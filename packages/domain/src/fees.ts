@@ -23,3 +23,21 @@ export function instapayFeeNote(amountMinor: number): string {
   if (raw > INSTAPAY_FEE_MAX_MINOR) return `InstaPay maximum fee (0.1% of ${amount} EGP is over 20.00 EGP)`;
   return `InstaPay fee: 0.1% of ${amount} EGP`;
 }
+
+/**
+ * "Got cash for it": you sent someone money by InstaPay and they gave you the same amount in cash.
+ * The money moved from the bank account to your cash account (a transfer), the InstaPay fee stays on
+ * the bank account, and there is no ATM fee.
+ */
+export const INSTAPAY_CASH_NOTE = "Cash via InstaPay";
+
+/** The transfer's note: "Cash via InstaPay", with who gave you the cash when the message names them. */
+export function instapayCashNote(name?: string | null): string {
+  const who = name?.trim();
+  return who ? `${INSTAPAY_CASH_NOTE}, ${who}` : INSTAPAY_CASH_NOTE;
+}
+
+/** Offer "Got cash for it" for an InstaPay transfer you sent from an account that is not cash, when you have a cash account. */
+export function canGetCashForInstapay(instapay: boolean | undefined, direction: string, from?: { kind: string } | null, hasCash = true): boolean {
+  return !!instapay && direction === "out" && !!from && from.kind !== "cash" && hasCash;
+}

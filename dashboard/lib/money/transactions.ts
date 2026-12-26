@@ -11,6 +11,7 @@ import { linkCollectionPayment } from "@/lib/collections";
 import { recordChange, undoChange, unlinkSettlements } from "./history";
 import { dismissDuplicates } from "./duplicates";
 import { bankFeesCategoryId } from "./categories";
+import { INSTAPAY_FEE_MERCHANT, instapaySentMessages } from "./instapay";
 
 const t = schema.transactions;
 type Row = typeof t.$inferSelect;
@@ -48,9 +49,11 @@ export async function withSettlements(rows: Row[]): Promise<Transaction[]> {
   const expenseIds = rows.filter((r) => r.direction === "out").map((r) => r.id);
   const linkedIds = [...new Set(rows.map((r) => r.settlesTransactionId).filter((v): v is string => !!v))];
   const transferIds = rows.filter((r) => r.direction === "transfer").map((r) => r.id);
-  if (!expenseIds.length && !linkedIds.length && !transferIds.length) return out;
+  // Money sent from a bank message: was it an InstaPay transfer (you may have got cash for it)?
+  const smsIds = rows.filter((r) => r.direction !== "in" && r.merchant !== INSTAPAY_FEE_MERCHANT).map((r) => r.smsMessageId);
+  if (!expenseIds.length && !linkedIds.length && !transferIds.length && !smsIds.some(Boolean)) return out;
   const db = await getDb();
-  const [paid, linked, fees] = await Promise.all([
+  const [paid, linked, fees, instapay] = await Promise.all([
     expenseIds.length
       ? db
           .select({ id: t.settlesTransactionId, v: sql<string>`sum(${t.baseAmountMinor})::bigint` })
@@ -67,6 +70,7 @@ export async function withSettlements(rows: Row[]): Promise<Transaction[]> {
     transferIds.length
       ? db.select({ id: t.id, for: t.feeForTransactionId, amountMinor: t.amountMinor, currency: t.currency }).from(t).where(inArray(t.feeForTransactionId, transferIds))
       : [],
+    instapaySentMessages(smsIds),
   ]);
   const feeOf = new Map(fees.map((f) => [f.for!, { id: f.id, amountMinor: f.amountMinor, currency: f.currency as Transaction["currency"] }]));
   const paidBase = new Map(paid.map((p) => [p.id!, Number(p.v)]));
@@ -79,6 +83,7 @@ export async function withSettlements(rows: Row[]): Promise<Transaction[]> {
       settles: r.settlesTransactionId ? (expense.get(r.settlesTransactionId) ?? null) : null,
       paidBackMinor: base && r.baseAmountMinor ? Math.round((base * r.amountMinor) / r.baseAmountMinor) : 0,
       atmFee: feeOf.get(r.id) ?? null,
+      ...(r.smsMessageId && instapay.has(r.smsMessageId) ? { instapay: true } : {}),
     };
   });
 }
@@ -342,6 +347,8 @@ async function syncAtmFee(parent: Row, want: boolean | undefined, by: ChangeSour
     const accs = await db.select({ id: schema.accounts.id, kind: schema.accounts.kind }).from(schema.accounts).where(inArray(schema.accounts.id, [parent.accountId, parent.transferAccountId]));
     const kind = new Map(accs.map((a) => [a.id, a]));
     eligible = canHaveAtmFee(parent.direction, parent.currency, kind.get(parent.accountId), kind.get(parent.transferAccountId));
+    // Cash someone gave you for an InstaPay transfer: no ATM was used, so no ATM fee
+    if (eligible && parent.smsMessageId) eligible = !(await instapaySentMessages([parent.smsMessageId])).has(parent.smsMessageId);
   }
   const keep = eligible && (want ?? !!fee);
   if (!keep) {
