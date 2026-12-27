@@ -115,11 +115,12 @@ a.message-row:hover:not(.message-row--selected) { margin-inline: -16px; padding-
 /* Tasks: title opens the task; board cards are buttons you can also drag */
 .task-row__open { background: none; border: 0; padding: 0; margin: 0; text-align: left; color: inherit; cursor: pointer; }
 .task-row__open:hover { text-decoration: underline; }
-button.card { border: 0; text-align: left; font: inherit; color: inherit; cursor: grab; width: 100%; }
-button.card:hover { background: color-mix(in srgb, var(--color-surface) 94%, var(--color-ink)); }
-button.card:active { cursor: grabbing; }
+.board .card { position: relative; padding: 0; cursor: grab; }
+.board .card:hover { background: color-mix(in srgb, var(--color-surface) 94%, var(--color-ink)); }
+.card__open { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 12px 32px 12px 12px; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: inherit; border-radius: inherit; }
+.card__grip { position: absolute; top: 9px; right: 8px; margin: 0; }
 .board__col--over { outline: 2px dashed var(--color-nile); outline-offset: -2px; }
-.card--dragging { opacity: 0.5; }
+.card--dragging { opacity: 0.85; }
 button.badge-button { background: none; border: 0; padding: 0; cursor: pointer; border-radius: var(--radius-pill, 999px); }
 button.badge-button:hover .badge { filter: brightness(0.96); }
 /* Clickable days: no button chrome, but the state colours above still win (zero specificity). */

@@ -2,7 +2,7 @@
  * Tasks and projects for the iOS app (TanStack Query, cached on the device for offline use).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CollectInput, CollectionInput, CollectionPatch, MilestoneInput, MilestonePatch, ProjectInput, ProjectPatch, Task, TaskInput, TaskPatch } from '@life/domain';
+import { mergeOrder, type Collection, type CollectInput, type CollectionInput, type CollectionPatch, type Milestone, type MilestoneInput, type MilestonePatch, type ProjectInput, type ProjectOrderInput, type ProjectPatch, type Task, type TaskInput, type TaskPatch } from '@life/domain';
 import { useApi } from './api';
 import { dashboardKey } from './dashboard';
 import { moneyKeys } from './money';
@@ -162,4 +162,35 @@ export function useShareProject() {
   const api = useApi();
   const invalidate = useInvalidate();
   return useMutation({ mutationFn: ({ id, on }: { id: string; on: boolean }) => (on ? api.projects.share(id) : api.projects.unshare(id).then(() => null)), onSettled: invalidate });
+}
+
+/**
+ * Your drag and drop order of a project's tasks, milestones or payments. The list moves at once and goes back if saving fails;
+ * the invoice lists payments and milestones in this order.
+ */
+export function useReorder(projectId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: ProjectOrderInput) => api.projects.reorder(projectId, input),
+    onMutate: async ({ kind, ids }) => {
+      const key = kind === 'tasks' ? taskKeys.list : kind === 'milestones' ? taskKeys.milestones(projectId) : taskKeys.collections(projectId);
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<(Task | Milestone | Collection)[]>(key);
+      if (kind === 'tasks') {
+        const place = new Map(ids.map((id, i) => [id, i]));
+        qc.setQueryData<Task[]>(key, (ts) => ts?.map((t) => (place.has(t.id) ? { ...t, sortOrder: place.get(t.id)! } : t)));
+      } else {
+        qc.setQueryData<(Milestone | Collection)[]>(key, (list) => {
+          if (!list) return list;
+          const byId = new Map(list.map((x) => [x.id, x]));
+          return mergeOrder(list.map((x) => x.id), ids).map((id, i) => ({ ...byId.get(id)!, sortOrder: i }));
+        });
+      }
+      return { key, before };
+    },
+    onError: (_e, _v, ctx) => ctx?.before && qc.setQueryData(ctx.key, ctx.before),
+    onSettled: invalidate,
+  });
 }

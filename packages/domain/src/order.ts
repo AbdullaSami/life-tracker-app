@@ -3,8 +3,8 @@
  * Each kind keeps one order per project; a screen may show only part of it (open tasks, this week's done ones).
  */
 
-/** Lower sortOrder first. Array.prototype.sort is stable, so ties keep the order they came in. */
-export const bySortOrder = <T extends { sortOrder: number }>(a: T, b: T): number => a.sortOrder - b.sortOrder;
+/** Lower sortOrder first. Array.prototype.sort is stable, so ties keep the order they came in. (A copy cached before sortOrder existed counts as 0.) */
+export const bySortOrder = <T extends { sortOrder: number }>(a: T, b: T): number => (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
 
 /** `ids` with `id` moved to index `to` of the list without it (clamped to the ends). */
 export function moveId(ids: readonly string[], id: string, to: number): string[] {

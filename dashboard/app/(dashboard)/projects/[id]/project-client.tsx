@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
-import { formatMoney, parseAmountToMinor, projectAreaLabel, projectStatusLabel, taskMeta, type Collection, type IsoDate, type Milestone, type Project, type Task, type Transaction } from "@life/domain";
-import { Badge, Button, Drawer, Empty, Field, Input, PageHeader, Select, StatTile, Stats, TaskRow, Textarea } from "@/components/ui";
+import { formatMoney, parseAmountToMinor, projectAreaLabel, projectStatusLabel, taskMeta, type Collection, type IsoDate, type Milestone, type Project, type ProjectOrderKind, type Task, type Transaction } from "@life/domain";
+import { Badge, Button, Drawer, Empty, Field, Input, PageHeader, Select, SortHandle, StatTile, Stats, TaskRow, Textarea, useSortable } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
-import { collectAction, deleteCollectionAction, deleteMilestoneAction, saveCollectionAction, saveInvoiceSettingsAction, saveMilestoneAction, shareProjectAction, unshareProjectAction } from "../actions";
+import { collectAction, deleteCollectionAction, deleteMilestoneAction, reorderAction, saveCollectionAction, saveInvoiceSettingsAction, saveMilestoneAction, shareProjectAction, unshareProjectAction } from "../actions";
 import { saveTaskAction } from "../../tasks/actions";
 import { TaskForm } from "../../tasks/tasks-client";
 
@@ -51,6 +51,24 @@ export function ProjectView({
       const r = await fn();
       setError(r.ok ? null : (r.error ?? "Could not save"));
     });
+
+  /** Your drag and drop order: saved for the project, and the invoice lists payments and milestones in it. */
+  const saveOrder = (kind: ProjectOrderKind) => (ids: string[]) =>
+    new Promise<boolean>((resolve) =>
+      start(async () => {
+        const r = await reorderAction(project.id, { kind, ids });
+        setError(r.ok ? null : r.error);
+        resolve(r.ok);
+      }),
+    );
+  const titleOf = <T extends { id: string; title: string }>(list: T[]) => (id: string) => list.find((x) => x.id === id)?.title ?? "item";
+  const inOrder = <T extends { id: string }>(list: T[], order: string[]) => {
+    const byId = new Map(list.map((x) => [x.id, x]));
+    return order.flatMap((id) => byId.get(id) ?? []);
+  };
+  const milestoneSort = useSortable(milestones.map((m) => m.id), saveOrder("milestones"), titleOf(milestones));
+  const paymentSort = useSortable(collections.map((c) => c.id), saveOrder("collections"), titleOf(collections));
+  const taskSort = useSortable(tasks.map((t) => t.id), saveOrder("tasks"), titleOf(tasks));
 
   /** Sum of payments, per currency: "45,000 EGP" or "30,000 EGP + 500 USD" */
   const totals = (list: Collection[]) => {
@@ -183,9 +201,10 @@ export function ProjectView({
           {milestones.length === 0 ? (
             <Empty>No milestones yet. Add the stages you will deliver.</Empty>
           ) : (
-            milestones.map((m) => (
+            inOrder(milestones, milestoneSort.order).map((m) => (
+              <div key={m.id} {...milestoneSort.item(m.id)}>
               <TaskRow
-                key={m.id}
+                handle={milestones.length > 1 ? <SortHandle {...milestoneSort.handle(m.id)} /> : undefined}
                 title={m.title}
                 meta={[m.dueOn ? `due ${m.dueOn}` : "", collections.filter((c) => c.milestoneId === m.id).map((c) => `${c.title} ${money(c.amountMinor)}`).join(", ")].filter(Boolean).join(" · ")}
                 done={m.done}
@@ -198,8 +217,10 @@ export function ProjectView({
                   </Button>
                 }
               />
+              </div>
             ))
           )}
+          {milestoneSort.announcer}
         </div>
       </section>
 
@@ -226,12 +247,15 @@ export function ProjectView({
                 </tr>
               </thead>
               <tbody>
-                {collections.map((c) => (
-                  <tr key={c.id}>
+                {inOrder(collections, paymentSort.order).map((c) => (
+                  <tr key={c.id} {...paymentSort.item(c.id)}>
                     <td>
-                      <button type="button" className="task-row__title task-row__open" onClick={() => setPaymentForm((s) => ({ open: true, key: s.key + 1, payment: c }))}>
-                        {c.title}
-                      </button>
+                      <span className="cell-main" style={{ gap: 8 }}>
+                        {collections.length > 1 ? <SortHandle {...paymentSort.handle(c.id)} /> : null}
+                        <button type="button" className="task-row__title task-row__open" onClick={() => setPaymentForm((s) => ({ open: true, key: s.key + 1, payment: c }))}>
+                          {c.title}
+                        </button>
+                      </span>
                     </td>
                     <td>{milestoneName(c.milestoneId) ?? "—"}</td>
                     <td>{c.dueOn ?? "—"}</td>
@@ -271,8 +295,9 @@ export function ProjectView({
               </tfoot>
             </table>
           )}
+          {paymentSort.announcer}
         </div>
-        <p className="t-label muted">Money that arrives by bank message: open it under Money and choose “Project payment” to mark it collected.</p>
+        <p className="t-label muted">Drag the handle to put payments in your order: the invoice lists them the same way. Money that arrives by bank message: open it under Money and choose “Project payment” to mark it collected.</p>
       </section>
 
       <section className="section" aria-labelledby="tasks">
@@ -288,9 +313,10 @@ export function ProjectView({
           {tasks.length === 0 ? (
             <Empty>No tasks on this project.</Empty>
           ) : (
-            tasks.map((t) => (
+            inOrder(tasks, taskSort.order).map((t) => (
+              <div key={t.id} {...taskSort.item(t.id)}>
               <TaskRow
-                key={t.id}
+                handle={tasks.length > 1 ? <SortHandle {...taskSort.handle(t.id)} /> : undefined}
                 title={t.title}
                 meta={[taskMeta(t, milestoneName(t.milestoneId), today, tz)].join("")}
                 done={t.status === "done"}
@@ -299,8 +325,10 @@ export function ProjectView({
                 phone={t.ctaPhone}
                 phoneLabel={t.ctaLabel}
               />
+              </div>
             ))
           )}
+          {taskSort.announcer}
         </div>
       </section>
 

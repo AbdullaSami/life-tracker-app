@@ -1,9 +1,11 @@
 "use client";
 
-import { useOptimistic, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import {
+  bySortOrder,
   formatMoney,
+  placeInProject,
   parseAmountToMinor,
   currencies,
   fromLocalInput,
@@ -29,9 +31,10 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from "@life/domain";
-import { Badge, Button, Drawer, Empty, Field, Input, PageHeader, Segmented, Select, TaskRow, Textarea } from "@/components/ui";
+import { Badge, Button, Drawer, Empty, Field, Input, PageHeader, Segmented, Select, SortHandle, TaskRow, Textarea, followPointer, useEdgeScroll } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { useSetParams } from "../money/toolbar";
+import { moveTaskAction } from "../projects/actions";
 import { deleteProjectAction, deleteTaskAction, saveProjectAction, saveTaskAction, setTaskStatusAction } from "./actions";
 
 export type Ctx = { today: IsoDate; tz: string; projectName: (id: string | null) => string | null };
@@ -58,9 +61,14 @@ export function TasksView({
   project: string | null;
 }) {
   const setParams = useSetParams();
-  const [tasks, moveTask] = useOptimistic(initial, (ts: Task[], m: { id: string; status: TaskStatus }) =>
-    ts.map((t) => (t.id === m.id ? { ...t, status: m.status, completedAt: m.status === "done" ? new Date().toISOString() : null } : t)),
-  );
+  const [tasks, moveTask] = useOptimistic(initial, (ts: Task[], m: { id: string; status: TaskStatus | null; order?: TaskOrder }) => {
+    const place = new Map(m.order?.ids.map((id, i) => [id, i]));
+    return ts.map((t) => ({
+      ...t,
+      ...(t.id === m.id && m.status ? { status: m.status, completedAt: m.status === "done" ? new Date().toISOString() : null } : {}),
+      ...(place.has(t.id) ? { sortOrder: place.get(t.id)! } : {}),
+    }));
+  });
   const [taskForm, setTaskForm] = useState<{ open: boolean; task?: Task; key: number }>({ open: false, key: 0 });
   const [projectForm, setProjectForm] = useState<{ open: boolean; project?: Project; key: number }>({ open: false, key: 0 });
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +81,7 @@ export function TasksView({
   const openTask = (task?: Task) => setTaskForm((s) => ({ open: true, task, key: s.key + 1 }));
   const openProject = (p?: Project) => setProjectForm((s) => ({ open: true, project: p, key: s.key + 1 }));
 
-  /** Optimistic status change (tick in the list, drop on the board); it rolls back on its own if saving fails. */
+  /** Optimistic status change (tick in the list); it rolls back on its own if saving fails. */
   function setStatus(id: string, status: TaskStatus) {
     start(async () => {
       moveTask({ id, status });
@@ -81,6 +89,17 @@ export function TasksView({
       setError(r.ok ? null : r.error);
     });
   }
+
+  /** A card dropped on the board: its new status, its new place in its project's order, or both. */
+  function dropCard(id: string, status: TaskStatus | null, order: TaskOrder) {
+    start(async () => {
+      moveTask({ id, status, order });
+      const r = order ? await moveTaskAction(id, status, order) : await setTaskStatusAction(id, status!);
+      setError(r.ok ? null : r.error);
+    });
+  }
+  const rank = new Map(projects.map((p, i) => [p.id, i]));
+  const projectRank = (id: string | null) => (id ? (rank.get(id) ?? projects.length) : -1);
 
   const chips = projects.filter((p) => p.status === "active" || p.status === "on_hold");
 
@@ -155,7 +174,7 @@ export function TasksView({
       )}
 
       {view === "board" ? (
-        <Board tasks={shown} ctx={ctx} onOpen={openTask} onMove={setStatus} />
+        <Board tasks={shown} ctx={ctx} scope={scope} projectRank={projectRank} onOpen={openTask} onMove={dropCard} />
       ) : (
         <TaskList tasks={shown} ctx={ctx} onOpen={openTask} onToggle={(id, done) => setStatus(id, done ? "done" : "todo")} />
       )}
@@ -195,38 +214,151 @@ const COLUMNS: { status: TaskStatus; title: string }[] = [
   { status: "done", title: "Done this week" },
 ];
 
-function Board({ tasks, ctx, onOpen, onMove }: { tasks: Task[]; ctx: Ctx; onOpen: (t: Task) => void; onMove: (id: string, status: TaskStatus) => void }) {
-  const [over, setOver] = useState<TaskStatus | null>(null);
-  const [dragging, setDragging] = useState<string | null>(null);
-  const sorted = (status: TaskStatus) => {
-    const g = groupTasks(tasks.filter((t) => t.status === status), ctx.today, ctx.tz);
+export type TaskOrder = { projectId: string; ids: string[] } | null;
+
+/**
+ * Cards you drag between columns, and, for projects, up and down into your own order.
+ * A mouse drags the whole card; a finger drags the grip, so the page still scrolls. Arrow keys on the grip work too.
+ * Daily tasks stay sorted by date; project tasks follow each project's order.
+ */
+function Board({
+  tasks,
+  ctx,
+  scope,
+  projectRank,
+  onOpen,
+  onMove,
+}: {
+  tasks: Task[];
+  ctx: Ctx;
+  scope: "daily" | "projects";
+  projectRank: (id: string | null) => number;
+  onOpen: (t: Task) => void;
+  onMove: (id: string, status: TaskStatus | null, order: TaskOrder) => void;
+}) {
+  const [drag, setDrag] = useState<{ id: string; status: TaskStatus; index: number } | null>(null);
+  const [said, setSaid] = useState("");
+  const cards = useRef(new Map<string, HTMLElement>());
+  const grips = useRef(new Map<string, HTMLButtonElement>());
+  const focusAfter = useRef<string | null>(null);
+  const dragged = useRef(false);
+  const edge = useEdgeScroll();
+  const manual = scope === "projects";
+
+  useEffect(() => {
+    const id = focusAfter.current;
+    focusAfter.current = null;
+    if (id) grips.current.get(id)?.focus();
+  });
+
+  const sorted = (status: TaskStatus): Task[] => {
+    const list = tasks.filter((t) => t.status === status);
+    if (manual) return [...list].sort((a, b) => projectRank(a.projectId) - projectRank(b.projectId) || bySortOrder(a, b));
+    const g = groupTasks(list, ctx.today, ctx.tz);
     return [...g.overdue, ...g.today, ...g.upcoming, ...g.someday, ...g.done];
   };
+  const base = Object.fromEntries(COLUMNS.map((c) => [c.status, sorted(c.status)])) as Record<TaskStatus, Task[]>;
+  /** A column as it shows now: while you drag, the card sits where it would land. */
+  const shown = (status: TaskStatus): Task[] => {
+    const items = base[status];
+    if (!drag) return items;
+    const card = tasks.find((t) => t.id === drag.id);
+    const rest = items.filter((t) => t.id !== drag.id);
+    if (!card || drag.status !== status) return rest;
+    return [...rest.slice(0, drag.index), card, ...rest.slice(drag.index)];
+  };
+
+  /** Save where a card landed: a new status, a new place in its project's order, or both. */
+  function drop(t: Task, status: TaskStatus, index: number) {
+    const rest = base[status].filter((x) => x.id !== t.id);
+    const column = [...rest.slice(0, index), t, ...rest.slice(index)];
+    let order: TaskOrder = null;
+    if (manual && t.projectId) {
+      const projectOrder = tasks.filter((x) => x.projectId === t.projectId).sort(bySortOrder).map((x) => x.id);
+      const next = placeInProject(projectOrder, column, t.id);
+      if (next.join() !== projectOrder.join()) order = { projectId: t.projectId, ids: next };
+    }
+    const newStatus = status !== t.status ? status : null;
+    if (!newStatus && !order) return;
+    onMove(t.id, newStatus, order);
+    const col = COLUMNS.find((c) => c.status === status)!.title;
+    setSaid(`${t.title}: moved to ${col}${manual ? `, place ${column.indexOf(t) + 1} of ${column.length}` : ""}`);
+  }
+
+  /** Where the pointer is: the column under it, and the place among that column's other cards. */
+  function target(id: string, x: number, y: number, last: TaskStatus): { status: TaskStatus; index: number } {
+    const col = (document.elementFromPoint(x, y)?.closest("[data-col]") as HTMLElement | null)?.dataset.col as TaskStatus | undefined;
+    const status = col ?? last;
+    const others = base[status].filter((t) => t.id !== id);
+    let index = others.length;
+    for (let i = 0; i < others.length; i++) {
+      const r = cards.current.get(others[i]!.id)?.getBoundingClientRect();
+      if (r && y < r.top + r.height / 2) {
+        index = i;
+        break;
+      }
+    }
+    return { status, index };
+  }
+
+  /** Start following the pointer. With a mouse the drag starts once it has moved a little, so a click still opens the card. */
+  function begin(e: ReactPointerEvent, t: Task, now: boolean) {
+    if (e.button !== 0) return;
+    if (now) e.preventDefault();
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let started = false;
+    let at = { status: t.status, index: base[t.status].findIndex((x) => x.id === t.id) };
+    const startDrag = () => {
+      started = true;
+      dragged.current = true;
+      setDrag({ id: t.id, ...at });
+    };
+    if (now) startDrag();
+    followPointer(
+      (ev) => {
+        if (!started) {
+          if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+          startDrag();
+        }
+        edge.current = ev.clientY;
+        const next = target(t.id, ev.clientX, ev.clientY, at.status);
+        if (next.status !== at.status || next.index !== at.index) {
+          at = next;
+          setDrag({ id: t.id, ...at });
+        }
+      },
+      (cancelled) => {
+        edge.current = null;
+        setDrag(null);
+        if (started && !cancelled) drop(t, at.status, at.index);
+        // The click that ends a drag must not open the card
+        setTimeout(() => (dragged.current = false), 0);
+      },
+    );
+  }
+
+  /** Arrow keys on the grip: up and down within the column (projects), left and right to the next column. */
+  function key(e: KeyboardEvent, t: Task) {
+    const ci = COLUMNS.findIndex((c) => c.status === t.status);
+    const index = base[t.status].findIndex((x) => x.id === t.id);
+    let to: { status: TaskStatus; index: number } | null = null;
+    if ((e.key === "ArrowUp" || e.key === "ArrowDown") && manual) to = { status: t.status, index: index + (e.key === "ArrowUp" ? -1 : 1) };
+    else if (e.key === "ArrowLeft" && ci > 0) to = { status: COLUMNS[ci - 1]!.status, index: Math.min(index, base[COLUMNS[ci - 1]!.status].length) };
+    else if (e.key === "ArrowRight" && ci < COLUMNS.length - 1) to = { status: COLUMNS[ci + 1]!.status, index: Math.min(index, base[COLUMNS[ci + 1]!.status].length) };
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    if (!to || to.index < 0 || (to.status === t.status && to.index >= base[t.status].length)) return;
+    focusAfter.current = t.id;
+    drop(t, to.status, to.index);
+  }
 
   return (
     <div className="board">
       {COLUMNS.map((col) => {
-        const items = sorted(col.status);
+        const items = shown(col.status);
         return (
-          <section
-            key={col.status}
-            className={cx("board__col", over === col.status && "board__col--over")}
-            aria-label={col.title}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setOver(col.status);
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              setOver(null);
-              const id = e.dataTransfer.getData("text/task");
-              const task = tasks.find((t) => t.id === id);
-              if (task && task.status !== col.status) onMove(id, col.status);
-            }}
-          >
+          <section key={col.status} data-col={col.status} className={cx("board__col", drag?.status === col.status && "board__col--over")} aria-label={col.title}>
             <div className="board__head">
               <span>{col.title}</span>
               <span>{items.length}</span>
@@ -234,32 +366,46 @@ function Board({ tasks, ctx, onOpen, onMove }: { tasks: Task[]; ctx: Ctx; onOpen
             {items.length === 0 && <span className="t-label muted" style={{ padding: "4px" }}>{col.status === "done" ? "Nothing done this week yet." : "Drop a task here."}</span>}
             {items.map((t) => {
               const bucket = taskBucket(t, ctx.today, ctx.tz);
+              const meta = taskMeta(t, ctx.projectName(t.projectId), ctx.today, ctx.tz);
               return (
-                <button
+                <div
                   key={t.id}
-                  type="button"
-                  className={cx("card", dragging === t.id && "card--dragging")}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData("text/task", t.id);
-                    e.dataTransfer.effectAllowed = "move";
-                    setDragging(t.id);
+                  ref={(el) => {
+                    if (el) cards.current.set(t.id, el);
+                    else cards.current.delete(t.id);
                   }}
-                  onDragEnd={() => setDragging(null)}
-                  onClick={() => onOpen(t)}
-                  aria-label={`${t.title}, ${taskMeta(t, ctx.projectName(t.projectId), ctx.today, ctx.tz)}. Open to edit or move.`}
+                  className={cx("card", drag?.id === t.id && "card--dragging")}
+                  data-dragging={drag?.id === t.id ? "" : undefined}
+                  onPointerDown={(e) => {
+                    if (e.pointerType === "mouse" && !(e.target as Element).closest(".sort-handle")) begin(e, t, false);
+                  }}
                 >
-                  <span className="card__title">{t.title}</span>
-                  <span className="row-between">
-                    <span className="t-label muted">{[taskMeta(t, ctx.projectName(t.projectId), ctx.today, ctx.tz), t.ctaPhone ? `☎ ${t.ctaPhone}` : ""].filter(Boolean).join(" · ")}</span>
-                    {bucket === "overdue" ? <Badge tone="coral">Overdue</Badge> : bucket === "today" ? <Badge tone="brass">Today</Badge> : t.priority === "high" && t.status !== "done" ? <Badge tone="coral">High</Badge> : null}
-                  </span>
-                </button>
+                  <button type="button" className="card__open" onClick={() => !dragged.current && onOpen(t)} aria-label={`${t.title}, ${meta}. Open to edit.`}>
+                    <span className="card__title">{t.title}</span>
+                    <span className="row-between">
+                      <span className="t-label muted">{[meta, t.ctaPhone ? `☎ ${t.ctaPhone}` : ""].filter(Boolean).join(" · ")}</span>
+                      {bucket === "overdue" ? <Badge tone="coral">Overdue</Badge> : bucket === "today" ? <Badge tone="brass">Today</Badge> : t.priority === "high" && t.status !== "done" ? <Badge tone="coral">High</Badge> : null}
+                    </span>
+                  </button>
+                  <SortHandle
+                    className="card__grip"
+                    label={t.title}
+                    buttonRef={(el) => {
+                      if (el) grips.current.set(t.id, el);
+                      else grips.current.delete(t.id);
+                    }}
+                    onPointerDown={(e) => begin(e, t, true)}
+                    onKeyDown={(e) => key(e, t)}
+                  />
+                </div>
               );
             })}
           </section>
         );
       })}
+      <span className="visually-hidden" role="status" aria-live="polite">
+        {said}
+      </span>
     </div>
   );
 }

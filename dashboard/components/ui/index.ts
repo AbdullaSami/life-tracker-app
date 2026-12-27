@@ -8,3 +8,4 @@ export * from "./form";
 export * from "./task-row";
 export * from "./calendar";
 export * from "./drawer";
+export * from "./sortable";

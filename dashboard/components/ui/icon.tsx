@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Download,
   Folder,
+  GripVertical,
   House,
   Inbox,
   KeyRound,
@@ -47,6 +48,7 @@ const icons = {
   download: Download,
   folder: Folder,
   key: KeyRound,
+  grip: GripVertical,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

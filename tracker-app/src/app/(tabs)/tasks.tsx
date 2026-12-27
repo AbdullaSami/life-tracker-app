@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { RefreshControl } from 'react-native';
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import { router } from 'expo-router';
-import { formatMoney, groupTasks, projectAreaLabel, projectAreas, taskMeta, todayIn, type Task } from '@life/domain';
+import { bySortOrder, formatMoney, groupTasks, projectAreaLabel, projectAreas, taskMeta, todayIn, type Task } from '@life/domain';
 import { Empty, ListRow, Panel, Screen, ScreenHeader, Section, Segmented, TaskRow } from '@/components/ui';
 import { QueryState } from '@/components/shell/query-state';
 import { phoneTz, useProjects, useSaveProject, useSetTaskDone, useTasks } from '@/lib/tasks';
@@ -23,7 +23,11 @@ export default function TasksScreen() {
   const all = projects.data ?? [];
   const open = all.filter((p) => p.status === 'active' || p.status === 'on_hold');
   const daily = (tasks.data ?? []).filter((t) => !t.projectId);
-  const projectTasks = (tasks.data ?? []).filter((t) => t.projectId && t.status !== 'done');
+  // Project by project, each in your order
+  const rank = new Map(all.map((p, i) => [p.id, i]));
+  const projectTasks = (tasks.data ?? [])
+    .filter((t) => t.projectId && t.status !== 'done')
+    .sort((a, b) => (rank.get(a.projectId!) ?? all.length) - (rank.get(b.projectId!) ?? all.length) || bySortOrder(a, b));
   const g = groupTasks(daily, today, phoneTz);
   const refreshing = tasks.isRefetching || projects.isRefetching;
   const refresh = () => void Promise.all([tasks.refetch(), projects.refetch()]);

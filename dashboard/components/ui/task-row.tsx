@@ -13,6 +13,7 @@ export function TaskRow({
   badge,
   phone,
   phoneLabel,
+  handle,
 }: {
   title: string;
   meta?: ReactNode;
@@ -25,9 +26,12 @@ export function TaskRow({
   /** A "Call" button that dials this number */
   phone?: string | null;
   phoneLabel?: string | null;
+  /** A drag handle (SortHandle) before the tick, when the list can be reordered */
+  handle?: ReactNode;
 }) {
   return (
     <div className={cx("task-row", done && "task-row--done", overdue && !done && "task-row--overdue")}>
+      {handle}
       <button
         type="button"
         className="check"

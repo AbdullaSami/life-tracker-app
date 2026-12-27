@@ -247,3 +247,14 @@ button.banner__action:disabled { opacity: 0.5; cursor: default; }
 .legend { display: flex; flex-wrap: wrap; gap: var(--space-12); font: var(--text-label); color: var(--color-ink-muted); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+/* ---------- Drag and drop order ---------- */
+.sort-handle {
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: 0 -4px 0 -6px;
+  border: 0; border-radius: 6px; background: none; color: var(--color-ink-muted);
+  cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none;
+}
+.sort-handle:hover { color: var(--color-ink); background: var(--color-future-day); }
+.sort-handle:focus-visible { outline: 2px solid var(--color-nile); outline-offset: 1px; }
+[data-dragging] { position: relative; z-index: 1; background: var(--color-surface); box-shadow: 0 6px 20px color-mix(in srgb, var(--color-ink) 16%, transparent); border-radius: 10px; }
+.is-sorting, .is-sorting * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }

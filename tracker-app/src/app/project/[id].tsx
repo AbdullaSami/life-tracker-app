@@ -3,11 +3,11 @@ import { Linking, Platform, ScrollView, Share, View } from 'react-native';
 import { DateTimePicker } from '@/components/ui/date-picker';
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import { router, useLocalSearchParams } from 'expo-router';
-import { currencies, formatMoney, parseAmountToMinor, projectAreaLabel, projectAreas, projectStatusLabel, projectStatuses, taskMeta, todayIn, type Collection, type Project } from '@life/domain';
-import { Badge, Button, Empty, ListRow, Panel, Row, Section, TaskRow, Text } from '@/components/ui';
+import { bySortOrder, currencies, formatMoney, parseAmountToMinor, projectAreaLabel, projectAreas, projectStatusLabel, projectStatuses, taskMeta, todayIn, type Collection, type Project } from '@life/domain';
+import { Badge, Button, Empty, ListRow, Panel, Row, Section, SortableList, TaskRow, Text } from '@/components/ui';
 import { QueryState } from '@/components/shell/query-state';
 import { accountLabel, useAccounts, useBanks, useTransactions } from '@/lib/money';
-import { phoneTz, useAddCollection, useCollect, useDeleteCollection, useDeleteMilestone, useDeleteProject, useUpdateCollection, useCollections, useMilestones, useProject, useSaveMilestone, useSaveProject, useSetTaskDone, useShareProject, useTasks } from '@/lib/tasks';
+import { phoneTz, useAddCollection, useCollect, useDeleteCollection, useDeleteMilestone, useDeleteProject, useUpdateCollection, useCollections, useMilestones, useProject, useReorder, useSaveMilestone, useSaveProject, useSetTaskDone, useShareProject, useTasks } from '@/lib/tasks';
 import { config } from '@/lib/config';
 import { useApi } from '@/lib/api';
 import { useSettings } from '@/lib/settings';
@@ -32,9 +32,14 @@ export default function ProjectSheet() {
 function Detail({ project: p }: { project: Project }) {
   const { colors } = useTheme();
   const today = todayIn(phoneTz);
-  const milestones = useMilestones(p.id).data ?? [];
-  const collections = useCollections(p.id).data ?? [];
-  const tasks = (useTasks().data ?? []).filter((t) => t.projectId === p.id && t.status !== 'done');
+  // In your order (drag the grip on a row); paid payments and done milestones stay where you put them
+  const milestones = [...(useMilestones(p.id).data ?? [])].sort(bySortOrder);
+  const collections = [...(useCollections(p.id).data ?? [])].sort(bySortOrder);
+  const tasks = (useTasks().data ?? []).filter((t) => t.projectId === p.id && t.status !== 'done').sort(bySortOrder);
+  const reorder = useReorder(p.id);
+  /** While a row is dragged the page holds still, so the finger moves the row. */
+  const [dragging, setDragging] = useState(false);
+  const saveOrder = (kind: 'tasks' | 'milestones' | 'collections') => (ids: string[]) => reorder.mutate({ kind, ids }, { onError: onError('Could not save the order') });
   const accounts = (useAccounts().data ?? []).filter((a) => !a.archived);
   const banks = useBanks().data;
   const saveProject = useSaveProject();
@@ -287,7 +292,7 @@ function Detail({ project: p }: { project: Project }) {
   }
 
   return (
-    <ScrollView ref={scroller} style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 24, paddingBottom: 48, gap: 20 }}>
+    <ScrollView ref={scroller} scrollEnabled={!dragging} style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 24, paddingBottom: 48, gap: 20 }}>
       <Row between>
         <Button variant="ghost" onPress={() => router.back()}>
           Close
@@ -365,36 +370,66 @@ function Detail({ project: p }: { project: Project }) {
 
       <Section title={`Milestones${p.milestoneCount ? ` · ${p.milestonesDone}/${p.milestoneCount}` : ''}`}>
         <Panel list>
-          {milestones.map((m) => (
-            <TaskRow
-              key={m.id}
-              title={m.title}
-              meta={[m.dueOn ? `due ${m.dueOn}` : '', collections.filter((c) => c.milestoneId === m.id).map((c) => `${c.title} ${money(c.amountMinor)}`).join(', ')].filter(Boolean).join(' · ')}
-              done={m.done}
-              overdue={!m.done && !!m.dueOn && m.dueOn < today}
-              onToggle={(done) => saveMilestone.mutate({ id: m.id, input: { done } }, { onError: onError('Could not save') })}
-              onPress={() => editMilestone(m)}
+          {milestones.length ? (
+            <SortableList
+              ids={milestones.map((m) => m.id)}
+              label={(id) => milestones.find((m) => m.id === id)?.title ?? 'milestone'}
+              onReorder={saveOrder('milestones')}
+              onDragChange={setDragging}
+              renderItem={(id, grip) => {
+                const m = milestones.find((x) => x.id === id)!;
+                return (
+                  <Row gap={6} style={{ alignItems: 'flex-start' }}>
+                    {milestones.length > 1 ? grip : null}
+                    <View style={{ flex: 1 }}>
+                      <TaskRow
+                        title={m.title}
+                        meta={[m.dueOn ? `due ${m.dueOn}` : '', collections.filter((c) => c.milestoneId === m.id).map((c) => `${c.title} ${money(c.amountMinor)}`).join(', ')].filter(Boolean).join(' · ')}
+                        done={m.done}
+                        overdue={!m.done && !!m.dueOn && m.dueOn < today}
+                        onToggle={(done) => saveMilestone.mutate({ id: m.id, input: { done } }, { onError: onError('Could not save') })}
+                        onPress={() => editMilestone(m)}
+                      />
+                    </View>
+                  </Row>
+                );
+              }}
             />
-          ))}
+          ) : null}
           <ListRow icon="plus" label="Add milestone" onPress={addMilestone} />
         </Panel>
       </Section>
 
       <Section title="Payments">
         <Panel list>
-          {collections.map((c) => (
-            <ListRow
-              key={c.id}
-              label={`${c.title}${c.dueOn && !c.transactionId ? ` · ${c.dueOn}` : ''}`}
-              value={c.transactionId ? `${money(c.amountMinor)} · collected${accountName(c.accountId) ? ` in ${accountName(c.accountId)}` : ''}` : `${money(c.amountMinor)} · tap to edit or collect`}
-              onPress={() => editPayment(c)}
+          {collections.length ? (
+            <SortableList
+              ids={collections.map((c) => c.id)}
+              label={(id) => collections.find((c) => c.id === id)?.title ?? 'payment'}
+              onReorder={saveOrder('collections')}
+              onDragChange={setDragging}
+              renderItem={(id, grip) => {
+                const c = collections.find((x) => x.id === id)!;
+                return (
+                  <Row gap={6}>
+                    {collections.length > 1 ? grip : null}
+                    <View style={{ flex: 1 }}>
+                      <ListRow
+                        label={`${c.title}${c.dueOn && !c.transactionId ? ` · ${c.dueOn}` : ''}`}
+                        value={c.transactionId ? `${money(c.amountMinor)} · collected${accountName(c.accountId) ? ` in ${accountName(c.accountId)}` : ''}` : `${money(c.amountMinor)} · tap to edit or collect`}
+                        onPress={() => editPayment(c)}
+                      />
+                    </View>
+                  </Row>
+                );
+              }}
             />
-          ))}
+          ) : null}
           {collections.length ? <ListRow label="Total expected" value={totalOf(collections)} /> : null}
           <ListRow icon="plus" label="Add payment" onPress={addPayment} />
         </Panel>
         <Text variant="label" tone="muted">
-          Money that arrived by bank message: open it in Money and choose “Project payment”.
+          Hold the grip on the left to put payments in your order: the invoice lists them the same way. Money that arrived by bank message: open it in Money and choose “Project payment”.
         </Text>
       </Section>
 
@@ -410,17 +445,32 @@ function Detail({ project: p }: { project: Project }) {
 
       <Section title="Tasks">
         <Panel list>
-          {tasks.map((t) => (
-            <TaskRow
-              key={t.id}
-              title={t.title}
-              meta={taskMeta(t, milestones.find((m) => m.id === t.milestoneId)?.title ?? null, today, phoneTz).replace(/^No project/, 'No milestone')}
-              phone={t.ctaPhone}
-              phoneLabel={t.ctaLabel}
-              onToggle={(done) => setDone.mutate({ id: t.id, done }, { onError: onError('Could not save') })}
-              onPress={() => router.push({ pathname: '/task/new', params: { id: t.id } })}
+          {tasks.length ? (
+            <SortableList
+              ids={tasks.map((t) => t.id)}
+              label={(id) => tasks.find((t) => t.id === id)?.title ?? 'task'}
+              onReorder={saveOrder('tasks')}
+              onDragChange={setDragging}
+              renderItem={(id, grip) => {
+                const t = tasks.find((x) => x.id === id)!;
+                return (
+                  <Row gap={6} style={{ alignItems: 'flex-start' }}>
+                    {tasks.length > 1 ? grip : null}
+                    <View style={{ flex: 1 }}>
+                      <TaskRow
+                        title={t.title}
+                        meta={taskMeta(t, milestones.find((m) => m.id === t.milestoneId)?.title ?? null, today, phoneTz).replace(/^No project/, 'No milestone')}
+                        phone={t.ctaPhone}
+                        phoneLabel={t.ctaLabel}
+                        onToggle={(done) => setDone.mutate({ id: t.id, done }, { onError: onError('Could not save') })}
+                        onPress={() => router.push({ pathname: '/task/new', params: { id: t.id } })}
+                      />
+                    </View>
+                  </Row>
+                );
+              }}
             />
-          ))}
+          ) : null}
           <ListRow icon="plus" label="Add task" onPress={() => router.push({ pathname: '/task/new', params: { project: p.id } })} />
         </Panel>
       </Section>
