@@ -18,13 +18,25 @@ const toMilestone = (r: typeof m.$inferSelect): Milestone => ({
   dueOn: r.dueOn,
   done: r.done,
   completedAt: r.completedAt?.toISOString() ?? null,
+  sortOrder: r.sortOrder,
 });
 
-/** A project's milestones: open ones first, by date. */
+/** A project's milestones in your order (done ones stay where you put them). Across projects: open ones first, by date. */
 export async function listMilestones(projectId?: string): Promise<Milestone[]> {
   const db = await getDb();
-  const rows = await db.select().from(m).where(projectId ? eq(m.projectId, projectId) : undefined).orderBy(asc(m.done), sql`${m.dueOn} asc nulls last`, asc(m.sortOrder), asc(m.createdAt));
+  const rows = await db
+    .select()
+    .from(m)
+    .where(projectId ? eq(m.projectId, projectId) : undefined)
+    .orderBy(...(projectId ? [asc(m.sortOrder), asc(m.createdAt)] : [asc(m.done), sql`${m.dueOn} asc nulls last`, asc(m.sortOrder), asc(m.createdAt)]));
   return rows.map(toMilestone);
+}
+
+/** The place after the last of a project's milestones, payments or tasks: new ones go to the bottom of your order. */
+export async function nextSortOrder(table: typeof m | typeof c | typeof schema.tasks, projectId: string): Promise<number> {
+  const db = await getDb();
+  const [row] = await db.select({ n: sql<number>`coalesce(max(${table.sortOrder}) + 1, 0)::int` }).from(table).where(eq(table.projectId, projectId));
+  return row?.n ?? 0;
 }
 
 export async function createMilestone(projectId: string, input: MilestoneInput): Promise<Milestone> {
@@ -33,7 +45,7 @@ export async function createMilestone(projectId: string, input: MilestoneInput):
   const db = await getDb();
   const [row] = await db
     .insert(m)
-    .values({ projectId, title: data.title, notes: data.notes ?? null, dueOn: data.dueOn ?? null, done: data.done ?? false, completedAt: data.done ? new Date() : null })
+    .values({ projectId, title: data.title, notes: data.notes ?? null, dueOn: data.dueOn ?? null, done: data.done ?? false, completedAt: data.done ? new Date() : null, sortOrder: await nextSortOrder(m, projectId) })
     .returning();
   return toMilestone(row!);
 }
@@ -68,6 +80,7 @@ const toCollection = (r: typeof c.$inferSelect): Collection => ({
   transactionId: r.transactionId,
   // The transaction can be deleted later: then the payment is open again.
   collectedAt: r.transactionId ? (r.collectedAt?.toISOString() ?? null) : null,
+  sortOrder: r.sortOrder,
 });
 
 export async function assertProject(id: string) {
@@ -76,14 +89,14 @@ export async function assertProject(id: string) {
   if (!p) throw notFound("Project");
 }
 
-/** A project's payments, or every open payment across projects when `openOnly` and no project. */
+/** A project's payments in your order (paid ones stay where you put them; the invoice follows it), or every open payment across projects by due date when `openOnly` and no project. */
 export async function listCollections(opts: { projectId?: string; openOnly?: boolean } = {}): Promise<Collection[]> {
   const db = await getDb();
   const rows = await db
     .select()
     .from(c)
     .where(and(opts.projectId ? eq(c.projectId, opts.projectId) : undefined, opts.openOnly ? isNull(c.transactionId) : undefined))
-    .orderBy(sql`${c.transactionId} is not null`, sql`${c.dueOn} asc nulls last`, asc(c.createdAt));
+    .orderBy(...(opts.projectId ? [asc(c.sortOrder), asc(c.createdAt)] : [sql`${c.transactionId} is not null`, sql`${c.dueOn} asc nulls last`, asc(c.createdAt)]));
   return rows.map(toCollection);
 }
 
@@ -102,6 +115,7 @@ export async function createCollection(projectId: string, input: CollectionInput
       currency: data.currency ?? project.currency,
       dueOn: data.dueOn ?? null,
       accountId: data.accountId ?? null,
+      sortOrder: await nextSortOrder(c, projectId),
     })
     .returning();
   return toCollection(row!);

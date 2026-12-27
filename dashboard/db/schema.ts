@@ -479,9 +479,11 @@ export const collections = pgTable(
     accountId: uuid("account_id").references(() => accounts.id, { onDelete: "set null" }),
     transactionId: uuid("transaction_id").references(() => transactions.id, { onDelete: "set null" }),
     collectedAt: timestamp("collected_at", { withTimezone: true }),
+    /** Your order within the project (drag and drop); the invoice lists payments in it. */
+    sortOrder: integer("sort_order").notNull().default(0),
     createdAt: createdAt(),
   },
-  (t) => [index("collections_project_idx").on(t.projectId, t.dueOn)],
+  (t) => [index("collections_project_idx").on(t.projectId, t.dueOn), index("collections_project_order_idx").on(t.projectId, t.sortOrder)],
 );
 
 export const contactMessages = pgTable(
@@ -537,7 +539,7 @@ export const tasks = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("tasks_status_due_idx").on(t.status, t.dueAt), index("tasks_project_idx").on(t.projectId)],
+  (t) => [index("tasks_status_due_idx").on(t.status, t.dueAt), index("tasks_project_idx").on(t.projectId, t.sortOrder)],
 );
 
 // ---------- Learning ----------

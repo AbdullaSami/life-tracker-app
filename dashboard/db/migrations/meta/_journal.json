@@ -120,6 +120,13 @@
       "when": 1798189365373,
       "tag": "0016_transaction_adjustment",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798367911577,
+      "tag": "0017_project_manual_order",
+      "breakpoints": true
     }
   ]
 }

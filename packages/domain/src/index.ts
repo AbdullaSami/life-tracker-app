@@ -12,6 +12,7 @@ export * from "./atm-fee";
 export * from "./subscriptions";
 export * from "./messages";
 export * from "./tasks";
+export * from "./order";
 export * from "./learning";
 export * from "./work";
 export * from "./reminders";

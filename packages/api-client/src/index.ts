@@ -183,6 +183,8 @@ export function createApiClient(opts: ApiClientOptions) {
       unshare: (projectId: string) => del(`/projects/${projectId}/share`),
       collections: (projectId: string) => get<T.List<T.Collection>>(`/projects/${projectId}/collections`),
       addCollection: (projectId: string, input: T.CollectionInput) => post<T.Collection>(`/projects/${projectId}/collections`, input),
+      /** Your drag and drop order of the project's tasks, milestones or payments; ids left out keep their places */
+      reorder: (projectId: string, input: T.ProjectOrderInput) => post<{ kind: T.ProjectOrderKind; ids: string[] }>(`/projects/${projectId}/order`, input),
     },
     milestones: {
       update: (id: string, input: T.MilestonePatch) => patch<T.Milestone>(`/milestones/${id}`, input),

@@ -1,9 +1,11 @@
 "use server";
 
-import type { CollectInput, CollectionInput, CollectionPatch, MilestoneInput, MilestonePatch } from "@life/domain";
+import type { ProjectOrderInput, TaskStatus, CollectInput, CollectionInput, CollectionPatch, MilestoneInput, MilestonePatch } from "@life/domain";
 import { runAction } from "@/lib/actions";
 import { shareProject, unshareProject } from "@/lib/share";
 import { updateSettings } from "@/lib/settings";
+import { reorderProject } from "@/lib/project-order";
+import { updateTask } from "@/lib/tasks";
 import { collect, createCollection, createMilestone, deleteCollection, deleteMilestone, updateCollection, updateMilestone } from "@/lib/collections";
 
 export async function saveMilestoneAction(projectId: string, id: string | null, input: MilestoneInput | MilestonePatch) {
@@ -36,4 +38,17 @@ export async function unshareProjectAction(id: string) {
 
 export async function saveInvoiceSettingsAction(invoiceName: string, invoiceDetails: string, invoicePaymentLink: string) {
   return runAction(() => updateSettings({ invoiceName: invoiceName.trim() || null, invoiceDetails: invoiceDetails.trim() || null, invoicePaymentLink: invoicePaymentLink.trim() || null }));
+}
+
+/** Save your drag and drop order of a project's tasks, milestones or payments. */
+export async function reorderAction(projectId: string, input: ProjectOrderInput) {
+  return runAction(() => reorderProject(projectId, input));
+}
+
+/** A board card dropped in a column: its status (if it changed), then its project's order. */
+export async function moveTaskAction(id: string, status: TaskStatus | null, order: { projectId: string; ids: string[] } | null) {
+  return runAction(async () => {
+    if (status) await updateTask(id, { status });
+    if (order) await reorderProject(order.projectId, { kind: "tasks", ids: order.ids });
+  });
 }

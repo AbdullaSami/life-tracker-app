@@ -779,6 +779,8 @@ export const milestone = z.object({
   dueOn: dateString.nullable(),
   done: z.boolean(),
   completedAt: timestamp.nullable(),
+  /** Your order within the project: lower comes first. */
+  sortOrder: z.number().int(),
 });
 export const milestoneInput = z.object({
   title: z.string().trim().min(1).max(200),
@@ -800,6 +802,8 @@ export const collection = z.object({
   accountId: id.nullable(),
   transactionId: id.nullable(),
   collectedAt: timestamp.nullable(),
+  /** Your order within the project: lower comes first. The invoice follows it. */
+  sortOrder: z.number().int(),
 });
 export const collectionInput = z.object({
   milestoneId: id.nullable().optional(),
@@ -810,6 +814,12 @@ export const collectionInput = z.object({
   accountId: id.nullable().optional(),
 });
 export const collectionPatch = patchOf(collectionInput);
+/** A project's tasks, milestones or payments in your new order. Ids you leave out keep their places among the rest. */
+export const projectOrderKinds = ["tasks", "milestones", "collections"] as const;
+export const projectOrderInput = z.object({
+  kind: z.enum(projectOrderKinds),
+  ids: z.array(id).min(1).max(500),
+});
 /** Collect: the money arrived. Creates an income transaction in the chosen account (default: the collection's), or links one that already exists (an SMS). */
 export const collectInput = z.object({
   accountId: id.optional(),
@@ -869,6 +879,8 @@ export const task = z.object({
   ctaPhone: z.string().nullable(),
   ctaLabel: z.string().nullable(),
   source: z.string(),
+  /** Your order within its project (0 for tasks without one): lower comes first. */
+  sortOrder: z.number().int(),
 });
 const phone = z
   .string()
@@ -1267,6 +1279,8 @@ export type MilestonePatch = z.input<typeof milestonePatch>;
 export type Collection = z.infer<typeof collection>;
 export type CollectionInput = z.input<typeof collectionInput>;
 export type CollectionPatch = z.input<typeof collectionPatch>;
+export type ProjectOrderKind = (typeof projectOrderKinds)[number];
+export type ProjectOrderInput = z.input<typeof projectOrderInput>;
 export type CollectInput = z.input<typeof collectInput>;
 export type AgentTasksInput = z.input<typeof agentTasksInput>;
 export type Task = z.infer<typeof task>;

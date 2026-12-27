@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, isNotNull, ne, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { schemas, type Project, type ProjectInput, type ProjectPatch, type Task, type TaskInput, type TaskPatch, type TaskQuery } from "@life/domain";
 import { notFound } from "@/lib/api";
+import { nextSortOrder } from "@/lib/collections";
 
 /** Tick a task done (or back to to-do). */
 export async function setTaskDone(id: string, done: boolean): Promise<void> {
@@ -29,6 +30,7 @@ export const toApiTask = (row: typeof schema.tasks.$inferSelect): Task => ({
   ctaPhone: row.ctaPhone,
   ctaLabel: row.ctaLabel,
   source: row.source,
+  sortOrder: row.sortOrder,
 });
 
 type Finance = { spentMinor: number; collectedMinor: number; plannedMinor: number; milestoneCount: number; milestonesDone: number };
@@ -119,6 +121,8 @@ export async function createTask(input: TaskInput, source: "manual" | "agent" = 
       ctaLabel: data.ctaLabel?.trim() || null,
       source,
       completedAt: data.status === "done" ? new Date() : null,
+      // A project task goes to the bottom of the project's order
+      sortOrder: data.projectId ? await nextSortOrder(schema.tasks, data.projectId) : 0,
     })
     .returning();
   return toApiTask(row!);
@@ -136,6 +140,11 @@ export async function updateTask(id: string, patch: TaskPatch): Promise<Task> {
     ctaLabel: data.ctaLabel === undefined ? undefined : data.ctaLabel?.trim() || null,
   };
   if (data.status) values.completedAt = data.status === "done" ? new Date() : null;
+  if (data.projectId) {
+    // Moved to another project: it goes to the bottom of that project's order
+    const [current] = await db.select({ projectId: schema.tasks.projectId }).from(schema.tasks).where(eq(schema.tasks.id, id));
+    if (current && current.projectId !== data.projectId) values.sortOrder = await nextSortOrder(schema.tasks, data.projectId);
+  }
   const [row] = await db.update(schema.tasks).set(values).where(eq(schema.tasks.id, id)).returning();
   if (!row) throw notFound("Task");
   return toApiTask(row);
@@ -187,7 +196,7 @@ export async function deleteProject(id: string): Promise<void> {
 
 // ---------- Tasks ----------
 
-/** Open tasks plus tasks done in the last `doneDays` days (0: open tasks only), optionally for one project. */
+/** Open tasks plus tasks done in the last `doneDays` days (0: open tasks only): by due date, or for one project in your order. */
 export async function listTasks(query: TaskQuery = {}): Promise<Task[]> {
   const q = schemas.taskQuery.parse(query);
   const db = await getDb();
@@ -197,7 +206,7 @@ export async function listTasks(query: TaskQuery = {}): Promise<Task[]> {
     .select()
     .from(t)
     .where(and(q.project ? eq(t.projectId, q.project) : undefined, q.doneDays ? or(ne(t.status, "done"), gte(t.completedAt, since)) : ne(t.status, "done")))
-    .orderBy(sql`${t.dueAt} asc nulls last`, desc(t.createdAt))
+    .orderBy(...(q.project ? [asc(t.sortOrder), desc(t.createdAt)] : [sql`${t.dueAt} asc nulls last`, desc(t.createdAt)]))
     .limit(500);
   return rows.map(toApiTask);
 }
