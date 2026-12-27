@@ -13,4 +13,5 @@ export * from "./instapay";
 export * from "./history";
 export * from "./duplicates";
 export * from "./owed";
+export * from "./debts";
 export * from "./reconcile";

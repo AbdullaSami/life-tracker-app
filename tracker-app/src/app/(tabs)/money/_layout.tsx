@@ -19,6 +19,7 @@ export default function MoneyLayout() {
       <Stack.Screen name="budgets" options={{ title: 'Budgets' }} />
       <Stack.Screen name="accounts" options={{ title: 'Accounts' }} />
       <Stack.Screen name="owed" options={{ title: 'Owed to me' }} />
+      <Stack.Screen name="i-owe" options={{ title: 'I owe' }} />
     </Stack>
   );
 }

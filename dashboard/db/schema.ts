@@ -185,11 +185,17 @@ export const transactions = pgTable(
      * It moves the balance only: never income, spending or saved, and never a duplicate.
      */
     isAdjustment: boolean("is_adjustment").notNull().default(false),
+    /**
+     * Money you borrowed (in) or paid back (out) on a loan. It moves the balance only: never income, spending
+     * or saved. Cleared if the loan is removed.
+     */
+    debtId: uuid("debt_id").references((): AnyPgColumn => debts.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index("transactions_project_idx").on(t.projectId),
+    index("transactions_debt_idx").on(t.debtId),
     index("transactions_occurred_idx").on(t.occurredAt),
     index("transactions_account_idx").on(t.accountId, t.occurredAt),
     index("transactions_category_idx").on(t.categoryId, t.occurredAt),
@@ -218,6 +224,22 @@ export const owedExpenses = pgTable(
   },
   (t) => [uniqueIndex("owed_expenses_expense_idx").on(t.expenseId)],
 );
+
+/**
+ * Money you borrowed from someone (I owe). What you borrowed and paid back are the transactions pointing at it
+ * (debt_id): in = borrowed into an account, out = paid back from one, all in the loan's currency.
+ */
+export const debts = pgTable("debts", {
+  id: pk(),
+  lender: text("lender").notNull(),
+  note: text("note"),
+  currency: text("currency").notNull(),
+  /** Closed by hand: settled outside the app, or forgiven by the lender. Null while it counts what you pay back. */
+  closed: owedClosure("closed"),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
 
 /** A transaction row as stored in its history (jsonb): every column but id and updated_at, timestamps as ISO strings. */
 export type TransactionSnapshot = E.TransactionSnapshot;

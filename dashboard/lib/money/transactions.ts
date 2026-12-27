@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, ilike, inArray, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { schemas as S, ATM_FEE_CURRENCY, ATM_FEE_MERCHANT, atmFeeNote, atmFromNote, canHaveAtmFee, OTHER_BANK_ATM_FEE_MINOR, parseAmountToMinor, todayIn, type ChangeSource, type List, type Transaction, type TransactionInput, type TransactionPatch, type TransactionQuery, type QuickExpenseInput, type UndoResult } from "@life/domain";
 import { getDb, schema } from "@/db";
@@ -38,6 +38,7 @@ export const toApiTransaction = (r: Row): Transaction => ({
   feeForTransactionId: r.feeForTransactionId,
   atmFee: null,
   isAdjustment: r.isAdjustment,
+  debtId: r.debtId,
 });
 
 /**
@@ -128,7 +129,7 @@ export async function listSettleableExpenses({ include }: { include?: string } =
     .select({ tx: t })
     .from(t)
     .leftJoin(i, eq(i.settlesTransactionId, t.id))
-    .where(and(eq(t.direction, "out"), eq(t.isAdjustment, false)))
+    .where(and(eq(t.direction, "out"), eq(t.isAdjustment, false), isNull(t.debtId)))
     .groupBy(t.id)
     .having(include ? or(sql`${paid} < ${t.baseAmountMinor}`, eq(t.id, include)) : sql`${paid} < ${t.baseAmountMinor}`)
     .orderBy(desc(t.occurredAt), desc(t.id))
@@ -209,7 +210,7 @@ const defaultBy = (source: Row["source"]): ChangeSource => (source === "sms" ? "
 export async function createTransaction(
   input: TransactionInput,
   source: Row["source"] = "manual",
-  opts: { smsMessageId?: string; by?: ChangeSource; feeForTransactionId?: string; adjustment?: boolean } = {},
+  opts: { smsMessageId?: string; by?: ChangeSource; feeForTransactionId?: string; adjustment?: boolean; debtId?: string } = {},
 ): Promise<Transaction> {
   const data = S.transactionInput.parse(input);
   if (data.direction === "transfer" && data.transferAccountId === data.accountId) throw badRequest("Pick two different accounts for a transfer");
@@ -240,6 +241,7 @@ export async function createTransaction(
       settlesTransactionId,
       feeForTransactionId: opts.feeForTransactionId ?? null,
       isAdjustment: opts.adjustment ?? false,
+      debtId: data.direction === "transfer" ? null : (opts.debtId ?? null),
     })
     .returning();
   await recordChange({ transactionId: row!.id, action: "create", source: opts.by ?? defaultBy(source), before: null, after: row! });
@@ -289,6 +291,8 @@ export async function updateTransaction(id: string, patch: TransactionPatch, by:
       projectId: next.direction === "transfer" ? null : next.projectId,
       countsAsSavings: next.countsAsSavings,
       settlesTransactionId,
+      // A transfer between your own accounts is never money borrowed or paid back
+      debtId: next.direction === "transfer" ? null : current.debtId,
     })
     .where(eq(t.id, id))
     .returning();

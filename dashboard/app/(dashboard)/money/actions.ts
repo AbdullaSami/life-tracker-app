@@ -14,8 +14,8 @@ import {
   undoTransactionChange,
   updateTransaction,
 } from "@/lib/money";
-import type { CategoryInput, CategoryPatch, OwedClosure, OwedInput, OwedPaybackInput, SavingsGoalInput, SavingsGoalPatch } from "@life/domain";
-import { closeOwed, createCategory, createSavingsGoal, deleteCategory, deleteSavingsGoal, recordOwedPayback, removeOwed, setBudget, setOwed, updateCategory, updateSavingsGoal } from "@/lib/money";
+import type { CategoryInput, CategoryPatch, DebtInput, DebtMoveInput, DebtPatch, OwedClosure, OwedInput, OwedPaybackInput, SavingsGoalInput, SavingsGoalPatch } from "@life/domain";
+import { borrowMore, closeOwed, createCategory, createDebt, removeDebt, repayDebt, updateDebt, createSavingsGoal, deleteCategory, deleteSavingsGoal, recordOwedPayback, removeOwed, setBudget, setOwed, updateCategory, updateSavingsGoal } from "@/lib/money";
 import { updateSettings } from "@/lib/settings";
 
 export async function saveTransactionAction(id: string | null, input: TransactionInput & TransactionPatch) {
@@ -96,4 +96,24 @@ export async function recordOwedPaybackAction(expenseId: string, input: OwedPayb
 
 export async function removeOwedAction(expenseId: string) {
   return runAction(() => removeOwed(expenseId));
+}
+
+export async function createDebtAction(input: DebtInput) {
+  return runAction(() => createDebt(input, "dashboard"));
+}
+
+export async function updateDebtAction(id: string, input: DebtPatch) {
+  return runAction(() => updateDebt(id, input));
+}
+
+export async function borrowMoreAction(id: string, input: DebtMoveInput) {
+  return runAction(() => borrowMore(id, input, "dashboard"));
+}
+
+export async function repayDebtAction(id: string, input: DebtMoveInput) {
+  return runAction(() => repayDebt(id, input, "dashboard"));
+}
+
+export async function removeDebtAction(id: string) {
+  return runAction(() => removeDebt(id, "dashboard"));
 }

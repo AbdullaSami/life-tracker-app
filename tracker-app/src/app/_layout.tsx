@@ -83,6 +83,8 @@ function RootStack() {
           <Stack.Screen name="transaction/[id]" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
           <Stack.Screen name="owed/new" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
           <Stack.Screen name="owed/[expenseId]" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
+          <Stack.Screen name="debt/new" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
+          <Stack.Screen name="debt/[id]" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
           <Stack.Screen name="review/[id]" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
           <Stack.Screen name="task/new" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
           <Stack.Screen name="project/[id]" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />

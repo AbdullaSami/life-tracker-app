@@ -4,7 +4,7 @@
  * (see the mutation defaults in lib/query.tsx).
  */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Account, Bank, Category, DuplicateCheck, HistoryLookups, OwedClosure, OwedInput, OwedPaybackInput, Project, Transaction, TransactionInput, TransactionPatch, TransactionQuery } from '@life/domain';
+import type { Account, Bank, Category, DebtInput, DebtMoveInput, DebtPatch, DuplicateCheck, HistoryLookups, OwedClosure, OwedInput, OwedPaybackInput, Project, Transaction, TransactionInput, TransactionPatch, TransactionQuery } from '@life/domain';
 import { useApi } from './api';
 
 export const moneyKeys = {
@@ -25,6 +25,8 @@ export const moneyKeys = {
   history: (id: string) => ['money', 'history', id] as const,
   owed: ['money', 'owed'] as const,
   owedItem: (expenseId: string) => ['money', 'owed', expenseId] as const,
+  debts: ['money', 'debts'] as const,
+  debt: (id: string) => ['money', 'debts', id] as const,
 };
 
 export function useMoneySummary(month?: string) {
@@ -242,6 +244,57 @@ export function useRemoveOwed() {
   const api = useApi();
   const invalidate = useInvalidateMoney();
   return useMutation({ mutationFn: (expenseId: string) => api.owed.remove(expenseId), onSettled: invalidate });
+}
+
+// ---------- I owe ----------
+/** Money you borrowed: still to pay back (per loan and per person), and loans already closed. */
+export function useDebts() {
+  const api = useApi();
+  return useQuery({ queryKey: moneyKeys.debts, queryFn: () => api.debts.list() });
+}
+
+/** One loan. Starts from the list when it is cached. */
+export function useDebt(id: string | undefined) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: moneyKeys.debt(id ?? ''),
+    enabled: !!id,
+    queryFn: () => api.debts.get(id!),
+    initialData: () => {
+      const list = qc.getQueryData<Awaited<ReturnType<typeof api.debts.list>>>(moneyKeys.debts);
+      return list ? [...list.open, ...list.closed].find((d) => d.id === id) : undefined;
+    },
+  });
+}
+
+export function useCreateDebt() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: (input: DebtInput) => api.debts.create(input), onSettled: invalidate });
+}
+
+/** Rename, change the note, settle or forgive by hand, or open again (closed: null). */
+export function useUpdateDebt() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: ({ id, input }: { id: string; input: DebtPatch }) => api.debts.update(id, input), onSettled: invalidate });
+}
+
+/** Pay back (repay) or borrow more on a loan. */
+export function useDebtMove() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({
+    mutationFn: ({ id, kind, input }: { id: string; kind: 'repay' | 'borrow'; input: DebtMoveInput }) => (kind === 'repay' ? api.debts.repay(id, input) : api.debts.borrow(id, input)),
+    onSettled: invalidate,
+  });
+}
+
+export function useRemoveDebt() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: (id: string) => api.debts.remove(id), onSettled: invalidate });
 }
 
 // ---------- Labels ----------

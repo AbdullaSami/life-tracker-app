@@ -24,6 +24,13 @@ export type OwedStatus = (typeof owedStatuses)[number];
 export const owedClosures = ["settled", "forgiven"] as const;
 export type OwedClosure = (typeof owedClosures)[number];
 
+/**
+ * Money you borrowed. open: still owe some of it; repaid: what you paid back covers it; settled: you marked it
+ * settled by hand (paid outside the app); forgiven: the lender let it go. Closed by hand uses owedClosures.
+ */
+export const debtStatuses = ["open", "repaid", "settled", "forgiven"] as const;
+export type DebtStatus = (typeof debtStatuses)[number];
+
 export const changeSources = ["dashboard", "app", "shortcut", "sms", "review", "connector", "system"] as const;
 export type ChangeSource = (typeof changeSources)[number];
 

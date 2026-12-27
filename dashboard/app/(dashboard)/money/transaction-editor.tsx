@@ -606,7 +606,13 @@ function TransactionForm({
                       : "Save expense"}
         </Button>
       </div>
-      {tx?.direction === "out" && (
+      {tx?.debtId && (
+        <a className="row-between t-label" href={`/money/i-owe?debt=${tx.debtId}`}>
+          <span className="c-nile">{tx.direction === "in" ? "Money you borrowed: see the loan in I owe" : "Paid back on a loan: see it in I owe"}</span>
+          <Icon name="chevron-right" size="sm" className="muted" />
+        </a>
+      )}
+      {tx?.direction === "out" && !tx.debtId && (
         <a className="row-between t-label" href={`/money/owed?expense=${tx.id}`}>
           <span className="c-nile">Someone owes me for this</span>
           <Icon name="chevron-right" size="sm" className="muted" />

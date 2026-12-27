@@ -5,7 +5,7 @@ import { addMonths, formatMoney, formatMonth, monthEnd, parseMonth, schemas } fr
 import { Empty, Icon, PageHeader, Panel, Section, StatTile } from "@/components/ui";
 import { listCollections } from "@/lib/collections";
 import { listProjects } from "@/lib/tasks";
-import { accountOptions, listCategories, listDeletedTransactions, listOwed, listPossibleDuplicates, listSettleableExpenses, listTransactions, moneyContext, moneySummary } from "@/lib/money";
+import { accountOptions, listCategories, listDebts, listDeletedTransactions, listOwed, listPossibleDuplicates, listSettleableExpenses, listTransactions, moneyContext, moneySummary } from "@/lib/money";
 import { MonthSelect, ShowMore, TransactionToolbar } from "./toolbar";
 import { CategorySpendList } from "./category-spend";
 import { TransactionTable } from "./transaction-table";
@@ -44,7 +44,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
     limit,
   });
 
-  const [summary, page, accounts, categories, projects, payments, settleable, duplicates, deleted, owed] = await Promise.all([
+  const [summary, page, accounts, categories, projects, payments, settleable, duplicates, deleted, owed, debts] = await Promise.all([
     moneySummary(month),
     listTransactions(filters),
     accountOptions(),
@@ -55,6 +55,7 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
     listPossibleDuplicates(),
     listDeletedTransactions(),
     listOwed(),
+    listDebts(),
   ]);
   const lookups = { accounts, categories, projects, timezone: ctx.timezone };
 
@@ -150,6 +151,19 @@ async function Money({ searchParams }: { searchParams: Promise<Search> }) {
                       : "Expenses you paid for someone else"}
                 </span>
                 <span className="t-figure c-coral">{owed.totalRemainingMinor ? formatMoney(owed.totalRemainingMinor, owed.currency) : <Icon name="chevron-right" size="sm" className="muted" />}</span>
+              </Link>
+            </Panel>
+          </Section>
+
+          <Section title="I owe" action={{ label: "All", href: "/money/i-owe" }}>
+            <Panel padded>
+              <Link className="row-between" href="/money/i-owe">
+                <span>
+                  {debts.open.length
+                    ? `${debts.open.length} ${debts.open.length === 1 ? "loan" : "loans"} to pay back${debts.people.length ? ` · ${debts.people.map((p) => p.lender).slice(0, 3).join(", ")}` : ""}`
+                    : "Money you borrowed from someone"}
+                </span>
+                <span className="t-figure c-coral">{debts.totalRemainingMinor ? formatMoney(debts.totalRemainingMinor, debts.currency) : <Icon name="chevron-right" size="sm" className="muted" />}</span>
               </Link>
             </Panel>
           </Section>

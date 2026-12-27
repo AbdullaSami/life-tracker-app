@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gte, lte, sql, type SQL } from "drizzle-orm";
+import { and, eq, gte, isNull, lte, sql, type SQL } from "drizzle-orm";
 import {
   addDays,
   addMonths,
@@ -29,9 +29,9 @@ const between = (tz: string, from: IsoDate, to: IsoDate) => sql`${localDate(tz)}
  * Spending: money out. Excludes transfers (they are their own direction) and transactions matched to a
  * subscription payment (those are already counted as fixed bills). A manual expense in a fixed category
  * such as Bills & internet still counts as spent. A balance adjustment from a cash check only lines the
- * balance up, so it is never spent.
+ * balance up, so it is never spent. Neither is paying back money you borrowed (I owe).
  */
-const isVariable = sql`${t.direction} = 'out' and not ${t.isAdjustment}
+const isVariable = sql`${t.direction} = 'out' and not ${t.isAdjustment} and ${t.debtId} is null
   and not exists (select 1 from ${schema.subscriptionPayments} sp where sp.transaction_id = ${t.id})`;
 
 async function sumBase(where: SQL): Promise<number> {
@@ -77,11 +77,12 @@ async function plannedSavingsMinor(today: IsoDate): Promise<number> {
  * Incoming money counts as income only when you said so: it has an income category (Salary, Freelance),
  * or it is a payment of one of your projects. Other money in (a refund, a friend paying you back) is not income.
  * Money in a category that settles expenses ("Settling an account or an invoice") pays you back for something
- * you spent, so it is never income, linked to an expense or not. Neither is a balance adjustment from a cash check.
+ * you spent, so it is never income, linked to an expense or not. Neither is a balance adjustment from a cash check,
+ * nor money you borrowed (I owe).
  */
 const settlesExpenses = sql`exists (select 1 from ${schema.categories} c where c.id = ${t.categoryId} and c.settles_expenses)`;
 const isIncome = sql`((${t.projectId} is not null or exists (select 1 from ${schema.categories} c where c.id = ${t.categoryId} and c.kind = 'income'))
-  and not ${settlesExpenses} and not ${t.isAdjustment})`;
+  and not ${settlesExpenses} and not ${t.isAdjustment} and ${t.debtId} is null)`;
 
 /**
  * Net saved: money that came into a savings account minus money that left one, for transactions that count as
@@ -89,7 +90,7 @@ const isIncome = sql`((${t.projectId} is not null or exists (select 1 from ${sch
  * A transfer between two savings accounts, or between two other accounts, changes nothing. Can be negative.
  * A savings account's opening balance counts once, in the month you set it (and a later change to it, in that
  * change's month), so spending it later shows as money that left your savings. A balance adjustment from a
- * cash check never counts.
+ * cash check never counts, nor does money you borrowed or paid back on a loan.
  */
 async function netSaved(where: SQL, month: IsoDate, end: IsoDate, ctx: Awaited<ReturnType<typeof moneyContext>>): Promise<number> {
   const db = await getDb();
@@ -105,7 +106,7 @@ async function netSaved(where: SQL, month: IsoDate, end: IsoDate, ctx: Awaited<R
         v: sql<string>`coalesce(sum(case when ${intoSavings} then ${t.baseAmountMinor} when ${outOfSavings} then -${t.baseAmountMinor} else 0 end), 0)::bigint`,
       })
       .from(t)
-      .where(and(where, eq(t.countsAsSavings, true), eq(t.isAdjustment, false))),
+      .where(and(where, eq(t.countsAsSavings, true), eq(t.isAdjustment, false), isNull(t.debtId))),
     db
       .select({ currency: a.currency, v: sql<string>`sum(${o.deltaMinor})::bigint` })
       .from(o)

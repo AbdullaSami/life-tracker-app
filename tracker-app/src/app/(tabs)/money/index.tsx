@@ -10,7 +10,7 @@ import { GoalRow } from '@/components/money/goal-row';
 import { PossibleDuplicates, RecentlyDeleted } from '@/components/money/money-checks';
 import { TransactionItem } from '@/components/money/transaction-item';
 import { QueryState } from '@/components/shell/query-state';
-import { moneyKeys, useAccounts, useBanks, useCategories, useMoneySummary, useOwed, useSavingsGoals, useTransactions } from '@/lib/money';
+import { moneyKeys, useAccounts, useBanks, useCategories, useDebts, useMoneySummary, useOwed, useSavingsGoals, useTransactions } from '@/lib/money';
 import { useQueryClient } from '@tanstack/react-query';
 import { useHideBalances } from '@/lib/preferences';
 import { makeStyles } from '@/theme';
@@ -28,6 +28,7 @@ export default function MoneyScreen() {
   const totals = totalsByCurrency(activeAccounts);
   const categories = useCategories();
   const owed = useOwed();
+  const debts = useDebts();
   const s = useStyles();
 
   const data = summary.data;
@@ -53,6 +54,7 @@ export default function MoneyScreen() {
       qc.invalidateQueries({ queryKey: moneyKeys.duplicates }),
       qc.invalidateQueries({ queryKey: moneyKeys.deleted }),
       owed.refetch(),
+      debts.refetch(),
     ]);
   };
   const m = (minor: number) => formatMoney(minor, data?.currency ?? 'EGP', { currency: false });
@@ -168,6 +170,17 @@ export default function MoneyScreen() {
             }
             value={owed.data?.totalRemainingMinor ? formatMoney(owed.data.totalRemainingMinor, owed.data.currency) : undefined}
             href="/money/owed"
+          />
+        </Panel>
+      </Section>
+
+      <Section title="I owe">
+        <Panel list>
+          <ListRow
+            icon="wallet"
+            label={debts.data?.open.length ? `${debts.data.open.length} ${debts.data.open.length === 1 ? 'loan' : 'loans'} to pay back` : 'Money you borrowed from someone'}
+            value={debts.data?.totalRemainingMinor ? formatMoney(debts.data.totalRemainingMinor, debts.data.currency) : undefined}
+            href="/money/i-owe"
           />
         </Panel>
       </Section>

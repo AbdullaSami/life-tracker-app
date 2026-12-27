@@ -111,6 +111,21 @@ export function createApiClient(opts: ApiClientOptions) {
       /** Nobody owes you for it after all. */
       remove: (expenseId: string) => request<{ ok: true }>("DELETE", `/owed/${expenseId}`),
     },
+    /** I owe: money you borrowed and what you paid back (never income, spending or saved). */
+    debts: {
+      list: () => get<T.DebtOverview>("/debts"),
+      get: (id: string) => get<T.Debt>(`/debts/${id}`),
+      /** You borrowed money: from whom, how much and into which account. */
+      create: (input: T.DebtInput) => request<T.Debt>("POST", "/debts", input),
+      /** Rename, change the note, settle or forgive by hand, or open again (closed: null). */
+      update: (id: string, input: T.DebtPatch) => patch<T.Debt>(`/debts/${id}`, input),
+      /** More money borrowed on this loan. */
+      borrow: (id: string, input: T.DebtMoveInput) => request<T.Debt>("POST", `/debts/${id}/borrow`, input),
+      /** You paid back (part of) it. */
+      repay: (id: string, input: T.DebtMoveInput) => request<T.Debt>("POST", `/debts/${id}/repay`, input),
+      /** Recorded by mistake: removes the loan and the money it recorded. */
+      remove: (id: string) => request<{ ok: true }>("DELETE", `/debts/${id}`),
+    },
     accounts: {
       ...crud<T.Account, T.AccountInput, T.AccountPatch>("/accounts"),
       /** Deletes an unused account, archives one with transactions */

@@ -94,6 +94,7 @@ async function expenseRow(expenseId: string): Promise<TxRow> {
   if (!row) throw notFound("Expense");
   if (row.direction !== "out") throw badRequest("Only an expense can be owed to you");
   if (row.isAdjustment) throw badRequest("A balance adjustment can't be owed to you");
+  if (row.debtId) throw badRequest("Money you paid back on a loan can't be owed to you");
   return row;
 }
 

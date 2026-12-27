@@ -168,6 +168,11 @@ export const transaction = z.object({
   isAdjustment: z.boolean(),
   /** Saved from a bank message about an InstaPay transfer you sent (you can mark that you got cash for it). */
   instapay: z.boolean().optional(),
+  /**
+   * Money you borrowed (in) or paid back (out) on a loan (see debt): the loan. Moves the balance only, never
+   * income, spending or saved. Optional: a transaction cached on the phone before this field existed has none.
+   */
+  debtId: id.nullable().optional(),
 });
 export const transactionInput = z
   .object({
@@ -310,6 +315,72 @@ export const owedPaybackInput = z.object({
   /** An income category that settles expenses; defaults to the first one. */
   categoryId: id.optional(),
   settle: z.boolean().default(false),
+});
+
+// ---------- I owe (money you borrowed) ----------
+/** Money in (borrowed) or out (paid back) on a loan. */
+export const debtMove = z.object({
+  id,
+  accountId: id,
+  amountMinor: positiveMinor,
+  currency,
+  occurredAt: timestamp,
+  note: z.string().nullable(),
+});
+/**
+ * Money you borrowed from someone: what came into your accounts (borrows) and what you paid back (repayments),
+ * all in the loan's currency. Neither counts as income, spending or saved.
+ */
+export const debt = z.object({
+  id,
+  lender: z.string(),
+  note: z.string().nullable(),
+  currency,
+  borrowedMinor: minor.nonnegative(),
+  repaidMinor: minor.nonnegative(),
+  /** Still to pay back (0 when repaid, settled or forgiven). */
+  remainingMinor: minor.nonnegative(),
+  /** remainingMinor in the base currency, at the borrows' own rate. */
+  remainingBaseMinor: minor.nonnegative(),
+  status: z.enum(E.debtStatuses),
+  /** When you marked it settled or forgiven. */
+  closedAt: timestamp.nullable(),
+  createdAt: timestamp,
+  /** Oldest first. */
+  borrows: z.array(debtMove),
+  repayments: z.array(debtMove),
+});
+export const debtOverview = z.object({
+  /** Still to pay back, newest first. */
+  open: z.array(debt),
+  /** Repaid, settled or forgiven, newest first (up to 50). */
+  closed: z.array(debt),
+  /** What you still owe each person, biggest first (base currency). */
+  people: z.array(z.object({ lender: z.string(), remainingBaseMinor: minor.nonnegative(), count: z.number().int().positive() })),
+  /** Everything still to pay back, in the base currency. */
+  totalRemainingMinor: minor.nonnegative(),
+  currency,
+});
+/** You borrowed money: from whom, how much and which account it went into. */
+export const debtInput = z.object({
+  lender: z.string().trim().min(1).max(120),
+  amountMinor: positiveMinor,
+  accountId: id,
+  occurredAt: timestamp.optional(),
+  note: z.string().trim().max(500).optional(),
+});
+/** Rename the lender, change the note, or close it by hand (settled outside the app, forgiven) or open it again (null). */
+export const debtPatch = z.object({
+  lender: z.string().trim().min(1).max(120).optional(),
+  note: z.string().trim().max(500).nullable().optional(),
+  closed: z.enum(E.owedClosures).nullable().optional(),
+});
+/** More money borrowed on the same loan, or money paid back: how much, and which account it came into or left. */
+export const debtMoveInput = z.object({
+  amountMinor: positiveMinor,
+  accountId: id,
+  occurredAt: timestamp.optional(),
+  note: z.string().trim().max(500).optional(),
 });
 
 /** "Log cash expense" Shortcut: dictated amount and note. */
@@ -577,6 +648,8 @@ export const transactionSnapshot = z.object({
   feeForTransactionId: id.nullable().optional(),
   /** Missing in changes recorded before adjustments existed (= false). */
   isAdjustment: z.boolean().optional(),
+  /** The loan it borrowed or paid back. Older history has no such field. */
+  debtId: id.nullable().optional(),
   createdAt: timestamp,
 });
 export const transactionChange = z.object({
@@ -1204,6 +1277,12 @@ export type OwedOverview = z.infer<typeof owedOverview>;
 export type OwedInput = z.input<typeof owedInput>;
 export type OwedClose = z.input<typeof owedClose>;
 export type OwedPaybackInput = z.input<typeof owedPaybackInput>;
+export type DebtMove = z.infer<typeof debtMove>;
+export type Debt = z.infer<typeof debt>;
+export type DebtOverview = z.infer<typeof debtOverview>;
+export type DebtInput = z.input<typeof debtInput>;
+export type DebtPatch = z.input<typeof debtPatch>;
+export type DebtMoveInput = z.input<typeof debtMoveInput>;
 export type TransactionInput = z.input<typeof transactionInput>;
 export type TransactionPatch = z.input<typeof transactionPatch>;
 export type TransactionQuery = z.input<typeof transactionQuery>;

@@ -396,7 +396,12 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
             Delete transaction
           </Button>
         ) : null}
-        {tx?.direction === 'out' ? (
+        {tx?.debtId ? (
+          <Button block variant="ghost" icon="wallet" onPress={() => router.push(`/debt/${tx.debtId}`)}>
+            {tx.direction === 'in' ? 'Borrowed: open the loan' : 'Paid back: open the loan'}
+          </Button>
+        ) : null}
+        {tx?.direction === 'out' && !tx.debtId ? (
           <Button block variant="ghost" icon="wallet" onPress={() => router.push(`/owed/${tx.id}`)}>
             Someone owes me for this
           </Button>

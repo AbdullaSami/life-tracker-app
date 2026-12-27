@@ -37,6 +37,7 @@ export function snapshot(r: Row): TransactionSnapshot {
     settlesTransactionId: r.settlesTransactionId,
     feeForTransactionId: r.feeForTransactionId,
     isAdjustment: r.isAdjustment,
+    debtId: r.debtId,
     createdAt: r.createdAt.toISOString(),
   };
 }
@@ -58,6 +59,7 @@ const keys: (keyof TransactionSnapshot)[] = [
   "countsAsSavings",
   "settlesTransactionId",
   "feeForTransactionId",
+  "debtId",
 ];
 
 /** Same row (by value). Timestamps compare as instants. */
@@ -162,7 +164,7 @@ export async function listDeletedTransactions({ days = 30 }: { days?: number } =
 }
 
 /** Ids that still exist, of those given. */
-async function existing(table: typeof schema.accounts | typeof schema.categories | typeof schema.projects | typeof t, ids: (string | null)[]): Promise<Set<string>> {
+async function existing(table: typeof schema.accounts | typeof schema.categories | typeof schema.projects | typeof schema.debts | typeof t, ids: (string | null)[]): Promise<Set<string>> {
   const list = ids.filter((v): v is string => !!v);
   if (!list.length) return new Set();
   const db = await getDb();
@@ -179,11 +181,12 @@ async function columnsFor(s: TransactionSnapshot, selfId: string) {
   if (!accounts.has(s.accountId) || (s.transferAccountId && !accounts.has(s.transferAccountId))) {
     throw badRequest("An account this transaction used was deleted, so it can't be put back");
   }
-  const [cats, projects, expenses, feeFor] = await Promise.all([
+  const [cats, projects, expenses, feeFor, debts] = await Promise.all([
     existing(schema.categories, [s.categoryId]),
     existing(schema.projects, [s.projectId]),
     existing(t, [s.settlesTransactionId === selfId ? null : s.settlesTransactionId]),
     existing(t, [s.feeForTransactionId === selfId ? null : (s.feeForTransactionId ?? null)]),
+    existing(schema.debts, [s.debtId ?? null]),
   ]);
   return {
     accountId: s.accountId,
@@ -203,6 +206,7 @@ async function columnsFor(s: TransactionSnapshot, selfId: string) {
     settlesTransactionId: s.settlesTransactionId && expenses.has(s.settlesTransactionId) ? s.settlesTransactionId : null,
     feeForTransactionId: s.feeForTransactionId && feeFor.has(s.feeForTransactionId) ? s.feeForTransactionId : null,
     isAdjustment: s.isAdjustment ?? false,
+    debtId: s.debtId && debts.has(s.debtId) ? s.debtId : null,
   };
 }
 
