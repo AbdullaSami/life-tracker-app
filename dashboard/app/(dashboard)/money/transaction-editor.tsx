@@ -608,7 +608,11 @@ function TransactionForm({
       </div>
       {tx?.debtId && (
         <a className="row-between t-label" href={`/money/i-owe?debt=${tx.debtId}`}>
-          <span className="c-nile">{tx.direction === "in" ? "Money you borrowed: see the loan in I owe" : "Paid back on a loan: see it in I owe"}</span>
+          <span className="c-nile">{tx.direction === "in"
+              ? "Money you borrowed: see the loan in I owe"
+              : tx.linkAmountMinor
+                ? `${formatMoney(tx.linkAmountMinor, tx.currency)} of it paid back a loan (the rest is spending): see it in I owe`
+                : "Paid back on a loan: see it in I owe"}</span>
           <Icon name="chevron-right" size="sm" className="muted" />
         </a>
       )}

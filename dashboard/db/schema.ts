@@ -190,6 +190,12 @@ export const transactions = pgTable(
      * or saved. Cleared if the loan is removed.
      */
     debtId: uuid("debt_id").references((): AnyPgColumn => debts.id, { onDelete: "set null" }),
+    /**
+     * The part of this transaction that the loan (debt_id) or the expense it settles (settles_transaction_id)
+     * covers, in its own currency, when that is less than all of it: an InstaPay of 2,000 of which 1,500 paid back
+     * a loan. The rest counts as it would without the link. Null: all of it.
+     */
+    linkAmountMinor: money("link_amount_minor"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

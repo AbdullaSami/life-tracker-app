@@ -1,6 +1,6 @@
 "use client";
 
-import { expenseLabel, formatDayTime, paidBackText, type Category, type Transaction } from "@life/domain";
+import { expenseLabel, formatDayTime, formatMoney, paidBackText, type Category, type Transaction } from "@life/domain";
 import { Amount, Badge, Empty, LogoChip, type Tone } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
 import { useTransactionEditor } from "./transaction-editor";
@@ -91,7 +91,9 @@ export function TransactionTable({
                   {tx.isAdjustment ? (
                     <Badge tone="lapis" srSuffix="(not counted as income or spending)">Adjustment</Badge>
                   ) : tx.debtId ? (
-                    <Badge tone="lapis" srSuffix="(not counted as income or spending)">{tx.direction === "in" ? "Borrowed" : "Paid back"}</Badge>
+                    <Badge tone="lapis" srSuffix={tx.linkAmountMinor ? "(only the rest counts as spending)" : "(not counted as income or spending)"}>
+                      {tx.direction === "in" ? "Borrowed" : tx.linkAmountMinor ? `Paid back ${formatMoney(tx.linkAmountMinor, tx.currency, { currency: false })}` : "Paid back"}
+                    </Badge>
                   ) : tx.direction === "transfer" ? <Badge tone="brass">Transfer</Badge> : cat ? <Badge tone={cat.kind === "income" ? "nile" : "neutral"}>{cat.name}</Badge> : <span className="t-label muted">—</span>}
                 </td>
                 <td>{formatDayTime(tx.occurredAt, timezone)}</td>

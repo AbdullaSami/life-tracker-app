@@ -1,29 +1,42 @@
 import "server-only";
-import { asc, desc, eq, inArray } from "drizzle-orm";
-import { BASE_CURRENCY, debtState, schemas as S, type ChangeSource, type Debt, type DebtInput, type DebtMove, type DebtMoveInput, type DebtOverview, type DebtPatch } from "@life/domain";
+import { and, asc, desc, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
+import { alias as aliasOf } from "drizzle-orm/pg-core";
+import { BASE_CURRENCY, debtState, schemas as S, type ChangeSource, type Debt, type DebtInput, type DebtLinkInput, type DebtMove, type DebtMoveInput, type DebtOverview, type DebtPatch, type Transaction } from "@life/domain";
 import { getDb, schema } from "@/db";
 import { badRequest, notFound } from "@/lib/api";
-import { createTransaction, deleteTransaction } from "./transactions";
+import { patchTransactionRow } from "./history";
+import { linkPart } from "./links";
+import { createTransaction, deleteTransaction, withSettlements } from "./transactions";
 
 /**
  * I owe: money you borrowed from someone. Borrowing records money into an account and paying back records money
  * out of one, both pointing at the loan (transactions.debt_id), so balances move but neither ever counts as
  * income, spending or saved (see summary.ts). What is still owed is borrowed minus paid back.
+ *
+ * A repayment can also be money already recorded (an InstaPay or expense from a bank message): it is linked to the
+ * loan instead of recording new money, all of it or only part (transactions.link_amount_minor; the rest is still
+ * spending).
  */
 
 const t = schema.transactions;
 const d = schema.debts;
+const alias = aliasOf(t, "settling");
 type DebtRow = typeof d.$inferSelect;
 type TxRow = typeof t.$inferSelect;
 
 const LIST_LIMIT = 50;
 
+/** The part of a transaction that counts towards its loan. */
+const part = (r: TxRow) => r.linkAmountMinor ?? r.amountMinor;
+
 const move = (r: TxRow): DebtMove => ({
   id: r.id,
   accountId: r.accountId,
-  amountMinor: r.amountMinor,
+  amountMinor: part(r),
+  totalMinor: r.amountMinor,
   currency: r.currency as DebtMove["currency"],
   occurredAt: r.occurredAt.toISOString(),
+  merchant: r.merchant,
   note: r.note,
 });
 
@@ -43,8 +56,8 @@ async function build(rows: DebtRow[]): Promise<Debt[]> {
     const borrows = list.filter((x) => x.direction === "in" && x.currency === r.currency);
     const repayments = list.filter((x) => x.direction === "out" && x.currency === r.currency);
     const sum = (xs: TxRow[], k: "amountMinor" | "baseAmountMinor") => xs.reduce((s, x) => s + x[k], 0);
-    const borrowedMinor = sum(borrows, "amountMinor");
-    const repaidMinor = sum(repayments, "amountMinor");
+    const borrowedMinor = borrows.reduce((s, x) => s + part(x), 0);
+    const repaidMinor = repayments.reduce((s, x) => s + part(x), 0);
     const { status, remainingMinor } = debtState({ borrowedMinor, repaidMinor, closed: r.closed });
     return {
       id: r.id,
@@ -54,7 +67,7 @@ async function build(rows: DebtRow[]): Promise<Debt[]> {
       borrowedMinor,
       repaidMinor,
       remainingMinor,
-      remainingBaseMinor: borrowedMinor ? Math.round((remainingMinor * sum(borrows, "baseAmountMinor")) / borrowedMinor) : 0,
+      remainingBaseMinor: borrowedMinor ? Math.round((remainingMinor * sum(borrows, "baseAmountMinor")) / sum(borrows, "amountMinor")) : 0,
       status,
       closedAt: r.closedAt ? r.closedAt.toISOString() : null,
       createdAt: r.createdAt.toISOString(),
@@ -169,10 +182,81 @@ export async function repayDebt(id: string, input: DebtMoveInput, by: ChangeSour
     "manual",
     { by, debtId: id },
   );
+  return afterRepay(id, loan);
+}
+
+/** Paid it all back: a settled mark is no longer needed, it shows as paid back. */
+async function afterRepay(id: string, loan: DebtRow): Promise<Debt> {
   const after = await getDebt(id);
-  // Paid it all back: a settled mark is no longer needed, it shows as paid back
   if (loan.closed === "settled" && after.repaidMinor >= after.borrowedMinor) return updateDebt(id, { closed: null });
   return after;
+}
+
+const CANDIDATE_LIMIT = 60;
+
+/**
+ * Money already recorded that could be a repayment on this loan, newest first: money out in the loan's currency
+ * that is not on a loan yet, not a balance adjustment, a fee, a bill paid or an expense someone owes you for.
+ */
+export async function repaymentCandidates(id: string): Promise<Transaction[]> {
+  const loan = await debtRow(id);
+  const db = await getDb();
+  const o = schema.owedExpenses;
+  const sp = schema.subscriptionPayments;
+  const rows = await db
+    .select()
+    .from(t)
+    .where(
+      and(
+        eq(t.direction, "out"),
+        eq(t.currency, loan.currency),
+        isNull(t.debtId),
+        eq(t.isAdjustment, false),
+        isNull(t.feeForTransactionId),
+        notExists(db.select({ x: sql`1` }).from(o).where(eq(o.expenseId, t.id))),
+        notExists(db.select({ x: sql`1` }).from(sp).where(eq(sp.transactionId, t.id))),
+        notExists(db.select({ x: sql`1` }).from(alias).where(eq(alias.settlesTransactionId, t.id))),
+      ),
+    )
+    .orderBy(desc(t.occurredAt), desc(t.id))
+    .limit(CANDIDATE_LIMIT);
+  return withSettlements(rows);
+}
+
+/**
+ * Money already recorded is (part of) a repayment: link it to the loan instead of recording new money. Linking a
+ * repayment of this loan again changes how much of it counts. The rest of it is still spending.
+ */
+export async function linkRepayment(id: string, input: DebtLinkInput, by: ChangeSource = "system"): Promise<Debt> {
+  const data = S.debtLinkInput.parse(input);
+  const loan = await debtRow(id);
+  if (loan.closed === "forgiven") throw badRequest("Open it again before paying money back on it");
+  const db = await getDb();
+  const [tx] = await db.select().from(t).where(eq(t.id, data.transactionId));
+  if (!tx) throw notFound("Transaction");
+  if (tx.direction !== "out") throw badRequest("Pick money that went out of an account");
+  if (tx.isAdjustment) throw badRequest("A balance adjustment can't pay back a loan");
+  if (tx.debtId && tx.debtId !== id) throw badRequest("That money is already on another loan");
+  if (tx.currency !== loan.currency) throw badRequest(`This loan is in ${loan.currency}: pick money in ${loan.currency}`);
+  if (data.amountMinor > tx.amountMinor) throw badRequest("That's more than the money you picked");
+  const [owed] = await db.select({ id: schema.owedExpenses.id }).from(schema.owedExpenses).where(eq(schema.owedExpenses.expenseId, tx.id));
+  if (owed) throw badRequest("Someone owes you for that expense, so it can't pay back a loan");
+  await patchTransactionRow(tx.id, { debtId: id, linkAmountMinor: linkPart(data.amountMinor, tx.amountMinor) }, by);
+  return afterRepay(id, loan);
+}
+
+/**
+ * A repayment is not on this loan after all: the money stays recorded, as an ordinary expense again (it counts as
+ * spending). Money you borrowed is removed with Remove, not here.
+ */
+export async function unlinkRepayment(id: string, transactionId: string, by: ChangeSource = "system"): Promise<Debt> {
+  await debtRow(id);
+  const db = await getDb();
+  const [tx] = await db.select({ debtId: t.debtId, direction: t.direction }).from(t).where(eq(t.id, transactionId));
+  if (!tx || tx.debtId !== id) throw notFound("Repayment");
+  if (tx.direction !== "out") throw badRequest("Only money paid back can be unlinked");
+  await patchTransactionRow(transactionId, { debtId: null, linkAmountMinor: null }, by);
+  return getDebt(id);
 }
 
 /**

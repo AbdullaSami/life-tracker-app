@@ -1,0 +1,1 @@
+ALTER TABLE "transactions" ADD COLUMN "link_amount_minor" bigint;

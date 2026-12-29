@@ -38,6 +38,7 @@ export function snapshot(r: Row): TransactionSnapshot {
     feeForTransactionId: r.feeForTransactionId,
     isAdjustment: r.isAdjustment,
     debtId: r.debtId,
+    linkAmountMinor: r.linkAmountMinor,
     createdAt: r.createdAt.toISOString(),
   };
 }
@@ -60,6 +61,7 @@ const keys: (keyof TransactionSnapshot)[] = [
   "settlesTransactionId",
   "feeForTransactionId",
   "debtId",
+  "linkAmountMinor",
 ];
 
 /** Same row (by value). Timestamps compare as instants. */
@@ -207,6 +209,8 @@ async function columnsFor(s: TransactionSnapshot, selfId: string) {
     feeForTransactionId: s.feeForTransactionId && feeFor.has(s.feeForTransactionId) ? s.feeForTransactionId : null,
     isAdjustment: s.isAdjustment ?? false,
     debtId: s.debtId && debts.has(s.debtId) ? s.debtId : null,
+    // Only with a link it still has (older history has no such field: all of it)
+    linkAmountMinor: (s.debtId && debts.has(s.debtId)) || (s.settlesTransactionId && expenses.has(s.settlesTransactionId)) ? (s.linkAmountMinor ?? null) : null,
   };
 }
 

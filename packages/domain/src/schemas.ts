@@ -173,6 +173,11 @@ export const transaction = z.object({
    * income, spending or saved. Optional: a transaction cached on the phone before this field existed has none.
    */
   debtId: id.nullable().optional(),
+  /**
+   * The part of it the loan (debtId) or the expense it settles covers, when less than all of it. The rest counts
+   * as it would without the link. Null or missing: all of it.
+   */
+  linkAmountMinor: positiveMinor.nullable().optional(),
 });
 export const transactionInput = z
   .object({
@@ -257,9 +262,13 @@ export const owedPayback = z.object({
   id,
   merchant: z.string().nullable(),
   note: z.string().nullable(),
+  /** The part of the money that paid this expense back. */
   amountMinor: positiveMinor,
+  /** All of the money in that transaction (more than amountMinor when only part of it paid this back). */
+  totalMinor: positiveMinor,
   currency,
   occurredAt: timestamp,
+  accountId: id,
 });
 /**
  * An expense you paid for someone else. Paid back = incomes that settle it (in the expense's currency).
@@ -316,15 +325,28 @@ export const owedPaybackInput = z.object({
   categoryId: id.optional(),
   settle: z.boolean().default(false),
 });
+/**
+ * Money already recorded (an InstaPay or transfer in from a bank message) is the pay-back: link it to the expense
+ * instead of recording new money. amountMinor: how much of it paid this back (at most all of it).
+ */
+export const owedLinkInput = z.object({
+  transactionId: id,
+  amountMinor: positiveMinor,
+  settle: z.boolean().default(false),
+});
 
 // ---------- I owe (money you borrowed) ----------
 /** Money in (borrowed) or out (paid back) on a loan. */
 export const debtMove = z.object({
   id,
   accountId: id,
+  /** The part of the money that counts towards the loan. */
   amountMinor: positiveMinor,
+  /** All of the money in that transaction (more than amountMinor when only part of it went to the loan). */
+  totalMinor: positiveMinor,
   currency,
   occurredAt: timestamp,
+  merchant: z.string().nullable(),
   note: z.string().nullable(),
 });
 /**
@@ -381,6 +403,14 @@ export const debtMoveInput = z.object({
   accountId: id,
   occurredAt: timestamp.optional(),
   note: z.string().trim().max(500).optional(),
+});
+/**
+ * Money already recorded (an expense or InstaPay from a bank message) is the repayment: link it to the loan
+ * instead of recording new money. amountMinor: how much of it paid the loan back (at most all of it).
+ */
+export const debtLinkInput = z.object({
+  transactionId: id,
+  amountMinor: positiveMinor,
 });
 
 /** "Log cash expense" Shortcut: dictated amount and note. */
@@ -650,6 +680,8 @@ export const transactionSnapshot = z.object({
   isAdjustment: z.boolean().optional(),
   /** The loan it borrowed or paid back. Older history has no such field. */
   debtId: id.nullable().optional(),
+  /** The part of it the loan or the settled expense covers. Older history has no such field (= all of it). */
+  linkAmountMinor: positiveMinor.nullable().optional(),
   createdAt: timestamp,
 });
 export const transactionChange = z.object({
@@ -1283,6 +1315,8 @@ export type DebtOverview = z.infer<typeof debtOverview>;
 export type DebtInput = z.input<typeof debtInput>;
 export type DebtPatch = z.input<typeof debtPatch>;
 export type DebtMoveInput = z.input<typeof debtMoveInput>;
+export type DebtLinkInput = z.input<typeof debtLinkInput>;
+export type OwedLinkInput = z.input<typeof owedLinkInput>;
 export type TransactionInput = z.input<typeof transactionInput>;
 export type TransactionPatch = z.input<typeof transactionPatch>;
 export type TransactionQuery = z.input<typeof transactionQuery>;

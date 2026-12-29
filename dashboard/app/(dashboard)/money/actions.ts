@@ -14,8 +14,8 @@ import {
   undoTransactionChange,
   updateTransaction,
 } from "@/lib/money";
-import type { CategoryInput, CategoryPatch, DebtInput, DebtMoveInput, DebtPatch, OwedClosure, OwedInput, OwedPaybackInput, SavingsGoalInput, SavingsGoalPatch } from "@life/domain";
-import { borrowMore, closeOwed, createCategory, createDebt, removeDebt, repayDebt, updateDebt, createSavingsGoal, deleteCategory, deleteSavingsGoal, recordOwedPayback, removeOwed, setBudget, setOwed, updateCategory, updateSavingsGoal } from "@/lib/money";
+import type { CategoryInput, CategoryPatch, DebtInput, DebtLinkInput, DebtMoveInput, DebtPatch, OwedClosure, OwedInput, OwedLinkInput, OwedPaybackInput, SavingsGoalInput, SavingsGoalPatch } from "@life/domain";
+import { borrowMore, closeOwed, createCategory, createDebt, linkOwedPayback, linkRepayment, paybackCandidates, removeDebt, repayDebt, repaymentCandidates, unlinkOwedPayback, unlinkRepayment, updateDebt, createSavingsGoal, deleteCategory, deleteSavingsGoal, recordOwedPayback, removeOwed, setBudget, setOwed, updateCategory, updateSavingsGoal } from "@/lib/money";
 import { updateSettings } from "@/lib/settings";
 
 export async function saveTransactionAction(id: string | null, input: TransactionInput & TransactionPatch) {
@@ -116,4 +116,28 @@ export async function repayDebtAction(id: string, input: DebtMoveInput) {
 
 export async function removeDebtAction(id: string) {
   return runAction(() => removeDebt(id, "dashboard"));
+}
+
+export async function repaymentCandidatesAction(id: string) {
+  return runAction(() => repaymentCandidates(id), { revalidate: false });
+}
+
+export async function linkRepaymentAction(id: string, input: DebtLinkInput) {
+  return runAction(() => linkRepayment(id, input, "dashboard"));
+}
+
+export async function unlinkRepaymentAction(id: string, transactionId: string) {
+  return runAction(() => unlinkRepayment(id, transactionId, "dashboard"));
+}
+
+export async function paybackCandidatesAction(expenseId: string) {
+  return runAction(() => paybackCandidates(expenseId), { revalidate: false });
+}
+
+export async function linkOwedPaybackAction(expenseId: string, input: OwedLinkInput) {
+  return runAction(() => linkOwedPayback(expenseId, input, "dashboard"));
+}
+
+export async function unlinkOwedPaybackAction(expenseId: string, transactionId: string) {
+  return runAction(() => unlinkOwedPayback(expenseId, transactionId, "dashboard"));
 }

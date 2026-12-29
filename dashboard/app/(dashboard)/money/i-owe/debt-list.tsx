@@ -3,9 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { debtShortMinor, debtStatusLabel, debtText, formatDayMonth, formatMoney, parseAmountToMinor, todayIn, type Debt, type DebtOverview, type OwedClosure } from "@life/domain";
-import { Badge, Button, Drawer, Empty, Field, Input, Panel, ProgressBar, Section, Select, StatTile, type Tone } from "@/components/ui";
+import { Badge, Button, Drawer, Empty, Field, Input, Panel, ProgressBar, Section, Segmented, Select, StatTile, type Tone } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
-import { borrowMoreAction, createDebtAction, removeDebtAction, repayDebtAction, updateDebtAction } from "../actions";
+import { borrowMoreAction, createDebtAction, linkRepaymentAction, removeDebtAction, repayDebtAction, repaymentCandidatesAction, unlinkRepaymentAction, updateDebtAction } from "../actions";
+import { defaultPart, RecordedMoneyFields, useRecordedMoney } from "../recorded-money";
 
 type Editing = { open: false } | { open: true; debt: Debt | null; key: number };
 type Result = { ok: true } | { ok: false; error: string };
@@ -145,6 +146,7 @@ function DebtForm({ debt, accounts, timezone, onDone }: { debt: Debt | null; acc
   const moves = debt
     ? [...debt.borrows.map((m) => ({ ...m, kind: "Borrowed" })), ...debt.repayments.map((m) => ({ ...m, kind: "Paid back" }))].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
     : [];
+  const f = (m: number) => formatMoney(m, debt?.currency ?? "EGP");
 
   return (
     <form
@@ -158,8 +160,24 @@ function DebtForm({ debt, accounts, timezone, onDone }: { debt: Debt | null; acc
         <div className="stack stack-2">
           <span className="t-body-m">{debtText(debt)}</span>
           {moves.map((m) => (
-            <span key={m.id} className="t-label muted">
-              {day(m.occurredAt)} · {m.kind} {formatMoney(m.amountMinor, m.currency)} · {m.kind === "Borrowed" ? "into" : "from"} {label(m.accountId)}
+            <span key={m.id} className="row-between t-label muted">
+              <span>
+                {day(m.occurredAt)} · {m.kind} {f(m.amountMinor)}
+                {m.totalMinor > m.amountMinor ? ` of ${f(m.totalMinor)}` : ""} · {m.kind === "Borrowed" ? "into" : "from"} {label(m.accountId)}
+                {m.merchant && m.merchant !== debt.lender ? ` · ${m.merchant}` : ""}
+              </span>
+              {m.kind === "Paid back" && (
+                <Button
+                  variant="ghost"
+                  disabled={pending}
+                  onClick={() =>
+                    confirm("Unlink this money from the loan? It stays recorded, as an ordinary expense that counts as spending. To remove it completely, delete it from Money.") &&
+                    run(() => unlinkRepaymentAction(debt.id, m.id))
+                  }
+                >
+                  Unlink
+                </Button>
+              )}
             </span>
           ))}
         </div>
@@ -199,6 +217,7 @@ function DebtForm({ debt, accounts, timezone, onDone }: { debt: Debt | null; acc
           pending={pending}
           onCancel={() => setMoving(null)}
           onSave={(input) => run(() => (moving === "repay" ? repayDebtAction(debt.id, input) : borrowMoreAction(debt.id, input)))}
+          onLink={(input) => run(() => linkRepaymentAction(debt.id, input))}
         />
       )}
       {debt && !moving && (
@@ -260,6 +279,7 @@ function MoveForm({
   pending,
   onCancel,
   onSave,
+  onLink,
 }: {
   debt: Debt;
   kind: "repay" | "borrow";
@@ -268,6 +288,7 @@ function MoveForm({
   pending: boolean;
   onCancel: () => void;
   onSave: (input: { amountMinor: number; accountId: string; occurredAt?: string }) => void;
+  onLink: (input: { transactionId: string; amountMinor: number }) => void;
 }) {
   const today = todayIn(timezone);
   const short = debtShortMinor(debt);
@@ -276,8 +297,24 @@ function MoveForm({
   const [date, setDate] = useState(today);
   const [error, setError] = useState<string | null>(null);
   const account = accounts.find((a) => a.id === accountId);
+  // Paying back: new money (cash, by hand), or money already recorded (an InstaPay from a bank message)
+  const [source, setSource] = useState<"new" | "recorded">("new");
+  const recorded = useRecordedMoney(() => repaymentCandidatesAction(debt.id), kind === "repay" && source === "recorded");
+  const [txId, setTxId] = useState("");
+  const [part, setPart] = useState("");
+
+  function link() {
+    const tx = recorded.list?.find((x) => x.id === txId);
+    if (!tx) return setError("Pick the money that paid it back");
+    const amountMinor = parseAmountToMinor(part, debt.currency);
+    if (!amountMinor) return setError("Enter how much of it paid the loan back");
+    if (amountMinor > tx.amountMinor) return setError(`That's more than the ${formatMoney(tx.amountMinor, tx.currency)} you picked`);
+    setError(null);
+    onLink({ transactionId: tx.id, amountMinor });
+  }
 
   function save() {
+    if (kind === "repay" && source === "recorded") return link();
     const amountMinor = parseAmountToMinor(amount, debt.currency);
     if (!amountMinor) return setError(kind === "repay" ? "Enter how much you paid back" : "Enter how much you borrowed");
     if (!accountId) return setError(`Pick an account in ${debt.currency}`);
@@ -288,21 +325,56 @@ function MoveForm({
   return (
     <div className="panel panel--padded stack stack-12">
       <span className="t-body-m">{kind === "repay" ? `Pay back ${debt.lender}` : `Borrowed more from ${debt.lender}`}</span>
-      <Field label={`Amount (${debt.currency})`} hint={kind === "repay" && short ? `${formatMoney(short, debt.currency)} is still to pay back.` : undefined}>
-        {(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(ev) => setAmount(ev.target.value)} autoFocus />}
-      </Field>
-      <Field label={kind === "repay" ? "From account" : "Into account"} hint={kind === "repay" ? "Its balance goes down. This is not spending." : undefined}>
-        {(id) => (
-          <Select id={id} value={accountId} onChange={(ev) => setAccountId(ev.target.value)} required>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.label}
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
-      <Field label="Day">{(id) => <Input id={id} type="date" value={date} max={today} onChange={(ev) => setDate(ev.target.value)} />}</Field>
+      {kind === "repay" && (
+        <Segmented
+          label="How you paid it back"
+          value={source}
+          onChange={(v) => {
+            setSource(v);
+            setError(null);
+          }}
+          options={[
+            { value: "new", label: "Cash or by hand" },
+            { value: "recorded", label: "Already recorded" },
+          ]}
+        />
+      )}
+      {kind === "repay" && source === "recorded" ? (
+        <RecordedMoneyFields
+          list={recorded.list}
+          error={recorded.error}
+          accounts={accounts}
+          timezone={timezone}
+          transactionId={txId}
+          onPick={(tx) => {
+            setTxId(tx?.id ?? "");
+            if (tx) setPart(defaultPart(tx, short, true));
+          }}
+          amount={part}
+          onAmount={setPart}
+          leftMinor={short}
+          currency={debt.currency}
+          kind="out"
+        />
+      ) : (
+        <>
+          <Field label={`Amount (${debt.currency})`} hint={kind === "repay" && short ? `${formatMoney(short, debt.currency)} is still to pay back.` : undefined}>
+            {(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(ev) => setAmount(ev.target.value)} autoFocus />}
+          </Field>
+          <Field label={kind === "repay" ? "From account" : "Into account"} hint={kind === "repay" ? "Its balance goes down. This is not spending." : undefined}>
+            {(id) => (
+              <Select id={id} value={accountId} onChange={(ev) => setAccountId(ev.target.value)} required>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Day">{(id) => <Input id={id} type="date" value={date} max={today} onChange={(ev) => setDate(ev.target.value)} />}</Field>
+        </>
+      )}
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -313,7 +385,7 @@ function MoveForm({
           Cancel
         </Button>
         <Button variant="primary" disabled={pending} onClick={save}>
-          {pending ? "Saving…" : kind === "repay" ? `Pay from ${account?.name ?? "account"}` : `Add to ${account?.name ?? "account"}`}
+          {pending ? "Saving…" : kind === "repay" ? (source === "recorded" ? "Link to the loan" : `Pay from ${account?.name ?? "account"}`) : `Add to ${account?.name ?? "account"}`}
         </Button>
       </div>
     </div>

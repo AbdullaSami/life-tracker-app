@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
-import { expenseLabel, formatMoney, owedShortMinor, owedText, parseAmountToMinor, type Account, type OwedClosure, type OwedItem, type Transaction } from '@life/domain';
-import { Button, Field, Input, Panel, Row, Text } from '@/components/ui';
-import { useAccounts, useCloseOwed, usePayBackOwed, useRemoveOwed, useSetOwed, useSettleableExpenses } from '@/lib/money';
+import { expenseLabel, formatDayMonth, formatMoney, owedShortMinor, owedText, parseAmountToMinor, todayIn, type Account, type OwedClosure, type OwedItem, type Transaction } from '@life/domain';
+import { Button, Field, Input, Panel, Row, Segmented, Text } from '@/components/ui';
+import { useAccounts, useCloseOwed, useLinkOwedPayback, usePayBackOwed, usePaybackCandidates, useRemoveOwed, useSetOwed, useSettleableExpenses, useUnlinkOwedPayback } from '@/lib/money';
+import { defaultPart, RecordedMoneyFields } from './recorded-money';
 
 const title = (e: Pick<Transaction, 'merchant' | 'note'>) => e.merchant || e.note || 'Expense';
 
@@ -20,8 +21,10 @@ export function OwedForm({ item }: { item?: OwedItem }) {
   const close = useCloseOwed();
   const remove = useRemoveOwed();
   const payBack = usePayBackOwed();
+  const linkMut = useLinkOwedPayback();
+  const unlinkMut = useUnlinkOwedPayback();
   const accounts = (useAccounts().data ?? []).filter((a) => !a.archived);
-  const pending = set.isPending || close.isPending || remove.isPending || payBack.isPending;
+  const pending = set.isPending || close.isPending || remove.isPending || payBack.isPending || linkMut.isPending || unlinkMut.isPending;
   const marked = !!item?.status;
   // Recording money that came back: settle (Mark settled) also closes what's left, else only adds the money
   const [payback, setPayback] = useState<{ settle: boolean } | null>(null);
@@ -64,6 +67,14 @@ export function OwedForm({ item }: { item?: OwedItem }) {
     ]);
   }
 
+  function confirmUnlink(transactionId: string) {
+    if (!item) return;
+    Alert.alert('Unlink this money from the expense?', 'It stays recorded in its account, and no longer pays this expense back. To remove it completely, delete it from Money.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Unlink', style: 'destructive', onPress: () => void run(() => unlinkMut.mutateAsync({ expenseId: item.expense.id, transactionId })) },
+    ]);
+  }
+
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }} keyboardShouldPersistTaps="handled">
@@ -81,6 +92,20 @@ export function OwedForm({ item }: { item?: OwedItem }) {
                   {item.paybacks.length ? ` · from ${item.paybacks.map((p) => p.merchant || 'someone').join(', ')}` : ''}
                 </Text>
               ) : null}
+              {item?.paybacks.map((p) => (
+                <Row key={p.id} between gap={8}>
+                  <View style={{ flex: 1 }}>
+                    <Text variant="label" tone="muted">
+                      {formatDayMonth(todayIn(undefined, new Date(p.occurredAt)))} · {p.merchant || p.note || 'Pay-back'} {formatMoney(p.amountMinor, p.currency)}
+                      {p.totalMinor > p.amountMinor ? ` of ${formatMoney(p.totalMinor, p.currency)}` : ''}
+                      {accounts.find((a) => a.id === p.accountId) ? ` · into ${accounts.find((a) => a.id === p.accountId)!.name}` : ''}
+                    </Text>
+                  </View>
+                  <Button variant="ghost" onPress={() => confirmUnlink(p.id)} disabled={pending} accessibilityLabel="Unlink from the expense">
+                    Unlink
+                  </Button>
+                </Row>
+              ))}
             </View>
             {!item ? (
               <Button size="sm" variant="ghost" onPress={pickExpense}>
@@ -121,8 +146,14 @@ export function OwedForm({ item }: { item?: OwedItem }) {
             pending={pending}
             onCancel={() => setPayback(null)}
             onSave={(input) => void run(() => payBack.mutateAsync({ expenseId: item.expense.id, input: { ...input, settle: payback.settle } }))}
+            onLink={(input) => void run(() => linkMut.mutateAsync({ expenseId: item.expense.id, input: { ...input, settle: payback.settle } }))}
             onSettleWithoutMoney={payback.settle ? () => closeAs('settled') : undefined}
           />
+        ) : null}
+        {marked && !payback && item!.status === 'open' ? (
+          <Button block onPress={() => setPayback({ settle: false })} disabled={pending}>
+            Money came back
+          </Button>
         ) : null}
         {marked && !payback && item!.status === 'open' ? (
           <Row gap={8}>
@@ -171,6 +202,7 @@ function PaybackForm({
   pending,
   onCancel,
   onSave,
+  onLink,
   onSettleWithoutMoney,
 }: {
   item: OwedItem;
@@ -179,6 +211,7 @@ function PaybackForm({
   pending: boolean;
   onCancel: () => void;
   onSave: (input: { amountMinor: number; accountId: string }) => void;
+  onLink: (input: { transactionId: string; amountMinor: number }) => void;
   onSettleWithoutMoney?: () => void;
 }) {
   const e = item.expense;
@@ -187,6 +220,12 @@ function PaybackForm({
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const account = accounts.find((a) => a.id === picked) ?? accounts.find((a) => a.kind === 'cash') ?? accounts[0];
   const [error, setError] = useState<string | null>(null);
+  // The money that came back: new money (cash, by hand), or money already recorded (an InstaPay from a bank message)
+  const [source, setSource] = useState<'new' | 'recorded'>('new');
+  const recorded = usePaybackCandidates(e.id, source === 'recorded');
+  const [tx, setTx] = useState<Transaction | null>(null);
+  const [part, setPart] = useState('');
+  const linking = source === 'recorded';
 
   function pickAccount() {
     const options = [...accounts.map((a) => a.name), 'Cancel'];
@@ -196,7 +235,17 @@ function PaybackForm({
     });
   }
 
+  function link() {
+    if (!tx) return setError('Pick the money that came back');
+    const amountMinor = parseAmountToMinor(part, tx.currency);
+    if (!amountMinor) return setError('Enter how much of it paid this back');
+    if (amountMinor > tx.amountMinor) return setError(`That's more than the ${formatMoney(tx.amountMinor, tx.currency)} you picked`);
+    setError(null);
+    onLink({ transactionId: tx.id, amountMinor });
+  }
+
   function save() {
+    if (linking) return link();
     const amountMinor = parseAmountToMinor(amount, e.currency);
     if (!amountMinor) return setError('Enter how much came back');
     if (!account) return setError('Pick the account it went into');
@@ -208,26 +257,66 @@ function PaybackForm({
     <Panel>
       <View style={{ gap: 12 }}>
         <Text variant="bodyMedium">{settle ? 'Settle it: how much came back?' : 'Record money received'}</Text>
-        <Field label={`Amount (${e.currency})`}>
-          <Input value={amount} onChangeText={setAmount} keyboardType="decimal-pad" accessibilityLabel="How much came back" autoFocus />
-        </Field>
-        {short ? (
-          <Text variant="label" tone="muted">
-            {formatMoney(short, e.currency)} is still owed.{settle ? ' If less came back, the rest is marked settled.' : ''}
-          </Text>
-        ) : null}
-        <Field label="Into account">
-          <Button onPress={pickAccount} disabled={!accounts.length} accessibilityLabel="Into account">
-            {account ? account.name : 'Loading accounts…'}
-          </Button>
-        </Field>
+        <Segmented
+          label="How the money came back"
+          value={source}
+          onChange={(v) => {
+            setSource(v);
+            setError(null);
+          }}
+          options={[
+            { value: 'new', label: 'Cash or by hand' },
+            { value: 'recorded', label: 'Already recorded' },
+          ]}
+        />
+        {linking ? (
+          <>
+            <RecordedMoneyFields
+              list={recorded.data}
+              loading={recorded.isLoading}
+              error={recorded.error ? recorded.error.message : null}
+              accounts={accounts}
+              picked={tx}
+              onPick={(x) => {
+                setTx(x);
+                setPart(defaultPart(x, short, x.currency === e.currency));
+              }}
+              amount={part}
+              onAmount={setPart}
+              leftMinor={short}
+              currency={e.currency}
+              kind="in"
+            />
+            {settle && short ? (
+              <Text variant="label" tone="muted">
+                If less than {formatMoney(short, e.currency)} came back, the rest is marked settled.
+              </Text>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <Field label={`Amount (${e.currency})`}>
+              <Input value={amount} onChangeText={setAmount} keyboardType="decimal-pad" accessibilityLabel="How much came back" autoFocus />
+            </Field>
+            {short ? (
+              <Text variant="label" tone="muted">
+                {formatMoney(short, e.currency)} is still owed.{settle ? ' If less came back, the rest is marked settled.' : ''}
+              </Text>
+            ) : null}
+            <Field label="Into account">
+              <Button onPress={pickAccount} disabled={!accounts.length} accessibilityLabel="Into account">
+                {account ? account.name : 'Loading accounts…'}
+              </Button>
+            </Field>
+          </>
+        )}
         {error ? (
           <Text variant="label" tone="coral" accessibilityRole="alert">
             {error}
           </Text>
         ) : null}
-        <Button variant="primary" block onPress={save} disabled={pending || !account}>
-          {pending ? 'Saving…' : `Add to ${account?.name ?? 'account'}`}
+        <Button variant="primary" block onPress={save} disabled={pending || (linking ? !tx : !account)}>
+          {pending ? 'Saving…' : linking ? 'Link to this expense' : `Add to ${account?.name ?? 'account'}`}
         </Button>
         <Row gap={8}>
           <View style={{ flex: 1 }}>

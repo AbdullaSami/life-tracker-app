@@ -134,6 +134,13 @@
       "when": 1798402745307,
       "tag": "0018_debts",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798583974485,
+      "tag": "0019_transaction_link_amount",
+      "breakpoints": true
     }
   ]
 }

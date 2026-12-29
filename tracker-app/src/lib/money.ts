@@ -4,7 +4,7 @@
  * (see the mutation defaults in lib/query.tsx).
  */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Account, Bank, Category, DebtInput, DebtMoveInput, DebtPatch, DuplicateCheck, HistoryLookups, OwedClosure, OwedInput, OwedPaybackInput, Project, Transaction, TransactionInput, TransactionPatch, TransactionQuery } from '@life/domain';
+import type { Account, Bank, Category, DebtInput, DebtLinkInput, DebtMoveInput, DebtPatch, DuplicateCheck, HistoryLookups, OwedClosure, OwedInput, OwedLinkInput, OwedPaybackInput, Project, Transaction, TransactionInput, TransactionPatch, TransactionQuery } from '@life/domain';
 import { useApi } from './api';
 
 export const moneyKeys = {
@@ -240,6 +240,26 @@ export function usePayBackOwed() {
   return useMutation({ mutationFn: ({ expenseId, input }: { expenseId: string; input: OwedPaybackInput }) => api.owed.payBack(expenseId, input), onSettled: invalidate });
 }
 
+/** Money already recorded that could be what came back for this expense (loaded when asked). */
+export function usePaybackCandidates(expenseId: string, enabled: boolean) {
+  const api = useApi();
+  return useQuery({ queryKey: ['money', 'owed', expenseId, 'candidates'], enabled, queryFn: () => api.owed.linkCandidates(expenseId) });
+}
+
+/** Money already recorded paid back (part of) an expense: no new money is recorded. */
+export function useLinkOwedPayback() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: ({ expenseId, input }: { expenseId: string; input: OwedLinkInput }) => api.owed.link(expenseId, input), onSettled: invalidate });
+}
+
+/** That money did not pay this expense back: it stays recorded. */
+export function useUnlinkOwedPayback() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: ({ expenseId, transactionId }: { expenseId: string; transactionId: string }) => api.owed.unlink(expenseId, transactionId), onSettled: invalidate });
+}
+
 export function useRemoveOwed() {
   const api = useApi();
   const invalidate = useInvalidateMoney();
@@ -289,6 +309,26 @@ export function useDebtMove() {
     mutationFn: ({ id, kind, input }: { id: string; kind: 'repay' | 'borrow'; input: DebtMoveInput }) => (kind === 'repay' ? api.debts.repay(id, input) : api.debts.borrow(id, input)),
     onSettled: invalidate,
   });
+}
+
+/** Money already recorded that could be a repayment on this loan (loaded when asked). */
+export function useRepaymentCandidates(id: string, enabled: boolean) {
+  const api = useApi();
+  return useQuery({ queryKey: ['money', 'debts', id, 'candidates'], enabled, queryFn: () => api.debts.linkCandidates(id) });
+}
+
+/** Money already recorded paid back (part of) a loan: no new money is recorded. */
+export function useLinkRepayment() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: ({ id, input }: { id: string; input: DebtLinkInput }) => api.debts.link(id, input), onSettled: invalidate });
+}
+
+/** That money did not pay back the loan: it stays recorded, as an ordinary expense again. */
+export function useUnlinkRepayment() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: ({ id, transactionId }: { id: string; transactionId: string }) => api.debts.unlink(id, transactionId), onSettled: invalidate });
 }
 
 export function useRemoveDebt() {

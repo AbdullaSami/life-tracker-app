@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { debtShortMinor, debtState, debtText } from "./debts";
+import { changeLines } from "./history";
 
 describe("debts", () => {
   it("is open until what you paid back covers what you borrowed", () => {
@@ -18,5 +19,28 @@ describe("debts", () => {
     expect(debtText({ borrowedMinor: 200_000, repaidMinor: 0, remainingMinor: 200_000, status: "open", currency: "EGP" })).toBe("2,000 to pay back");
     expect(debtText({ borrowedMinor: 200_000, repaidMinor: 200_000, remainingMinor: 0, status: "repaid", currency: "EGP" })).toBe("Paid back 2,000");
     expect(debtText({ borrowedMinor: 200_000, repaidMinor: 50_000, remainingMinor: 0, status: "forgiven", currency: "EGP" })).toBe("Forgiven · 500 of 2,000 paid back");
+  });
+});
+
+describe("history of a loan link", () => {
+  const base = {
+    accountId: "a",
+    categoryId: null,
+    direction: "out" as const,
+    amountMinor: 200_000,
+    currency: "EGP",
+    occurredAt: "2026-12-01T10:00:00.000Z",
+    merchant: "InstaPay",
+    note: null,
+    transferAccountId: null,
+    projectId: null,
+    countsAsSavings: true,
+    settlesTransactionId: null,
+  };
+  it("says when money is linked to a loan, and how much of it", () => {
+    const lines = changeLines({ action: "update", source: "dashboard", undoOf: null, before: base, after: { ...base, debtId: "d", linkAmountMinor: 150_000 } });
+    expect(lines).toContain("Linked to a loan as money paid back");
+    expect(lines.some((l) => l.startsWith("Part linked") && l.includes("1,500"))).toBe(true);
+    expect(changeLines({ action: "update", source: "app", undoOf: null, before: { ...base, debtId: "d" }, after: base })).toContain("Unlinked from its loan");
   });
 });

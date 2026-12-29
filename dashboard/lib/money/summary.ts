@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gte, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { and, eq, gte, lte, sql, type SQL } from "drizzle-orm";
 import {
   addDays,
   addMonths,
@@ -20,6 +20,7 @@ import { budgetsForMonth } from "./budgets";
 import { moneyContext } from "./context";
 import { toBaseMinor } from "./rates";
 import { rowsOf } from "./accounts";
+import { outsideLoanBase } from "./links";
 
 const t = schema.transactions;
 const localDate = (tz: string) => sql`(${t.occurredAt} at time zone ${tz})::date`;
@@ -29,10 +30,13 @@ const between = (tz: string, from: IsoDate, to: IsoDate) => sql`${localDate(tz)}
  * Spending: money out. Excludes transfers (they are their own direction) and transactions matched to a
  * subscription payment (those are already counted as fixed bills). A manual expense in a fixed category
  * such as Bills & internet still counts as spent. A balance adjustment from a cash check only lines the
- * balance up, so it is never spent. Neither is paying back money you borrowed (I owe).
+ * balance up, so it is never spent. Neither is paying back money you borrowed (I owe):
+ * when only part of an expense paid back a loan, the rest is spent.
  */
-const isVariable = sql`${t.direction} = 'out' and not ${t.isAdjustment} and ${t.debtId} is null
+const isVariable = sql`${t.direction} = 'out' and not ${t.isAdjustment} and (${t.debtId} is null or ${t.linkAmountMinor} is not null)
   and not exists (select 1 from ${schema.subscriptionPayments} sp where sp.transaction_id = ${t.id})`;
+/** What an expense spent: all of it, or what is left once the part that paid back a loan is taken out. */
+const spentBase = outsideLoanBase();
 
 async function sumBase(where: SQL): Promise<number> {
   const db = await getDb();
@@ -90,7 +94,8 @@ const isIncome = sql`((${t.projectId} is not null or exists (select 1 from ${sch
  * A transfer between two savings accounts, or between two other accounts, changes nothing. Can be negative.
  * A savings account's opening balance counts once, in the month you set it (and a later change to it, in that
  * change's month), so spending it later shows as money that left your savings. A balance adjustment from a
- * cash check never counts, nor does money you borrowed or paid back on a loan.
+ * cash check never counts, nor does money you borrowed or paid back on a loan (only the rest of it, when part of it
+ * went to the loan).
  */
 async function netSaved(where: SQL, month: IsoDate, end: IsoDate, ctx: Awaited<ReturnType<typeof moneyContext>>): Promise<number> {
   const db = await getDb();
@@ -98,15 +103,17 @@ async function netSaved(where: SQL, month: IsoDate, end: IsoDate, ctx: Awaited<R
   const dst = sql`exists (select 1 from ${schema.accounts} a where a.id = ${t.transferAccountId} and a.is_savings)`;
   const intoSavings = sql`((${t.direction} = 'in' and ${src}) or (${t.direction} = 'transfer' and ${dst} and not ${src}))`;
   const outOfSavings = sql`((${t.direction} = 'out' and ${src}) or (${t.direction} = 'transfer' and ${src} and not ${dst}))`;
+  // Money borrowed or paid back on a loan never counts; when only part of it went to the loan, the rest does
+  const counted = outsideLoanBase();
   const o = schema.accountOpeningChanges;
   const a = schema.accounts;
   const [[moved], openings] = await Promise.all([
     db
       .select({
-        v: sql<string>`coalesce(sum(case when ${intoSavings} then ${t.baseAmountMinor} when ${outOfSavings} then -${t.baseAmountMinor} else 0 end), 0)::bigint`,
+        v: sql<string>`coalesce(sum(case when ${intoSavings} then ${counted} when ${outOfSavings} then -${counted} else 0 end), 0)::bigint`,
       })
       .from(t)
-      .where(and(where, eq(t.countsAsSavings, true), eq(t.isAdjustment, false), isNull(t.debtId))),
+      .where(and(where, eq(t.countsAsSavings, true), eq(t.isAdjustment, false))),
     db
       .select({ currency: a.currency, v: sql<string>`sum(${o.deltaMinor})::bigint` })
       .from(o)
@@ -152,14 +159,14 @@ export async function moneySummary(monthInput?: IsoDate): Promise<MoneySummary> 
   const [plan, categories, byCat, prevByCat, merchants, foreign, saved] = await Promise.all([
     spendable(month, ctx),
     listCategories({ includeArchived: true }),
-    db.select({ categoryId: t.categoryId, v: sql<string>`sum(${t.baseAmountMinor})::bigint` }).from(t).where(and(inMonth, isVariable)).groupBy(t.categoryId),
-    db.select({ categoryId: t.categoryId, v: sql<string>`sum(${t.baseAmountMinor})::bigint` }).from(t).where(and(between(tz, prevFrom, prevTo), isVariable)).groupBy(t.categoryId),
+    db.select({ categoryId: t.categoryId, v: sql<string>`sum(${spentBase})::bigint` }).from(t).where(and(inMonth, isVariable)).groupBy(t.categoryId),
+    db.select({ categoryId: t.categoryId, v: sql<string>`sum(${spentBase})::bigint` }).from(t).where(and(between(tz, prevFrom, prevTo), isVariable)).groupBy(t.categoryId),
     db
-      .select({ merchant: t.merchant, v: sql<string>`sum(${t.baseAmountMinor})::bigint`, n: sql<number>`count(*)::int` })
+      .select({ merchant: t.merchant, v: sql<string>`sum(${spentBase})::bigint`, n: sql<number>`count(*)::int` })
       .from(t)
       .where(and(inMonth, isVariable, sql`${t.merchant} is not null`))
       .groupBy(t.merchant)
-      .orderBy(sql`sum(${t.baseAmountMinor}) desc`)
+      .orderBy(sql`sum(${spentBase}) desc`)
       .limit(5),
     db
       .select({ currency: t.currency, v: sql<string>`sum(${t.amountMinor})::bigint` })
@@ -217,7 +224,7 @@ export async function safeToSpend(): Promise<SafeToSpend> {
   const [plan, perDay] = await Promise.all([
     spendable(month, ctx),
     db.execute(sql`
-      select ${localDate(ctx.timezone)}::text as day, sum(${t.baseAmountMinor})::bigint as v
+      select ${localDate(ctx.timezone)}::text as day, sum(${spentBase})::bigint as v
         from ${t}
        where ${between(ctx.timezone, month, monthEnd(month))} and ${isVariable}
        group by 1`),

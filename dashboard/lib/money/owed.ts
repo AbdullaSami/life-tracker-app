@@ -1,8 +1,10 @@
 import "server-only";
-import { and, asc, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
-import { BASE_CURRENCY, owedShortMinor, owedState, schemas as S, type ChangeSource, type OwedClose, type OwedInput, type OwedItem, type OwedOverview, type OwedPaybackInput, type Transaction } from "@life/domain";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, notInArray, or } from "drizzle-orm";
+import { BASE_CURRENCY, owedShortMinor, owedState, schemas as S, type ChangeSource, type OwedClose, type OwedInput, type OwedItem, type OwedLinkInput, type OwedOverview, type OwedPaybackInput, type Transaction } from "@life/domain";
 import { getDb, schema } from "@/db";
 import { badRequest, notFound } from "@/lib/api";
+import { patchTransactionRow } from "./history";
+import { linkPart } from "./links";
 import { createTransaction, withSettlements } from "./transactions";
 
 /**
@@ -25,7 +27,7 @@ async function buildItems(expenses: TxRow[], marks: Map<string, OwedRow>): Promi
   const [withPaid, paybacks] = await Promise.all([
     withSettlements(expenses),
     db
-      .select({ id: t.id, expenseId: t.settlesTransactionId, merchant: t.merchant, note: t.note, amountMinor: t.amountMinor, currency: t.currency, occurredAt: t.occurredAt })
+      .select({ id: t.id, expenseId: t.settlesTransactionId, merchant: t.merchant, note: t.note, amountMinor: t.amountMinor, linkAmountMinor: t.linkAmountMinor, currency: t.currency, occurredAt: t.occurredAt, accountId: t.accountId })
       .from(t)
       .where(inArray(t.settlesTransactionId, ids))
       .orderBy(asc(t.occurredAt), asc(t.id)),
@@ -33,7 +35,16 @@ async function buildItems(expenses: TxRow[], marks: Map<string, OwedRow>): Promi
   const byExpense = new Map<string, OwedItem["paybacks"]>();
   for (const p of paybacks) {
     const list = byExpense.get(p.expenseId!) ?? [];
-    list.push({ id: p.id, merchant: p.merchant, note: p.note, amountMinor: p.amountMinor, currency: p.currency as Transaction["currency"], occurredAt: p.occurredAt.toISOString() });
+    list.push({
+      id: p.id,
+      merchant: p.merchant,
+      note: p.note,
+      amountMinor: p.linkAmountMinor ?? p.amountMinor,
+      totalMinor: p.amountMinor,
+      currency: p.currency as Transaction["currency"],
+      occurredAt: p.occurredAt.toISOString(),
+      accountId: p.accountId,
+    });
     byExpense.set(p.expenseId!, list);
   }
   return withPaid.map((expense, i) => {
@@ -162,10 +173,7 @@ async function settlingCategory(categoryId: string | undefined): Promise<string>
 export async function recordOwedPayback(expenseId: string, input: OwedPaybackInput, by: ChangeSource = "system"): Promise<OwedItem> {
   const data = S.owedPaybackInput.parse(input);
   const expense = await expenseRow(expenseId);
-  const db = await getDb();
-  const [mark] = await db.select().from(o).where(eq(o.expenseId, expenseId));
-  if (!mark) throw badRequest("Say who owes you for this expense first");
-  if (mark.closed === "forgiven") throw badRequest("Open it again before recording money for it");
+  const mark = await openMark(expenseId);
   const categoryId = await settlingCategory(data.categoryId);
   await createTransaction(
     {
@@ -180,12 +188,89 @@ export async function recordOwedPayback(expenseId: string, input: OwedPaybackInp
     "manual",
     { by },
   );
+  return afterPayback(expenseId, mark, data.settle);
+}
+
+/** Covered: no settled mark needed (it shows as paid back). Short and settle: the rest won't come, mark it settled. */
+async function afterPayback(expenseId: string, mark: OwedRow, settle: boolean): Promise<OwedItem> {
+  const db = await getDb();
   const item = await getOwed(expenseId);
   const covered = owedShortMinor(item) === 0;
-  const closed = covered ? null : data.settle ? "settled" : mark.closed;
+  const closed = covered ? null : settle ? "settled" : mark.closed;
   if (closed !== mark.closed) {
     await db.update(o).set({ closed, closedAt: closed ? new Date() : null, updatedAt: new Date() }).where(eq(o.expenseId, expenseId));
     return getOwed(expenseId);
   }
   return item;
+}
+
+async function openMark(expenseId: string): Promise<OwedRow> {
+  const db = await getDb();
+  const [mark] = await db.select().from(o).where(eq(o.expenseId, expenseId));
+  if (!mark) throw badRequest("Say who owes you for this expense first");
+  if (mark.closed === "forgiven") throw badRequest("Open it again before recording money for it");
+  return mark;
+}
+
+const CANDIDATE_LIMIT = 60;
+
+/**
+ * Money already recorded that could be what came back for this expense, newest first: money in that is not
+ * income (no income category, or one that settles expenses), not a project payment, a loan or a balance
+ * adjustment, and not paying back another expense.
+ */
+export async function paybackCandidates(expenseId: string): Promise<Transaction[]> {
+  await expenseRow(expenseId);
+  const db = await getDb();
+  const c = schema.categories;
+  const rows = await db
+    .select({ tx: t })
+    .from(t)
+    .leftJoin(c, eq(c.id, t.categoryId))
+    .where(
+      and(
+        eq(t.direction, "in"),
+        isNull(t.projectId),
+        isNull(t.debtId),
+        eq(t.isAdjustment, false),
+        isNull(t.settlesTransactionId),
+        or(isNull(t.categoryId), eq(c.settlesExpenses, true), eq(c.kind, "expense")),
+      ),
+    )
+    .orderBy(desc(t.occurredAt), desc(t.id))
+    .limit(CANDIDATE_LIMIT);
+  return withSettlements(rows.map((r) => r.tx));
+}
+
+/**
+ * Money already recorded is (part of) what came back for this expense: point it at the expense instead of recording
+ * new money. It moves to a category that settles expenses, so it is never income. Linking money that already pays
+ * this expense back changes how much of it counts.
+ */
+export async function linkOwedPayback(expenseId: string, input: OwedLinkInput, by: ChangeSource = "system"): Promise<OwedItem> {
+  const data = S.owedLinkInput.parse(input);
+  await expenseRow(expenseId);
+  const mark = await openMark(expenseId);
+  const db = await getDb();
+  const [tx] = await db.select().from(t).where(eq(t.id, data.transactionId));
+  if (!tx) throw notFound("Transaction");
+  if (tx.direction !== "in") throw badRequest("Pick money that came into an account");
+  if (tx.isAdjustment || tx.debtId || tx.projectId) throw badRequest("That money can't pay back an expense");
+  if (tx.settlesTransactionId && tx.settlesTransactionId !== expenseId) throw badRequest("That money already pays back another expense");
+  if (data.amountMinor > tx.amountMinor) throw badRequest("That's more than the money you picked");
+  let categoryId = tx.categoryId;
+  const settles = categoryId ? (await db.select({ s: schema.categories.settlesExpenses }).from(schema.categories).where(eq(schema.categories.id, categoryId)))[0]?.s : false;
+  if (!settles) categoryId = await settlingCategory(undefined);
+  await patchTransactionRow(tx.id, { categoryId, settlesTransactionId: expenseId, linkAmountMinor: linkPart(data.amountMinor, tx.amountMinor) }, by);
+  return afterPayback(expenseId, mark, data.settle);
+}
+
+/** That money didn't pay back this expense after all: it stays recorded, no longer pointing at the expense. */
+export async function unlinkOwedPayback(expenseId: string, transactionId: string, by: ChangeSource = "system"): Promise<OwedItem> {
+  await expenseRow(expenseId);
+  const db = await getDb();
+  const [tx] = await db.select({ settles: t.settlesTransactionId }).from(t).where(eq(t.id, transactionId));
+  if (!tx || tx.settles !== expenseId) throw notFound("Pay-back");
+  await patchTransactionRow(transactionId, { settlesTransactionId: null, linkAmountMinor: null }, by);
+  return getOwed(expenseId);
 }

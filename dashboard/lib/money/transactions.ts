@@ -12,6 +12,7 @@ import { recordChange, undoChange, unlinkSettlements } from "./history";
 import { dismissDuplicates } from "./duplicates";
 import { bankFeesCategoryId } from "./categories";
 import { INSTAPAY_FEE_MERCHANT, instapaySentMessages } from "./instapay";
+import { linkedBase, linkPart } from "./links";
 
 const t = schema.transactions;
 type Row = typeof t.$inferSelect;
@@ -39,6 +40,7 @@ export const toApiTransaction = (r: Row): Transaction => ({
   atmFee: null,
   isAdjustment: r.isAdjustment,
   debtId: r.debtId,
+  linkAmountMinor: r.linkAmountMinor,
 });
 
 /**
@@ -57,7 +59,7 @@ export async function withSettlements(rows: Row[]): Promise<Transaction[]> {
   const [paid, linked, fees, instapay] = await Promise.all([
     expenseIds.length
       ? db
-          .select({ id: t.settlesTransactionId, v: sql<string>`sum(${t.baseAmountMinor})::bigint` })
+          .select({ id: t.settlesTransactionId, v: sql<string>`sum(${linkedBase(t)})::bigint` })
           .from(t)
           .where(inArray(t.settlesTransactionId, expenseIds))
           .groupBy(t.settlesTransactionId)
@@ -124,7 +126,7 @@ async function keepLink(direction: Row["direction"], categoryId: string | null, 
 export async function listSettleableExpenses({ include }: { include?: string } = {}): Promise<Transaction[]> {
   const db = await getDb();
   const i = alias(t, "settling");
-  const paid = sql`coalesce(sum(${i.baseAmountMinor}), 0)`;
+  const paid = sql`coalesce(sum(${linkedBase(i)}), 0)`;
   const rows = await db
     .select({ tx: t })
     .from(t)
@@ -273,6 +275,11 @@ export async function updateTransaction(id: string, patch: TransactionPatch, by:
   // An expense that became something else can no longer be settled: incomes pointing at it let go.
   if (current.direction === "out" && next.direction !== "out") await unlinkSettlements(id);
 
+  const debtId = next.direction === "transfer" ? null : current.debtId;
+  // The part a link covers stays with the same link, and is never more than the amount (then it is all of it)
+  const sameLink = debtId ? debtId === current.debtId : !!settlesTransactionId && settlesTransactionId === current.settlesTransactionId;
+  const linkAmountMinor = sameLink && current.linkAmountMinor != null && next.currency === current.currency ? linkPart(current.linkAmountMinor, next.amountMinor) : null;
+
   const { timezone } = await getSettings();
   const amountChanged = data.amountMinor !== undefined || data.currency !== undefined || data.occurredAt !== undefined;
   const [row] = await db
@@ -292,7 +299,8 @@ export async function updateTransaction(id: string, patch: TransactionPatch, by:
       countsAsSavings: next.countsAsSavings,
       settlesTransactionId,
       // A transfer between your own accounts is never money borrowed or paid back
-      debtId: next.direction === "transfer" ? null : current.debtId,
+      debtId,
+      linkAmountMinor,
     })
     .where(eq(t.id, id))
     .returning();

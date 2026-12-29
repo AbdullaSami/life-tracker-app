@@ -18,6 +18,9 @@ export interface SnapshotLike {
   projectId: string | null;
   countsAsSavings: boolean;
   settlesTransactionId: string | null;
+  /** Older history has no such fields. */
+  debtId?: string | null;
+  linkAmountMinor?: number | null;
 }
 
 export interface ChangeLike {
@@ -97,6 +100,13 @@ export function changeLines(c: ChangeLike, l: HistoryLookups = {}): string[] {
   diff("Counts as savings", b.countsAsSavings ? "yes" : "no", a.countsAsSavings ? "yes" : "no");
   if ((b.settlesTransactionId ?? null) !== (a.settlesTransactionId ?? null)) {
     lines.push(a.settlesTransactionId ? "Linked to the expense it settles" : "Unlinked from the expense it settled");
+  }
+  if ((b.debtId ?? null) !== (a.debtId ?? null)) {
+    lines.push(a.debtId ? (a.direction === "in" ? "Linked to a loan as money borrowed" : "Linked to a loan as money paid back") : "Unlinked from its loan");
+  }
+  const part = (x: SnapshotLike) => (x.debtId || x.settlesTransactionId ? (x.linkAmountMinor ?? null) : null);
+  if (part(b) !== part(a) && (a.debtId || a.settlesTransactionId)) {
+    diff("Part linked", part(b) == null ? "all of it" : formatMoney(part(b)!, b.currency), part(a) == null ? "all of it" : formatMoney(part(a)!, a.currency));
   }
   return lines;
 }

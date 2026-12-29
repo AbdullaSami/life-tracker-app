@@ -108,6 +108,12 @@ export function createApiClient(opts: ApiClientOptions) {
       close: (expenseId: string, input: T.OwedClose) => patch<T.OwedItem>(`/owed/${expenseId}`, input),
       /** Money someone gave back: income into an account, pointed at the expense ({ settle } marks the rest settled). */
       payBack: (expenseId: string, input: T.OwedPaybackInput) => request<T.OwedItem>("POST", `/owed/${expenseId}/payback`, input),
+      /** Money already recorded that could be what came back for this expense. */
+      linkCandidates: (expenseId: string) => get<T.Transaction[]>(`/owed/${expenseId}/link`),
+      /** Money already recorded paid back (part of) this expense: no new money is recorded. */
+      link: (expenseId: string, input: T.OwedLinkInput) => request<T.OwedItem>("POST", `/owed/${expenseId}/link`, input),
+      /** That money did not pay this expense back: it stays recorded. */
+      unlink: (expenseId: string, transactionId: string) => request<T.OwedItem>("DELETE", `/owed/${expenseId}/link/${transactionId}`),
       /** Nobody owes you for it after all. */
       remove: (expenseId: string) => request<{ ok: true }>("DELETE", `/owed/${expenseId}`),
     },
@@ -123,6 +129,12 @@ export function createApiClient(opts: ApiClientOptions) {
       borrow: (id: string, input: T.DebtMoveInput) => request<T.Debt>("POST", `/debts/${id}/borrow`, input),
       /** You paid back (part of) it. */
       repay: (id: string, input: T.DebtMoveInput) => request<T.Debt>("POST", `/debts/${id}/repay`, input),
+      /** Money already recorded that could be a repayment on this loan. */
+      linkCandidates: (id: string) => get<T.Transaction[]>(`/debts/${id}/link`),
+      /** Money already recorded paid back (part of) this loan: no new money is recorded. */
+      link: (id: string, input: T.DebtLinkInput) => request<T.Debt>("POST", `/debts/${id}/link`, input),
+      /** That money did not pay back this loan: it stays recorded, as an ordinary expense again. */
+      unlink: (id: string, transactionId: string) => request<T.Debt>("DELETE", `/debts/${id}/link/${transactionId}`),
       /** Recorded by mistake: removes the loan and the money it recorded. */
       remove: (id: string) => request<{ ok: true }>("DELETE", `/debts/${id}`),
     },
