@@ -3,10 +3,12 @@ import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
 import {
+  addPerson,
   equalRows,
   expenseLabel,
   formatDayMonth,
   formatMoney,
+  knownPeople,
   owedShortMinor,
   owedStatusLabel,
   owedText,
@@ -21,9 +23,10 @@ import {
   type Transaction,
 } from '@life/domain';
 import { Button, Field, Input, Panel, Row, Segmented, Text } from '@/components/ui';
-import { useAccounts, useCloseOwed, useLinkOwedPayback, usePayBackOwed, usePaybackCandidates, useRemoveOwed, useSetOwed, useSettleableExpenses, useSplitOwed, useUnlinkOwedPayback } from '@/lib/money';
+import { useAccounts, useCloseOwed, useLinkOwedPayback, useOwed, usePayBackOwed, usePaybackCandidates, useRemoveOwed, useSetOwed, useSettleableExpenses, useSplitOwed, useUnlinkOwedPayback } from '@/lib/money';
 import { defaultPart, freeMinor, RecordedMoneyFields } from './recorded-money';
 import { SplitFields } from './split-fields';
+import { PeoplePicker } from './people-picker';
 
 const title = (e: Pick<Transaction, 'merchant' | 'note'>) => e.merchant || e.note || 'Expense';
 
@@ -36,6 +39,9 @@ export function OwedForm({ item, splitFirst = false }: { item?: OwedItem; splitF
   const [picked, setPicked] = useState<Transaction | undefined>(undefined);
   const expense = item?.expense ?? picked;
   const [owedBy, setOwedBy] = useState(item?.owedBy ?? '');
+  // Everyone you already have money with, to pick again when you add something new
+  const overview = useOwed().data;
+  const known = overview ? knownPeople([...overview.open, ...overview.closed, ...overview.unmarked].flatMap((i) => (i.shares?.length ? i.shares.map((x) => x.name) : [i.owedBy]))) : [];
   const [amount, setAmount] = useState(item?.owedMinor ? String(item.owedMinor / 100) : '');
   const [error, setError] = useState<string | null>(null);
   const set = useSetOwed();
@@ -187,12 +193,13 @@ export function OwedForm({ item, splitFirst = false }: { item?: OwedItem; splitF
           ]}
         />
         {mode === 'split' ? (
-          <SplitFields rows={rows} onRows={setRows} totalMinor={expense?.amountMinor} currency={expense?.currency} />
+          <SplitFields rows={rows} onRows={setRows} totalMinor={expense?.amountMinor} currency={expense?.currency} known={known} />
         ) : (
           <>
             <Field label="Who owes you">
               <Input value={owedBy} onChangeText={setOwedBy} placeholder="Islam, Ahmed, Omar" accessibilityLabel="Who owes you" autoFocus={!!item} />
             </Field>
+            <PeoplePicker names={known} onPick={(n) => setOwedBy((v) => addPerson(v, n))} />
             <Field label={`How much they owe${expense ? ` (${expense.currency})` : ''}`}>
               <Input
                 value={amount}

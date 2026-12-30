@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { equalRows, equalSplit, myShare, parseSplitRows, rowsFromShares, shareState, splitNames } from "./split";
+import { addPerson, equalRows, knownPeople, equalSplit, myShare, parseSplitRows, rowsFromShares, shareState, splitNames } from "./split";
 
 describe("splitting a bill", () => {
   it("splits equally in whole pounds, the rest is yours", () => {
@@ -57,5 +57,16 @@ describe("editing a split", () => {
     expect(parseSplitRows([{ name: "Omar", amount: "" }], 100_000, "EGP")).toEqual({ error: "Enter Omar's share" });
     expect(parseSplitRows([{ name: "Omar", amount: "1200" }], 100_000, "EGP")).toEqual({ error: "The others' shares add up to more than the bill" });
     expect(rowsFromShares([{ id: "x", name: "Omar", shareMinor: 33_350 }])).toEqual([{ id: "x", name: "Omar", amount: "333.5" }]);
+  });
+});
+
+describe("known people", () => {
+  it("splits names, keeps each once and puts the most frequent first", () => {
+    expect(knownPeople(["Omar", "Islam, Ahmed and Omar", null, " omar ", "احمد و محمد"])).toEqual(["Omar", "Islam", "Ahmed", "احمد", "محمد"]);
+  });
+  it("adds a picked person once", () => {
+    expect(addPerson("", "Omar")).toBe("Omar");
+    expect(addPerson("Islam", "Omar")).toBe("Islam, Omar");
+    expect(addPerson("Islam, omar", "Omar")).toBe("Islam, omar");
   });
 });

@@ -2,12 +2,25 @@
 
 import { equalRows, formatMoney, parseAmountToMinor, type SplitRow } from "@life/domain";
 import { Button, Field, Input } from "@/components/ui";
+import { PeoplePicker } from "../people-picker";
 
 /**
  * Splitting a bill: how many people (you included), each other person's name and share, and what is left as yours.
  * Changing the number of people splits it equally again; each share can then be changed by hand.
  */
-export function SplitFields({ rows, onRows, totalMinor, currency }: { rows: SplitRow[]; onRows: (rows: SplitRow[]) => void; totalMinor: number | undefined; currency: string | undefined }) {
+export function SplitFields({
+  rows,
+  onRows,
+  totalMinor,
+  currency,
+  known = [],
+}: {
+  rows: SplitRow[];
+  onRows: (rows: SplitRow[]) => void;
+  totalMinor: number | undefined;
+  currency: string | undefined;
+  known?: string[];
+}) {
   const people = rows.length + 1;
   const others = rows.reduce((s, r) => s + (parseAmountToMinor(r.amount, currency) ?? 0), 0);
   const mine = totalMinor == null ? null : totalMinor - others;
@@ -48,6 +61,14 @@ export function SplitFields({ rows, onRows, totalMinor, currency }: { rows: Spli
           </div>
         </div>
       ))}
+      <PeoplePicker
+        names={known.filter((n) => !rows.some((r) => r.name.trim().toLowerCase() === n.toLowerCase()))}
+        label="Tap someone you already have to fill the next empty name"
+        onPick={(n) => {
+          const i = rows.findIndex((r) => !r.name.trim());
+          if (i >= 0) set(i, { name: n });
+        }}
+      />
       {mine != null && currency && (
         <div className="row-between panel panel--padded">
           <span className="t-body-m">Your share</span>

@@ -3,10 +3,12 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  addPerson,
   equalRows,
   expenseLabel,
   formatDayMonth,
   formatMoney,
+  knownPeople,
   owedStatusLabel,
   owedShortMinor,
   owedText,
@@ -25,6 +27,7 @@ import type { AccountOption } from "@/lib/money/accounts";
 import { closeOwedAction, linkOwedPaybackAction, paybackCandidatesAction, recordOwedPaybackAction, removeOwedAction, setOwedAction, setSplitAction, unlinkOwedPaybackAction } from "../actions";
 import { defaultPart, freeMinor, RecordedMoneyFields, useRecordedMoney } from "../recorded-money";
 import { SplitFields } from "./split-fields";
+import { PeoplePicker } from "../people-picker";
 
 type Editing = { open: false } | { open: true; item: OwedItem | null; key: number };
 
@@ -56,6 +59,8 @@ export function OwedList({
   };
   const day = (iso: string) => formatDayMonth(todayIn(timezone, new Date(iso)));
   const people = new Set(overview.open.flatMap((i) => (i.shares?.length ? i.shares.map((x) => x.name) : (i.owedBy ?? "").split(/[,،&]| and | و/).map((p) => p.trim()).filter(Boolean))));
+  // Everyone you already have money with, to pick again when you add something new
+  const known = knownPeople([...overview.open, ...overview.closed, ...overview.unmarked].flatMap((i) => (i.shares?.length ? i.shares.map((x) => x.name) : [i.owedBy])));
 
   return (
     <>
@@ -129,7 +134,7 @@ export function OwedList({
 
       <Drawer open={editing.open} onClose={close} title={editing.open && editing.item?.owedBy ? "Owed to me" : "Someone owes me"}>
         {editing.open && (
-          <OwedForm key={editing.key} item={editing.item} expenses={expenses} accounts={accounts} timezone={timezone} onDone={close} splitFirst={splitFirst && editing.item?.expense.id === focus?.expense.id} />
+          <OwedForm key={editing.key} item={editing.item} expenses={expenses} accounts={accounts} timezone={timezone} onDone={close} splitFirst={splitFirst && editing.item?.expense.id === focus?.expense.id} people={known} />
         )}
       </Drawer>
     </>
@@ -172,6 +177,7 @@ function OwedForm({
   timezone,
   onDone,
   splitFirst,
+  people,
 }: {
   item: OwedItem | null;
   expenses: Transaction[];
@@ -179,6 +185,7 @@ function OwedForm({
   timezone: string;
   onDone: () => void;
   splitFirst: boolean;
+  people: string[];
 }) {
   const [expenseId, setExpenseId] = useState(item?.expense.id ?? "");
   const expense = item?.expense ?? expenses.find((e) => e.id === expenseId);
@@ -310,12 +317,13 @@ function OwedForm({
         ]}
       />
       {mode === "split" ? (
-        <SplitFields rows={rows} onRows={setRows} totalMinor={expense?.amountMinor} currency={expense?.currency} />
+        <SplitFields rows={rows} onRows={setRows} totalMinor={expense?.amountMinor} currency={expense?.currency} known={people} />
       ) : (
         <>
           <Field label="Who owes you" hint="One name, or several: Islam, Ahmed, Omar">
             {(id) => <Input id={id} value={owedBy} onChange={(e) => setOwedBy(e.target.value)} required autoFocus placeholder="Omar" />}
           </Field>
+          <PeoplePicker names={people} onPick={(n) => setOwedBy((v) => addPerson(v, n))} />
           <Field label={`How much they owe${expense ? ` (${expense.currency})` : ""}`} hint={expense ? `Leave empty for the whole ${formatMoney(expense.amountMinor, expense.currency)}.` : undefined}>
             {(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={expense ? String(expense.amountMinor / 100) : undefined} />}
           </Field>

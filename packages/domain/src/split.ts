@@ -84,3 +84,30 @@ export function parseSplitRows(
   if (others > totalMinor) return { error: "The others' shares add up to more than the bill" };
   return { people, myShareMinor: totalMinor - others };
 }
+
+/**
+ * The people you already have money with, to pick instead of typing again: names split out of "Islam, Ahmed and
+ * Omar", the same name once (case and spaces ignored, first spelling kept), the most frequent first.
+ */
+export function knownPeople(names: (string | null | undefined)[]): string[] {
+  const seen = new Map<string, { name: string; count: number; first: number }>();
+  let i = 0;
+  for (const raw of names) {
+    for (const part of (raw ?? "").split(/[,،&]| and | و/)) {
+      const name = part.trim().replace(/\s+/g, " ");
+      if (!name) continue;
+      const key = name.toLowerCase();
+      const hit = seen.get(key);
+      if (hit) hit.count++;
+      else seen.set(key, { name, count: 1, first: i++ });
+    }
+  }
+  return [...seen.values()].sort((a, b) => b.count - a.count || a.first - b.first).map((x) => x.name);
+}
+
+/** Add a picked person to "who owes you": the name alone, or after the names already there (once). */
+export function addPerson(current: string, name: string): string {
+  const have = knownPeople([current]).map((n) => n.toLowerCase());
+  if (have.includes(name.toLowerCase())) return current;
+  return current.trim() ? `${current.trim().replace(/[,،]$/, "")}, ${name}` : name;
+}

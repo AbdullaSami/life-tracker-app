@@ -2,11 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { debtShortMinor, debtStatusLabel, debtText, formatDayMonth, formatMoney, parseAmountToMinor, todayIn, type Debt, type DebtOverview, type OwedClosure } from "@life/domain";
+import { debtShortMinor, debtStatusLabel, debtText, formatDayMonth, formatMoney, knownPeople, parseAmountToMinor, todayIn, type Debt, type DebtOverview, type OwedClosure } from "@life/domain";
 import { Badge, Button, Drawer, Empty, Field, Input, Panel, ProgressBar, Section, Segmented, Select, StatTile, type Tone } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
 import { borrowMoreAction, createDebtAction, linkRepaymentAction, removeDebtAction, repayDebtAction, repaymentCandidatesAction, unlinkRepaymentAction, updateDebtAction } from "../actions";
 import { defaultPart, RecordedMoneyFields, useRecordedMoney } from "../recorded-money";
+import { PeoplePicker } from "../people-picker";
 
 type Editing = { open: false } | { open: true; debt: Debt | null; key: number };
 type Result = { ok: true } | { ok: false; error: string };
@@ -83,7 +84,7 @@ export function DebtList({ overview, accounts, timezone, focus }: { overview: De
       )}
 
       <Drawer open={editing.open} onClose={close} title={editing.open && editing.debt ? `Borrowed from ${editing.debt.lender}` : "I borrowed money"}>
-        {editing.open && <DebtForm key={editing.key} debt={editing.debt} accounts={accounts} timezone={timezone} onDone={close} />}
+        {editing.open && <DebtForm key={editing.key} debt={editing.debt} accounts={accounts} timezone={timezone} onDone={close} lenders={knownPeople([...overview.open, ...overview.closed].map((d) => d.lender))} />}
       </Drawer>
     </>
   );
@@ -110,7 +111,7 @@ function DebtCard({ debt, day, onOpen }: { debt: Debt; day: (iso: string) => str
   );
 }
 
-function DebtForm({ debt, accounts, timezone, onDone }: { debt: Debt | null; accounts: AccountOption[]; timezone: string; onDone: () => void }) {
+function DebtForm({ debt, accounts, timezone, onDone, lenders }: { debt: Debt | null; accounts: AccountOption[]; timezone: string; onDone: () => void; lenders: string[] }) {
   const today = todayIn(timezone);
   const [lender, setLender] = useState(debt?.lender ?? "");
   const [note, setNote] = useState(debt?.note ?? "");
@@ -183,6 +184,7 @@ function DebtForm({ debt, accounts, timezone, onDone }: { debt: Debt | null; acc
         </div>
       )}
       <Field label="Who lent it">{(id) => <Input id={id} value={lender} onChange={(e) => setLender(e.target.value)} required autoFocus={!debt} placeholder="Omar" />}</Field>
+      {!debt && <PeoplePicker names={lenders} onPick={setLender} />}
       {!debt && (
         <>
           <Field label={`How much${account ? ` (${account.currency})` : ""}`}>{(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />}</Field>

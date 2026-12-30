@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
-import { debtShortMinor, debtText, formatDayMonth, formatMoney, parseAmountToMinor, todayIn, type Account, type Debt, type OwedClosure, type Transaction } from '@life/domain';
+import { debtShortMinor, debtText, formatDayMonth, formatMoney, knownPeople, parseAmountToMinor, todayIn, type Account, type Debt, type OwedClosure, type Transaction } from '@life/domain';
 import { Button, Field, Input, Panel, Row, Segmented, Text } from '@/components/ui';
 import { DateTimePicker } from '@/components/ui/date-picker';
-import { useAccounts, useCreateDebt, useDebtMove, useLinkRepayment, useRemoveDebt, useRepaymentCandidates, useUnlinkRepayment, useUpdateDebt } from '@/lib/money';
+import { useAccounts, useCreateDebt, useDebtMove, useDebts, useLinkRepayment, useRemoveDebt, useRepaymentCandidates, useUnlinkRepayment, useUpdateDebt } from '@/lib/money';
 import { defaultPart, RecordedMoneyFields } from './recorded-money';
+import { PeoplePicker } from './people-picker';
 import { useTheme } from '@/theme';
 
 const day = (iso: string) => formatDayMonth(todayIn(undefined, new Date(iso)));
@@ -25,6 +26,8 @@ export function DebtForm({ debt }: { debt?: Debt }) {
   const unlinkMut = useUnlinkRepayment();
   const pending = create.isPending || update.isPending || remove.isPending || moveMut.isPending || linkMut.isPending || unlinkMut.isPending;
   const [lender, setLender] = useState(debt?.lender ?? '');
+  const debts = useDebts().data;
+  const lenders = debts ? knownPeople([...debts.open, ...debts.closed].map((d) => d.lender)) : [];
   const [note, setNote] = useState(debt?.note ?? '');
   const [amount, setAmount] = useState('');
   const [picked, setPicked] = useState<string | undefined>(undefined);
@@ -114,6 +117,7 @@ export function DebtForm({ debt }: { debt?: Debt }) {
         <Field label="Who lent it">
           <Input value={lender} onChangeText={setLender} placeholder="Omar" accessibilityLabel="Who lent it" autoFocus={!debt} />
         </Field>
+        {!debt ? <PeoplePicker names={lenders} onPick={setLender} /> : null}
         {!debt ? (
           <>
             <Field label={`How much${account ? ` (${account.currency})` : ''}`}>
