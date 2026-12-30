@@ -141,6 +141,13 @@
       "when": 1798583974485,
       "tag": "0019_transaction_link_amount",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798648981651,
+      "tag": "0020_expense_split",
+      "breakpoints": true
     }
   ]
 }

@@ -54,6 +54,12 @@ export default function OwedScreen() {
                 <Text variant="label" tone="muted">
                   {owedText({ ...i, currency: i.expense.currency })}
                 </Text>
+                {i.shares?.length ? (
+                  <Text variant="label" tone="muted">
+                    {i.shares.map((x) => `${x.name} ${x.status === 'paid' ? 'paid' : formatMoney(x.remainingMinor, i.expense.currency, { currency: false })}`).join(' · ')}
+                    {i.myShareMinor != null ? ` · your share ${formatMoney(i.myShareMinor, i.expense.currency, { currency: false })}` : ''}
+                  </Text>
+                ) : null}
               </Pressable>
             ))}
           </Panel>

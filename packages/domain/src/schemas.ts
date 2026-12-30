@@ -269,6 +269,18 @@ export const owedPayback = z.object({
   currency,
   occurredAt: timestamp,
   accountId: id,
+  /** The person in a split bill this money came from; null when not said. Older answers have no such field. */
+  shareId: id.nullable().optional(),
+});
+/** One other person's share of a bill you split, and what they gave back for it (in the expense's currency). */
+export const splitShare = z.object({
+  id,
+  name: z.string(),
+  shareMinor: positiveMinor,
+  paidBackMinor: minor.nonnegative(),
+  /** Still owed (0 when paid, or the whole bill was settled or forgiven). */
+  remainingMinor: minor.nonnegative(),
+  status: z.enum(E.owedStatuses),
 });
 /**
  * An expense you paid for someone else. Paid back = incomes that settle it (in the expense's currency).
@@ -291,6 +303,13 @@ export const owedItem = z.object({
   closedAt: timestamp.nullable(),
   /** Incomes that paid it back, oldest first. */
   paybacks: z.array(owedPayback),
+  /**
+   * A bill split between people: each other person's share, in the order given. Empty when not split (one
+   * person, or several named together). Older answers have no such field.
+   */
+  shares: z.array(splitShare).optional(),
+  /** Your own share of a split bill (the expense less the others' shares); null when not split. */
+  myShareMinor: minor.nonnegative().nullable().optional(),
 });
 export const owedOverview = z.object({
   /** Still owed, newest first. */
@@ -308,6 +327,23 @@ export const owedInput = z.object({
   owedBy: z.string().trim().min(1).max(120),
   amountMinor: positiveMinor,
 });
+/**
+ * Split a bill you paid between people, you included: each other person's name and share (an existing share's id
+ * keeps the money that person already gave back). Your share is what is left. Replaces "who owes you" with these
+ * names and what is owed with the sum of their shares.
+ */
+export const splitInput = z.object({
+  people: z
+    .array(
+      z.object({
+        id: id.optional(),
+        name: z.string().trim().min(1).max(60),
+        shareMinor: positiveMinor,
+      }),
+    )
+    .min(1)
+    .max(30),
+});
 /** Close it by hand (settled outside the app, or forgiven), or open it again (null). */
 export const owedClose = z.object({ closed: z.enum(E.owedClosures).nullable() });
 /**
@@ -323,6 +359,8 @@ export const owedPaybackInput = z.object({
   merchant: z.string().trim().max(120).optional(),
   /** An income category that settles expenses; defaults to the first one. */
   categoryId: id.optional(),
+  /** In a split bill: whose share this pays back (the name is the default for merchant). */
+  shareId: id.optional(),
   settle: z.boolean().default(false),
 });
 /**
@@ -332,6 +370,8 @@ export const owedPaybackInput = z.object({
 export const owedLinkInput = z.object({
   transactionId: id,
   amountMinor: positiveMinor,
+  /** In a split bill: whose share this pays back. */
+  shareId: id.optional(),
   settle: z.boolean().default(false),
 });
 
@@ -1305,6 +1345,8 @@ export type Transaction = z.infer<typeof transaction>;
 export type SettledExpense = z.infer<typeof settledExpense>;
 export type OwedPayback = z.infer<typeof owedPayback>;
 export type OwedItem = z.infer<typeof owedItem>;
+export type SplitShare = z.infer<typeof splitShare>;
+export type SplitInput = z.input<typeof splitInput>;
 export type OwedOverview = z.infer<typeof owedOverview>;
 export type OwedInput = z.input<typeof owedInput>;
 export type OwedClose = z.input<typeof owedClose>;

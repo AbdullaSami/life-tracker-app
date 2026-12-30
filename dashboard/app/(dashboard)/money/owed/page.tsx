@@ -24,5 +24,6 @@ async function Owed({ searchParams }: { searchParams: Promise<Record<string, str
   // ?expense=<id>: opened from an expense ("Someone owes me for this")
   const expenseId = typeof sp.expense === "string" ? sp.expense : undefined;
   const focus = expenseId ? await getOwed(expenseId).catch(() => null) : null;
-  return <OwedList overview={overview} expenses={expenses} accounts={accounts.filter((a) => !a.archived)} timezone={ctx.timezone} focus={focus} />;
+  // &split=1: opened from "Split this bill"
+  return <OwedList overview={overview} expenses={expenses} accounts={accounts.filter((a) => !a.archived)} timezone={ctx.timezone} focus={focus} splitFirst={sp.split === "1"} />;
 }

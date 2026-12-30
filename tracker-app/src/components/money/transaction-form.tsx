@@ -406,6 +406,11 @@ export function TransactionForm({ tx, review, presetMove, presetBankId }: { tx?:
             Someone owes me for this
           </Button>
         ) : null}
+        {tx?.direction === 'out' && !tx.debtId && !tx.isAdjustment ? (
+          <Button block variant="ghost" icon="wallet" onPress={() => router.push(`/owed/${tx.id}?split=1`)}>
+            Split this bill between people
+          </Button>
+        ) : null}
         {tx ? <TransactionHistory transactionId={tx.id} /> : null}
       </ScrollView>
     </KeyboardAvoidingView>

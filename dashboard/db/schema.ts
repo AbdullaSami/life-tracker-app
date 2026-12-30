@@ -232,6 +232,39 @@ export const owedExpenses = pgTable(
 );
 
 /**
+ * A bill you paid and split between people, you included: one row for each other person, with their share (in the
+ * expense's currency). Your share is the expense less these. The expense's Owed to me row holds their names and the
+ * sum of their shares. No foreign key, like owed_expenses.
+ */
+export const expenseSplitShares = pgTable(
+  "expense_split_shares",
+  {
+    id: pk(),
+    expenseId: uuid("expense_id").notNull(),
+    name: text("name").notNull(),
+    shareMinor: money("share_minor").notNull(),
+    position: integer("position").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("expense_split_shares_expense_idx").on(t.expenseId, t.position)],
+);
+
+/**
+ * Which person in a split bill a pay-back came from: the income (settling the expense) and the share it pays.
+ * Kept when the income is deleted, so restoring it brings the person back too.
+ */
+export const expenseSplitPaybacks = pgTable(
+  "expense_split_paybacks",
+  {
+    transactionId: uuid("transaction_id").primaryKey(),
+    shareId: uuid("share_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("expense_split_paybacks_share_idx").on(t.shareId)],
+);
+
+/**
  * Money you borrowed from someone (I owe). What you borrowed and paid back are the transactions pointing at it
  * (debt_id): in = borrowed into an account, out = paid back from one, all in the loan's currency.
  */

@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, notInArray, or } from "drizzle-orm";
-import { BASE_CURRENCY, owedShortMinor, owedState, schemas as S, type ChangeSource, type OwedClose, type OwedInput, type OwedItem, type OwedLinkInput, type OwedOverview, type OwedPaybackInput, type Transaction } from "@life/domain";
+import { BASE_CURRENCY, myShare, owedShortMinor, owedState, schemas as S, shareState, splitNames, type ChangeSource, type OwedClose, type OwedInput, type OwedItem, type OwedLinkInput, type OwedOverview, type OwedPaybackInput, type SplitInput, type SplitShare, type Transaction } from "@life/domain";
 import { getDb, schema } from "@/db";
 import { badRequest, notFound } from "@/lib/api";
 import { patchTransactionRow } from "./history";
@@ -15,6 +15,8 @@ import { createTransaction, withSettlements } from "./transactions";
 
 const t = schema.transactions;
 const o = schema.owedExpenses;
+const sh = schema.expenseSplitShares;
+const sp = schema.expenseSplitPaybacks;
 type OwedRow = typeof o.$inferSelect;
 type TxRow = typeof t.$inferSelect;
 
@@ -24,14 +26,19 @@ async function buildItems(expenses: TxRow[], marks: Map<string, OwedRow>): Promi
   if (!expenses.length) return [];
   const db = await getDb();
   const ids = expenses.map((e) => e.id);
-  const [withPaid, paybacks] = await Promise.all([
+  const [withPaid, paybacks, shares] = await Promise.all([
     withSettlements(expenses),
     db
       .select({ id: t.id, expenseId: t.settlesTransactionId, merchant: t.merchant, note: t.note, amountMinor: t.amountMinor, linkAmountMinor: t.linkAmountMinor, currency: t.currency, occurredAt: t.occurredAt, accountId: t.accountId })
       .from(t)
       .where(inArray(t.settlesTransactionId, ids))
       .orderBy(asc(t.occurredAt), asc(t.id)),
+    db.select().from(sh).where(inArray(sh.expenseId, ids)).orderBy(asc(sh.position), asc(sh.createdAt)),
   ]);
+  // Which person in a split bill each pay-back came from (only a share of the same expense counts)
+  const shareOf = new Map(shares.map((r) => [r.id, r.expenseId]));
+  const mapped = paybacks.length && shares.length ? await db.select().from(sp).where(inArray(sp.transactionId, paybacks.map((p) => p.id))) : [];
+  const personOf = new Map(mapped.filter((m) => shareOf.has(m.shareId)).map((m) => [m.transactionId, m.shareId]));
   const byExpense = new Map<string, OwedItem["paybacks"]>();
   for (const p of paybacks) {
     const list = byExpense.get(p.expenseId!) ?? [];
@@ -44,6 +51,7 @@ async function buildItems(expenses: TxRow[], marks: Map<string, OwedRow>): Promi
       currency: p.currency as Transaction["currency"],
       occurredAt: p.occurredAt.toISOString(),
       accountId: p.accountId,
+      shareId: personOf.get(p.id) && shareOf.get(personOf.get(p.id)!) === p.expenseId ? personOf.get(p.id)! : null,
     });
     byExpense.set(p.expenseId!, list);
   }
@@ -52,6 +60,13 @@ async function buildItems(expenses: TxRow[], marks: Map<string, OwedRow>): Promi
     const mark = marks.get(expense.id) ?? null;
     const owedMinor = mark?.amountMinor ?? null;
     const { status, remainingMinor } = owedState({ owedMinor, paidBackMinor: expense.paidBackMinor, closed: mark?.closed ?? null });
+    const backs = byExpense.get(expense.id) ?? [];
+    const split: SplitShare[] = shares
+      .filter((r) => r.expenseId === expense.id)
+      .map((r) => {
+        const paidBackMinor = backs.filter((p) => p.shareId === r.id).reduce((sum, p) => sum + p.amountMinor, 0);
+        return { id: r.id, name: r.name, shareMinor: r.shareMinor, paidBackMinor, ...shareState({ shareMinor: r.shareMinor, paidBackMinor, closed: mark?.closed ?? null }) };
+      });
     return {
       expense,
       owedBy: mark?.owedBy ?? null,
@@ -61,7 +76,9 @@ async function buildItems(expenses: TxRow[], marks: Map<string, OwedRow>): Promi
       remainingBaseMinor: row.amountMinor ? Math.round((remainingMinor * row.baseAmountMinor) / row.amountMinor) : 0,
       status,
       closedAt: mark?.closedAt ? mark.closedAt.toISOString() : null,
-      paybacks: byExpense.get(expense.id) ?? [],
+      paybacks: backs,
+      shares: split,
+      myShareMinor: split.length ? myShare(row.amountMinor, split.map((r) => r.shareMinor)) : null,
     };
   });
 }
@@ -122,12 +139,75 @@ export async function setOwed(expenseId: string, input: OwedInput): Promise<Owed
   const data = S.owedInput.parse(input);
   const row = await expenseRow(expenseId);
   if (data.amountMinor > row.amountMinor) throw badRequest("What is owed can't be more than the expense");
+  await clearSplit(expenseId);
+  await upsertMark(expenseId, data.owedBy, data.amountMinor);
+  return getOwed(expenseId);
+}
+
+async function upsertMark(expenseId: string, owedBy: string, amountMinor: number) {
   const db = await getDb();
   await db
     .insert(o)
-    .values({ expenseId, owedBy: data.owedBy, amountMinor: data.amountMinor })
-    .onConflictDoUpdate({ target: o.expenseId, set: { owedBy: data.owedBy, amountMinor: data.amountMinor, updatedAt: new Date() } });
+    .values({ expenseId, owedBy, amountMinor })
+    .onConflictDoUpdate({ target: o.expenseId, set: { owedBy, amountMinor, updatedAt: new Date() } });
+}
+
+/** The bill is no longer split: its shares go, and the money that came back is no longer tied to a person. */
+async function clearSplit(expenseId: string) {
+  const db = await getDb();
+  const gone = await db.delete(sh).where(eq(sh.expenseId, expenseId)).returning({ id: sh.id });
+  if (gone.length) await db.delete(sp).where(inArray(sp.shareId, gone.map((g) => g.id)));
+}
+
+/**
+ * Split the bill between people, you included: each other person's share (an existing share's id keeps what they
+ * already gave back). Your share is what is left. Who owes you becomes their names, and what is owed the sum of their
+ * shares; a settled or forgiven mark stays as it was. People left out go, with the link to what they gave back (the
+ * money itself stays, still paying back the expense).
+ */
+export async function setSplit(expenseId: string, input: SplitInput): Promise<OwedItem> {
+  const { people } = S.splitInput.parse(input);
+  const row = await expenseRow(expenseId);
+  const total = people.reduce((sum, p) => sum + p.shareMinor, 0);
+  if (total > row.amountMinor) throw badRequest("The others' shares add up to more than the expense");
+  const db = await getDb();
+  const existing = await db.select({ id: sh.id }).from(sh).where(eq(sh.expenseId, expenseId));
+  const known = new Set(existing.map((r) => r.id));
+  const kept = new Set<string>();
+  for (const [position, p] of people.entries()) {
+    if (p.id && known.has(p.id) && !kept.has(p.id)) {
+      kept.add(p.id);
+      await db.update(sh).set({ name: p.name, shareMinor: p.shareMinor, position, updatedAt: new Date() }).where(eq(sh.id, p.id));
+    } else {
+      await db.insert(sh).values({ expenseId, name: p.name, shareMinor: p.shareMinor, position });
+    }
+  }
+  const dropped = existing.map((r) => r.id).filter((id) => !kept.has(id));
+  if (dropped.length) {
+    await db.delete(sh).where(inArray(sh.id, dropped));
+    await db.delete(sp).where(inArray(sp.shareId, dropped));
+  }
+  await upsertMark(expenseId, splitNames(people.map((p) => p.name)), total);
   return getOwed(expenseId);
+}
+
+/** A share of this expense's split bill, or a clear error. */
+async function shareOfExpense(expenseId: string, shareId: string | undefined): Promise<{ id: string; name: string } | null> {
+  if (!shareId) return null;
+  const db = await getDb();
+  const [r] = await db.select({ id: sh.id, name: sh.name }).from(sh).where(and(eq(sh.id, shareId), eq(sh.expenseId, expenseId)));
+  if (!r) throw badRequest("That person isn't in this bill's split");
+  return r;
+}
+
+/** The money came from this person in the split (or from nobody in particular). */
+async function tieToShare(transactionId: string, shareId: string | null) {
+  const db = await getDb();
+  if (!shareId) {
+    await db.delete(sp).where(eq(sp.transactionId, transactionId));
+    return;
+  }
+  await db.insert(sp).values({ transactionId, shareId }).onConflictDoUpdate({ target: sp.transactionId, set: { shareId } });
 }
 
 /** Close it by hand (settled outside the app, or forgiven), or open it again. */
@@ -147,6 +227,7 @@ export async function closeOwed(expenseId: string, input: OwedClose): Promise<Ow
 /** Nobody owes you for this expense after all. Its pay-backs stay as they are. */
 export async function removeOwed(expenseId: string): Promise<{ ok: true }> {
   const db = await getDb();
+  await clearSplit(expenseId);
   await db.delete(o).where(eq(o.expenseId, expenseId));
   return { ok: true };
 }
@@ -174,20 +255,22 @@ export async function recordOwedPayback(expenseId: string, input: OwedPaybackInp
   const data = S.owedPaybackInput.parse(input);
   const expense = await expenseRow(expenseId);
   const mark = await openMark(expenseId);
+  const share = await shareOfExpense(expenseId, data.shareId);
   const categoryId = await settlingCategory(data.categoryId);
-  await createTransaction(
+  const created = await createTransaction(
     {
       accountId: data.accountId,
       direction: "in",
       amountMinor: data.amountMinor,
       categoryId,
       settlesTransactionId: expense.id,
-      merchant: data.merchant || mark.owedBy,
+      merchant: data.merchant || share?.name || mark.owedBy,
       occurredAt: data.occurredAt,
     },
     "manual",
     { by },
   );
+  if (share) await tieToShare(created.id, share.id);
   return afterPayback(expenseId, mark, data.settle);
 }
 
@@ -251,6 +334,7 @@ export async function linkOwedPayback(expenseId: string, input: OwedLinkInput, b
   const data = S.owedLinkInput.parse(input);
   await expenseRow(expenseId);
   const mark = await openMark(expenseId);
+  const share = await shareOfExpense(expenseId, data.shareId);
   const db = await getDb();
   const [tx] = await db.select().from(t).where(eq(t.id, data.transactionId));
   if (!tx) throw notFound("Transaction");
@@ -262,6 +346,7 @@ export async function linkOwedPayback(expenseId: string, input: OwedLinkInput, b
   const settles = categoryId ? (await db.select({ s: schema.categories.settlesExpenses }).from(schema.categories).where(eq(schema.categories.id, categoryId)))[0]?.s : false;
   if (!settles) categoryId = await settlingCategory(undefined);
   await patchTransactionRow(tx.id, { categoryId, settlesTransactionId: expenseId, linkAmountMinor: linkPart(data.amountMinor, tx.amountMinor) }, by);
+  await tieToShare(tx.id, share?.id ?? null);
   return afterPayback(expenseId, mark, data.settle);
 }
 
@@ -272,5 +357,6 @@ export async function unlinkOwedPayback(expenseId: string, transactionId: string
   const [tx] = await db.select({ settles: t.settlesTransactionId }).from(t).where(eq(t.id, transactionId));
   if (!tx || tx.settles !== expenseId) throw notFound("Pay-back");
   await patchTransactionRow(transactionId, { settlesTransactionId: null, linkAmountMinor: null }, by);
+  await tieToShare(transactionId, null);
   return getOwed(expenseId);
 }

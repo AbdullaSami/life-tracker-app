@@ -622,6 +622,12 @@ function TransactionForm({
           <Icon name="chevron-right" size="sm" className="muted" />
         </a>
       )}
+      {tx?.direction === "out" && !tx.debtId && !tx.isAdjustment && (
+        <a className="row-between t-label" href={`/money/owed?expense=${tx.id}&split=1`}>
+          <span className="c-nile">Split this bill between people</span>
+          <Icon name="chevron-right" size="sm" className="muted" />
+        </a>
+      )}
       {tx && <TransactionHistory txId={tx.id} lookups={lookups} onUndone={(t) => (t ? open(t) : onDone())} />}
     </form>
   );

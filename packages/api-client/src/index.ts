@@ -104,6 +104,8 @@ export function createApiClient(opts: ApiClientOptions) {
       get: (expenseId: string) => get<T.OwedItem>(`/owed/${expenseId}`),
       /** Who owes you for this expense, and how much of it. */
       set: (expenseId: string, input: T.OwedInput) => request<T.OwedItem>("PUT", `/owed/${expenseId}`, input),
+      /** Split the bill between people, you included: each other person's name and share. */
+      split: (expenseId: string, input: T.SplitInput) => request<T.OwedItem>("PUT", `/owed/${expenseId}/split`, input),
       /** Settled outside the app or forgiven, or open again (closed: null). */
       close: (expenseId: string, input: T.OwedClose) => patch<T.OwedItem>(`/owed/${expenseId}`, input),
       /** Money someone gave back: income into an account, pointed at the expense ({ settle } marks the rest settled). */

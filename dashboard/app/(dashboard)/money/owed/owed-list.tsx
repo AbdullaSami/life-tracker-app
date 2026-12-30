@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  equalRows,
   expenseLabel,
   formatDayMonth,
   formatMoney,
@@ -10,23 +11,42 @@ import {
   owedShortMinor,
   owedText,
   parseAmountToMinor,
+  parseSplitRows,
+  rowsFromShares,
   todayIn,
   type OwedClosure,
   type OwedItem,
   type OwedOverview,
+  type SplitRow,
   type Transaction,
 } from "@life/domain";
 import { Badge, Button, Drawer, Empty, Field, Input, Panel, ProgressBar, Section, Segmented, Select, StatTile, type Tone } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
-import { closeOwedAction, linkOwedPaybackAction, paybackCandidatesAction, recordOwedPaybackAction, removeOwedAction, setOwedAction, unlinkOwedPaybackAction } from "../actions";
+import { closeOwedAction, linkOwedPaybackAction, paybackCandidatesAction, recordOwedPaybackAction, removeOwedAction, setOwedAction, setSplitAction, unlinkOwedPaybackAction } from "../actions";
 import { defaultPart, RecordedMoneyFields, useRecordedMoney } from "../recorded-money";
+import { SplitFields } from "./split-fields";
 
 type Editing = { open: false } | { open: true; item: OwedItem | null; key: number };
 
 const title = (e: Pick<Transaction, "merchant" | "note">) => e.merchant || e.note || "Expense";
 const statusTone: Record<NonNullable<OwedItem["status"]>, Tone> = { open: "coral", paid: "nile", settled: "nile", forgiven: "neutral" };
 
-export function OwedList({ overview, expenses, accounts, timezone, focus }: { overview: OwedOverview; expenses: Transaction[]; accounts: AccountOption[]; timezone: string; focus: OwedItem | null }) {
+export function OwedList({
+  overview,
+  expenses,
+  accounts,
+  timezone,
+  focus,
+  splitFirst = false,
+}: {
+  overview: OwedOverview;
+  expenses: Transaction[];
+  accounts: AccountOption[];
+  timezone: string;
+  focus: OwedItem | null;
+  /** Opened from an expense's "Split this bill": start on the split. */
+  splitFirst?: boolean;
+}) {
   const router = useRouter();
   const [editing, setEditing] = useState<Editing>(focus ? { open: true, item: focus, key: 1 } : { open: false });
   const open = (item: OwedItem | null) => setEditing((s) => ({ open: true, item, key: (s.open ? s.key : 0) + 1 }));
@@ -35,7 +55,7 @@ export function OwedList({ overview, expenses, accounts, timezone, focus }: { ov
     if (focus) router.replace("/money/owed"); // drop ?expense= so a refresh doesn't open it again
   };
   const day = (iso: string) => formatDayMonth(todayIn(timezone, new Date(iso)));
-  const people = new Set(overview.open.flatMap((i) => (i.owedBy ?? "").split(/[,،&]| and | و/).map((p) => p.trim()).filter(Boolean)));
+  const people = new Set(overview.open.flatMap((i) => (i.shares?.length ? i.shares.map((x) => x.name) : (i.owedBy ?? "").split(/[,،&]| and | و/).map((p) => p.trim()).filter(Boolean))));
 
   return (
     <>
@@ -108,7 +128,9 @@ export function OwedList({ overview, expenses, accounts, timezone, focus }: { ov
       )}
 
       <Drawer open={editing.open} onClose={close} title={editing.open && editing.item?.owedBy ? "Owed to me" : "Someone owes me"}>
-        {editing.open && <OwedForm key={editing.key} item={editing.item} expenses={expenses} accounts={accounts} timezone={timezone} onDone={close} />}
+        {editing.open && (
+          <OwedForm key={editing.key} item={editing.item} expenses={expenses} accounts={accounts} timezone={timezone} onDone={close} splitFirst={splitFirst && editing.item?.expense.id === focus?.expense.id} />
+        )}
       </Drawer>
     </>
   );
@@ -129,18 +151,40 @@ function OwedCard({ item, day, onOpen }: { item: OwedItem; day: (iso: string) =>
       </span>
       <ProgressBar share={share} tone="nile" label={`Paid back of what ${item.owedBy} owes`} />
       <span className="t-label muted">{owedText({ ...item, currency: e.currency })}</span>
-      {item.paybacks.length > 0 && (
+      {item.shares?.length ? (
+        <span className="t-label muted">
+          {item.shares.map((x) => `${x.name} ${x.status === "paid" ? "paid" : f(x.remainingMinor)}`).join(" · ")}
+          {item.myShareMinor != null ? ` · your share ${f(item.myShareMinor)}` : ""}
+        </span>
+      ) : item.paybacks.length > 0 ? (
         <span className="t-label muted">
           {item.paybacks.map((p) => `${p.merchant || p.note || "Pay-back"} ${formatMoney(p.amountMinor, p.currency, { currency: false })} (${day(p.occurredAt)})`).join(" · ")}
         </span>
-      )}
+      ) : null}
     </button>
   );
 }
 
-function OwedForm({ item, expenses, accounts, timezone, onDone }: { item: OwedItem | null; expenses: Transaction[]; accounts: AccountOption[]; timezone: string; onDone: () => void }) {
+function OwedForm({
+  item,
+  expenses,
+  accounts,
+  timezone,
+  onDone,
+  splitFirst,
+}: {
+  item: OwedItem | null;
+  expenses: Transaction[];
+  accounts: AccountOption[];
+  timezone: string;
+  onDone: () => void;
+  splitFirst: boolean;
+}) {
   const [expenseId, setExpenseId] = useState(item?.expense.id ?? "");
   const expense = item?.expense ?? expenses.find((e) => e.id === expenseId);
+  // One person (or several named together), or the bill split between people, you included
+  const [mode, setMode] = useState<"one" | "split">(item?.shares?.length || splitFirst ? "split" : "one");
+  const [rows, setRows] = useState<SplitRow[]>(() => (item?.shares?.length ? rowsFromShares(item.shares) : equalRows([], 2, item?.expense.amountMinor)));
   const [owedBy, setOwedBy] = useState(item?.owedBy ?? "");
   const [amount, setAmount] = useState(item?.owedMinor ? String(item.owedMinor / 100) : "");
   const [error, setError] = useState<string | null>(null);
@@ -161,6 +205,11 @@ function OwedForm({ item, expenses, accounts, timezone, onDone }: { item: OwedIt
 
   function submit() {
     if (!expense) return setError("Pick the expense");
+    if (mode === "split") {
+      const parsed = parseSplitRows(rows, expense.amountMinor, expense.currency);
+      if ("error" in parsed) return setError(parsed.error);
+      return run(() => setSplitAction(expense.id, { people: parsed.people }));
+    }
     if (!owedBy.trim()) return setError("Say who owes you");
     const amountMinor = parseAmountToMinor(amount || String(expense.amountMinor / 100), expense.currency);
     if (!amountMinor) return setError("Enter how much is owed");
@@ -209,7 +258,16 @@ function OwedForm({ item, expenses, accounts, timezone, onDone }: { item: OwedIt
       ) : (
         <Field label="Expense" hint="Expenses not fully paid back yet, newest first.">
           {(id) => (
-            <Select id={id} value={expenseId} onChange={(e) => setExpenseId(e.target.value)} required>
+            <Select
+              id={id}
+              value={expenseId}
+              onChange={(e) => {
+                setExpenseId(e.target.value);
+                const picked = expenses.find((x) => x.id === e.target.value);
+                setRows((r) => equalRows(r, r.length + 1, picked?.amountMinor));
+              }}
+              required
+            >
               <option value="">Pick an expense</option>
               {expenses.map((e) => (
                 <option key={e.id} value={e.id}>
@@ -220,12 +278,49 @@ function OwedForm({ item, expenses, accounts, timezone, onDone }: { item: OwedIt
           )}
         </Field>
       )}
-      <Field label="Who owes you" hint="One name, or several: Islam, Ahmed, Omar">
-        {(id) => <Input id={id} value={owedBy} onChange={(e) => setOwedBy(e.target.value)} required autoFocus placeholder="Omar" />}
-      </Field>
-      <Field label={`How much they owe${expense ? ` (${expense.currency})` : ""}`} hint={expense ? `Leave empty for the whole ${formatMoney(expense.amountMinor, expense.currency)}.` : undefined}>
-        {(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={expense ? String(expense.amountMinor / 100) : undefined} />}
-      </Field>
+      {item?.shares?.length ? (
+        <div className="stack stack-4">
+          {item.shares.map((x) => (
+            <span key={x.id} className="row-between t-label">
+              <span>{x.name}</span>
+              <span className={x.status === "open" ? "c-coral" : "muted"}>
+                {formatMoney(x.shareMinor, item.expense.currency)}
+                {x.status === "open" ? (x.paidBackMinor > 0 ? ` · ${formatMoney(x.remainingMinor, item.expense.currency)} left` : " · owes you") : ` · ${owedStatusLabel[x.status].toLowerCase()}`}
+              </span>
+            </span>
+          ))}
+          {item.myShareMinor != null && (
+            <span className="row-between t-label">
+              <span>You</span>
+              <span className="muted">{formatMoney(item.myShareMinor, item.expense.currency)} · your share</span>
+            </span>
+          )}
+        </div>
+      ) : null}
+      <Segmented
+        label="Who owes you"
+        value={mode}
+        onChange={(v) => {
+          setMode(v);
+          setError(null);
+        }}
+        options={[
+          { value: "one", label: "Someone owes me" },
+          { value: "split", label: "Split the bill" },
+        ]}
+      />
+      {mode === "split" ? (
+        <SplitFields rows={rows} onRows={setRows} totalMinor={expense?.amountMinor} currency={expense?.currency} />
+      ) : (
+        <>
+          <Field label="Who owes you" hint="One name, or several: Islam, Ahmed, Omar">
+            {(id) => <Input id={id} value={owedBy} onChange={(e) => setOwedBy(e.target.value)} required autoFocus placeholder="Omar" />}
+          </Field>
+          <Field label={`How much they owe${expense ? ` (${expense.currency})` : ""}`} hint={expense ? `Leave empty for the whole ${formatMoney(expense.amountMinor, expense.currency)}.` : undefined}>
+            {(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={expense ? String(expense.amountMinor / 100) : undefined} />}
+          </Field>
+        </>
+      )}
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -305,13 +400,17 @@ function PaybackForm({
   settle: boolean;
   pending: boolean;
   onCancel: () => void;
-  onSave: (input: { amountMinor: number; accountId: string }) => void;
-  onLink: (input: { transactionId: string; amountMinor: number }) => void;
+  onSave: (input: { amountMinor: number; accountId: string; shareId?: string }) => void;
+  onLink: (input: { transactionId: string; amountMinor: number; shareId?: string }) => void;
   onSettleWithoutMoney?: () => void;
   timezone: string;
 }) {
   const e = item.expense;
-  const short = owedShortMinor(item);
+  // A split bill: who the money came from, and what that person still owes
+  const shares = item.shares ?? [];
+  const [shareId, setShareId] = useState((shares.find((x) => x.status === "open") ?? shares[0])?.id ?? "");
+  const person = shares.find((x) => x.id === shareId);
+  const short = person ? person.remainingMinor : owedShortMinor(item);
   const [amount, setAmount] = useState(short ? String(short / 100) : "");
   const [accountId, setAccountId] = useState((accounts.find((a) => a.kind === "cash") ?? accounts[0])?.id ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -329,7 +428,7 @@ function PaybackForm({
     if (!amountMinor) return setError("Enter how much of it paid this back");
     if (amountMinor > tx.amountMinor) return setError(`That's more than the ${formatMoney(tx.amountMinor, tx.currency)} you picked`);
     setError(null);
-    onLink({ transactionId: tx.id, amountMinor });
+    onLink({ transactionId: tx.id, amountMinor, ...(person ? { shareId: person.id } : {}) });
   }
 
   function save() {
@@ -338,12 +437,33 @@ function PaybackForm({
     if (!amountMinor) return setError("Enter how much came back");
     if (!accountId) return setError("Pick the account it went into");
     setError(null);
-    onSave({ amountMinor, accountId });
+    onSave({ amountMinor, accountId, ...(person ? { shareId: person.id } : {}) });
   }
 
   return (
     <div className="panel panel--padded stack stack-12">
       <span className="t-body-m">{settle ? "Settle it: how much came back?" : "Record money received"}</span>
+      {shares.length > 0 && (
+        <Field label="From">
+          {(id) => (
+            <Select
+              id={id}
+              value={shareId}
+              onChange={(ev) => {
+                setShareId(ev.target.value);
+                const p = shares.find((x) => x.id === ev.target.value);
+                if (p) setAmount(p.remainingMinor ? String(p.remainingMinor / 100) : "");
+              }}
+            >
+              {shares.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name} · {x.remainingMinor ? `${formatMoney(x.remainingMinor, e.currency)} left` : "paid"}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
       <Segmented
         label="How the money came back"
         value={source}

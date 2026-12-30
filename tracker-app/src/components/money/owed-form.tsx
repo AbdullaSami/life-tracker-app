@@ -2,15 +2,36 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { ActionSheetIOS, Alert } from '@/lib/dialogs';
-import { expenseLabel, formatDayMonth, formatMoney, owedShortMinor, owedText, parseAmountToMinor, todayIn, type Account, type OwedClosure, type OwedItem, type Transaction } from '@life/domain';
+import {
+  equalRows,
+  expenseLabel,
+  formatDayMonth,
+  formatMoney,
+  owedShortMinor,
+  owedStatusLabel,
+  owedText,
+  parseAmountToMinor,
+  parseSplitRows,
+  rowsFromShares,
+  todayIn,
+  type Account,
+  type OwedClosure,
+  type OwedItem,
+  type SplitRow,
+  type Transaction,
+} from '@life/domain';
 import { Button, Field, Input, Panel, Row, Segmented, Text } from '@/components/ui';
-import { useAccounts, useCloseOwed, useLinkOwedPayback, usePayBackOwed, usePaybackCandidates, useRemoveOwed, useSetOwed, useSettleableExpenses, useUnlinkOwedPayback } from '@/lib/money';
+import { useAccounts, useCloseOwed, useLinkOwedPayback, usePayBackOwed, usePaybackCandidates, useRemoveOwed, useSetOwed, useSettleableExpenses, useSplitOwed, useUnlinkOwedPayback } from '@/lib/money';
 import { defaultPart, RecordedMoneyFields } from './recorded-money';
+import { SplitFields } from './split-fields';
 
 const title = (e: Pick<Transaction, 'merchant' | 'note'>) => e.merchant || e.note || 'Expense';
 
-/** Who owes you for an expense and how much of it; settle, forgive, open again or remove. No item: pick the expense first. */
-export function OwedForm({ item }: { item?: OwedItem }) {
+/**
+ * Who owes you for an expense and how much of it, or the bill split between people; settle, forgive, open again or
+ * remove. No item: pick the expense first. splitFirst: opened from "Split this bill".
+ */
+export function OwedForm({ item, splitFirst = false }: { item?: OwedItem; splitFirst?: boolean }) {
   const expenses = useSettleableExpenses(undefined, !item);
   const [picked, setPicked] = useState<Transaction | undefined>(undefined);
   const expense = item?.expense ?? picked;
@@ -18,13 +39,17 @@ export function OwedForm({ item }: { item?: OwedItem }) {
   const [amount, setAmount] = useState(item?.owedMinor ? String(item.owedMinor / 100) : '');
   const [error, setError] = useState<string | null>(null);
   const set = useSetOwed();
+  const splitMut = useSplitOwed();
+  // One person (or several named together), or the bill split between people, you included
+  const [mode, setMode] = useState<'one' | 'split'>(item?.shares?.length || splitFirst ? 'split' : 'one');
+  const [rows, setRows] = useState<SplitRow[]>(() => (item?.shares?.length ? rowsFromShares(item.shares) : equalRows([], 2, item?.expense.amountMinor)));
   const close = useCloseOwed();
   const remove = useRemoveOwed();
   const payBack = usePayBackOwed();
   const linkMut = useLinkOwedPayback();
   const unlinkMut = useUnlinkOwedPayback();
   const accounts = (useAccounts().data ?? []).filter((a) => !a.archived);
-  const pending = set.isPending || close.isPending || remove.isPending || payBack.isPending || linkMut.isPending || unlinkMut.isPending;
+  const pending = set.isPending || splitMut.isPending || close.isPending || remove.isPending || payBack.isPending || linkMut.isPending || unlinkMut.isPending;
   const marked = !!item?.status;
   // Recording money that came back: settle (Mark settled) also closes what's left, else only adds the money
   const [payback, setPayback] = useState<{ settle: boolean } | null>(null);
@@ -35,7 +60,10 @@ export function OwedForm({ item }: { item?: OwedItem }) {
     const options = [...list.map((e) => expenseLabel(e)), 'Cancel'];
     ActionSheetIOS.showActionSheetWithOptions({ title: 'Expense', options, cancelButtonIndex: list.length }, (i) => {
       const e = list[i];
-      if (e) setPicked(e);
+      if (e) {
+        setPicked(e);
+        setRows((r) => equalRows(r, r.length + 1, e.amountMinor));
+      }
     });
   }
 
@@ -51,6 +79,11 @@ export function OwedForm({ item }: { item?: OwedItem }) {
 
   function save() {
     if (!expense) return setError('Pick the expense');
+    if (mode === 'split') {
+      const parsed = parseSplitRows(rows, expense.amountMinor, expense.currency);
+      if ('error' in parsed) return setError(parsed.error);
+      return void run(() => splitMut.mutateAsync({ expenseId: expense.id, input: { people: parsed.people } }));
+    }
     if (!owedBy.trim()) return setError('Say who owes you');
     const amountMinor = parseAmountToMinor(amount || String(expense.amountMinor / 100), expense.currency);
     if (!amountMinor) return setError('Enter how much is owed');
@@ -78,7 +111,7 @@ export function OwedForm({ item }: { item?: OwedItem }) {
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }} keyboardShouldPersistTaps="handled">
-        <Text variant="section">{marked ? 'Owed to me' : 'Someone owes me'}</Text>
+        <Text variant="section">{item?.shares?.length ? 'Split bill' : marked ? 'Owed to me' : 'Someone owes me'}</Text>
         {expense ? (
           <Panel>
             <View style={{ gap: 4 }}>
@@ -118,18 +151,59 @@ export function OwedForm({ item }: { item?: OwedItem }) {
             {expenses.data ? 'Pick the expense' : 'Loading expenses…'}
           </Button>
         )}
-        <Field label="Who owes you">
-          <Input value={owedBy} onChangeText={setOwedBy} placeholder="Islam, Ahmed, Omar" accessibilityLabel="Who owes you" autoFocus={!!item} />
-        </Field>
-        <Field label={`How much they owe${expense ? ` (${expense.currency})` : ''}`}>
-          <Input
-            value={amount}
-            onChangeText={setAmount}
-            keyboardType="decimal-pad"
-            placeholder={expense ? `${expense.amountMinor / 100} (the whole expense)` : undefined}
-            accessibilityLabel="How much they owe"
-          />
-        </Field>
+        {item?.shares?.length ? (
+          <Panel>
+            <View style={{ gap: 6 }}>
+              {item.shares.map((x) => (
+                <Row key={x.id} between gap={8}>
+                  <Text variant="label">{x.name}</Text>
+                  <Text variant="label" tone={x.status === 'open' ? 'coral' : 'muted'}>
+                    {formatMoney(x.shareMinor, item.expense.currency)}
+                    {x.status === 'open' ? (x.paidBackMinor > 0 ? ` · ${formatMoney(x.remainingMinor, item.expense.currency)} left` : ' · owes you') : ` · ${owedStatusLabel[x.status].toLowerCase()}`}
+                  </Text>
+                </Row>
+              ))}
+              {item.myShareMinor != null ? (
+                <Row between gap={8}>
+                  <Text variant="label">You</Text>
+                  <Text variant="label" tone="muted">
+                    {formatMoney(item.myShareMinor, item.expense.currency)} · your share
+                  </Text>
+                </Row>
+              ) : null}
+            </View>
+          </Panel>
+        ) : null}
+        <Segmented
+          label="Who owes you"
+          value={mode}
+          onChange={(v) => {
+            setMode(v);
+            setError(null);
+          }}
+          options={[
+            { value: 'one', label: 'Someone owes me' },
+            { value: 'split', label: 'Split the bill' },
+          ]}
+        />
+        {mode === 'split' ? (
+          <SplitFields rows={rows} onRows={setRows} totalMinor={expense?.amountMinor} currency={expense?.currency} />
+        ) : (
+          <>
+            <Field label="Who owes you">
+              <Input value={owedBy} onChangeText={setOwedBy} placeholder="Islam, Ahmed, Omar" accessibilityLabel="Who owes you" autoFocus={!!item} />
+            </Field>
+            <Field label={`How much they owe${expense ? ` (${expense.currency})` : ''}`}>
+              <Input
+                value={amount}
+                onChangeText={setAmount}
+                keyboardType="decimal-pad"
+                placeholder={expense ? `${expense.amountMinor / 100} (the whole expense)` : undefined}
+                accessibilityLabel="How much they owe"
+              />
+            </Field>
+          </>
+        )}
         {error ? (
           <Text variant="label" tone="coral" accessibilityRole="alert">
             {error}
@@ -210,12 +284,16 @@ function PaybackForm({
   settle: boolean;
   pending: boolean;
   onCancel: () => void;
-  onSave: (input: { amountMinor: number; accountId: string }) => void;
-  onLink: (input: { transactionId: string; amountMinor: number }) => void;
+  onSave: (input: { amountMinor: number; accountId: string; shareId?: string }) => void;
+  onLink: (input: { transactionId: string; amountMinor: number; shareId?: string }) => void;
   onSettleWithoutMoney?: () => void;
 }) {
   const e = item.expense;
-  const short = owedShortMinor(item);
+  // A split bill: who the money came from, and what that person still owes
+  const shares = item.shares ?? [];
+  const [shareId, setShareId] = useState((shares.find((x) => x.status === 'open') ?? shares[0])?.id ?? '');
+  const person = shares.find((x) => x.id === shareId);
+  const short = person ? person.remainingMinor : owedShortMinor(item);
   const [amount, setAmount] = useState(short ? String(short / 100) : '');
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const account = accounts.find((a) => a.id === picked) ?? accounts.find((a) => a.kind === 'cash') ?? accounts[0];
@@ -235,13 +313,23 @@ function PaybackForm({
     });
   }
 
+  function pickPerson() {
+    const options = [...shares.map((x) => `${x.name} · ${x.remainingMinor ? `${formatMoney(x.remainingMinor, e.currency)} left` : 'paid'}`), 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: 'From', options, cancelButtonIndex: shares.length }, (i) => {
+      const x = shares[i];
+      if (!x) return;
+      setShareId(x.id);
+      setAmount(x.remainingMinor ? String(x.remainingMinor / 100) : '');
+    });
+  }
+
   function link() {
     if (!tx) return setError('Pick the money that came back');
     const amountMinor = parseAmountToMinor(part, tx.currency);
     if (!amountMinor) return setError('Enter how much of it paid this back');
     if (amountMinor > tx.amountMinor) return setError(`That's more than the ${formatMoney(tx.amountMinor, tx.currency)} you picked`);
     setError(null);
-    onLink({ transactionId: tx.id, amountMinor });
+    onLink({ transactionId: tx.id, amountMinor, ...(person ? { shareId: person.id } : {}) });
   }
 
   function save() {
@@ -250,13 +338,20 @@ function PaybackForm({
     if (!amountMinor) return setError('Enter how much came back');
     if (!account) return setError('Pick the account it went into');
     setError(null);
-    onSave({ amountMinor, accountId: account.id });
+    onSave({ amountMinor, accountId: account.id, ...(person ? { shareId: person.id } : {}) });
   }
 
   return (
     <Panel>
       <View style={{ gap: 12 }}>
         <Text variant="bodyMedium">{settle ? 'Settle it: how much came back?' : 'Record money received'}</Text>
+        {shares.length ? (
+          <Field label="From">
+            <Button onPress={pickPerson} accessibilityLabel="Who the money came from">
+              {person ? person.name : 'Pick the person'}
+            </Button>
+          </Field>
+        ) : null}
         <Segmented
           label="How the money came back"
           value={source}

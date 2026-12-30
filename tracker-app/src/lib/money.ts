@@ -4,7 +4,7 @@
  * (see the mutation defaults in lib/query.tsx).
  */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Account, Bank, Category, DebtInput, DebtLinkInput, DebtMoveInput, DebtPatch, DuplicateCheck, HistoryLookups, OwedClosure, OwedInput, OwedLinkInput, OwedPaybackInput, Project, Transaction, TransactionInput, TransactionPatch, TransactionQuery } from '@life/domain';
+import type { Account, Bank, Category, DebtInput, DebtLinkInput, DebtMoveInput, DebtPatch, DuplicateCheck, HistoryLookups, OwedClosure, OwedInput, OwedLinkInput, OwedPaybackInput, Project, SplitInput, Transaction, TransactionInput, TransactionPatch, TransactionQuery } from '@life/domain';
 import { useApi } from './api';
 
 export const moneyKeys = {
@@ -224,6 +224,13 @@ export function useSetOwed() {
   const api = useApi();
   const invalidate = useInvalidateMoney();
   return useMutation({ mutationFn: ({ expenseId, input }: { expenseId: string; input: OwedInput }) => api.owed.set(expenseId, input), onSettled: invalidate });
+}
+
+/** Split the bill between people, you included: each other person's name and share. */
+export function useSplitOwed() {
+  const api = useApi();
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: ({ expenseId, input }: { expenseId: string; input: SplitInput }) => api.owed.split(expenseId, input), onSettled: invalidate });
 }
 
 /** Settled outside the app or forgiven, or open again (null). */

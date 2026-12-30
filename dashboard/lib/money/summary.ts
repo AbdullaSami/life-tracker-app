@@ -35,8 +35,17 @@ const between = (tz: string, from: IsoDate, to: IsoDate) => sql`${localDate(tz)}
  */
 const isVariable = sql`${t.direction} = 'out' and not ${t.isAdjustment} and (${t.debtId} is null or ${t.linkAmountMinor} is not null)
   and not exists (select 1 from ${schema.subscriptionPayments} sp where sp.transaction_id = ${t.id})`;
-/** What an expense spent: all of it, or what is left once the part that paid back a loan is taken out. */
-const spentBase = outsideLoanBase();
+/**
+ * The other people's shares of a bill you split (Owed to me), in the base currency at the expense's own rate: money
+ * you lent them, not spending. A bill you forgave counts whole again.
+ */
+const othersShareBase = sql`(case when ${t.amountMinor} = 0 or exists (select 1 from ${schema.owedExpenses} oe where oe.expense_id = ${t.id} and oe.closed = 'forgiven') then 0
+  else coalesce(round(${t.baseAmountMinor}::numeric * (select sum(ss.share_minor) from ${schema.expenseSplitShares} ss where ss.expense_id = ${t.id}) / ${t.amountMinor})::bigint, 0) end)`;
+/**
+ * What an expense spent: all of it, less the part that paid back a loan, and less the others' shares when you split
+ * the bill (only your share is yours).
+ */
+const spentBase = sql`(${outsideLoanBase()} - ${othersShareBase})`;
 
 async function sumBase(where: SQL): Promise<number> {
   const db = await getDb();

@@ -4,6 +4,7 @@ export * from "./dates";
 export * from "./allowance";
 export * from "./savings";
 export * from "./settlements";
+export * from "./split";
 export * from "./debts";
 export * from "./duplicates";
 export * from "./reconcile";
