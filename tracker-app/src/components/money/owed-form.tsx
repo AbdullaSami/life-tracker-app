@@ -22,7 +22,7 @@ import {
 } from '@life/domain';
 import { Button, Field, Input, Panel, Row, Segmented, Text } from '@/components/ui';
 import { useAccounts, useCloseOwed, useLinkOwedPayback, usePayBackOwed, usePaybackCandidates, useRemoveOwed, useSetOwed, useSettleableExpenses, useSplitOwed, useUnlinkOwedPayback } from '@/lib/money';
-import { defaultPart, RecordedMoneyFields } from './recorded-money';
+import { defaultPart, freeMinor, RecordedMoneyFields } from './recorded-money';
 import { SplitFields } from './split-fields';
 
 const title = (e: Pick<Transaction, 'merchant' | 'note'>) => e.merchant || e.note || 'Expense';
@@ -327,7 +327,7 @@ function PaybackForm({
     if (!tx) return setError('Pick the money that came back');
     const amountMinor = parseAmountToMinor(part, tx.currency);
     if (!amountMinor) return setError('Enter how much of it paid this back');
-    if (amountMinor > tx.amountMinor) return setError(`That's more than the ${formatMoney(tx.amountMinor, tx.currency)} you picked`);
+    if (amountMinor > freeMinor(tx)) return setError(freeMinor(tx) < tx.amountMinor ? `Only ${formatMoney(freeMinor(tx), tx.currency)} of it is still free` : `That's more than the ${formatMoney(tx.amountMinor, tx.currency)} you picked`);
     setError(null);
     onLink({ transactionId: tx.id, amountMinor, ...(person ? { shareId: person.id } : {}) });
   }

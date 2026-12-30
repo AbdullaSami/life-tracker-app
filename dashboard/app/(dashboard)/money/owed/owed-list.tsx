@@ -23,7 +23,7 @@ import {
 import { Badge, Button, Drawer, Empty, Field, Input, Panel, ProgressBar, Section, Segmented, Select, StatTile, type Tone } from "@/components/ui";
 import type { AccountOption } from "@/lib/money/accounts";
 import { closeOwedAction, linkOwedPaybackAction, paybackCandidatesAction, recordOwedPaybackAction, removeOwedAction, setOwedAction, setSplitAction, unlinkOwedPaybackAction } from "../actions";
-import { defaultPart, RecordedMoneyFields, useRecordedMoney } from "../recorded-money";
+import { defaultPart, freeMinor, RecordedMoneyFields, useRecordedMoney } from "../recorded-money";
 import { SplitFields } from "./split-fields";
 
 type Editing = { open: false } | { open: true; item: OwedItem | null; key: number };
@@ -426,7 +426,7 @@ function PaybackForm({
     if (!tx) return setError("Pick the money that came back");
     const amountMinor = parseAmountToMinor(part, tx.currency);
     if (!amountMinor) return setError("Enter how much of it paid this back");
-    if (amountMinor > tx.amountMinor) return setError(`That's more than the ${formatMoney(tx.amountMinor, tx.currency)} you picked`);
+    if (amountMinor > freeMinor(tx)) return setError(freeMinor(tx) < tx.amountMinor ? `Only ${formatMoney(freeMinor(tx), tx.currency)} of it is still free` : `That's more than the ${formatMoney(tx.amountMinor, tx.currency)} you picked`);
     setError(null);
     onLink({ transactionId: tx.id, amountMinor, ...(person ? { shareId: person.id } : {}) });
   }

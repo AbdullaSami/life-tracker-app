@@ -265,6 +265,25 @@ export const expenseSplitPaybacks = pgTable(
 );
 
 /**
+ * One transfer that paid back several expenses (Owed to me): money in already pays back one expense through its own
+ * link (settles_transaction_id), and each row here puts another part of it on another expense, maybe one person of
+ * a split bill (share_id). No foreign keys, like the split tables: rows go when either transaction is deleted, and
+ * come back with it (kept in its history).
+ */
+export const paybackAllocations = pgTable(
+  "payback_allocations",
+  {
+    id: pk(),
+    transactionId: uuid("transaction_id").notNull(),
+    expenseId: uuid("expense_id").notNull(),
+    amountMinor: money("amount_minor").notNull(),
+    shareId: uuid("share_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("payback_allocations_pair_idx").on(t.transactionId, t.expenseId), index("payback_allocations_expense_idx").on(t.expenseId)],
+);
+
+/**
  * Money you borrowed from someone (I owe). What you borrowed and paid back are the transactions pointing at it
  * (debt_id): in = borrowed into an account, out = paid back from one, all in the loan's currency.
  */
@@ -318,6 +337,8 @@ export interface TransactionLinks {
   smsMessageIds?: string[];
   subscriptionPaymentIds?: string[];
   collectionIds?: string[];
+  /** Parts of one transfer that paid back other expenses (payback_allocations), as they were */
+  allocations?: { transactionId: string; expenseId: string; amountMinor: number; shareId: string | null }[];
 }
 
 /** Pairs you said are not duplicates (or saved anyway after the warning): not flagged again. a < b. */

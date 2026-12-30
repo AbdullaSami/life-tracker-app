@@ -169,7 +169,7 @@ describe("Owed to me: money that came back, already recorded", () => {
     expect((await getOwed(trip.id)).paybacks).toHaveLength(0);
   });
 
-  it("refuses money out, more than the money, money paying back another expense, or a forgiven item", async () => {
+  it("refuses money out, more than the money, or money already all paying back another expense", async () => {
     const a = await createTransaction({ accountId: cash, direction: "out", amountMinor: 10_000, occurredAt: at(8, 1) });
     const b = await createTransaction({ accountId: cash, direction: "out", amountMinor: 10_000, occurredAt: at(8, 1) });
     await setOwed(a.id, { owedBy: "X", amountMinor: 10_000 });
@@ -178,7 +178,57 @@ describe("Owed to me: money that came back, already recorded", () => {
     await expect(linkOwedPayback(a.id, { transactionId: b.id, amountMinor: 1_000 })).rejects.toThrow(/came into/);
     await expect(linkOwedPayback(a.id, { transactionId: received.id, amountMinor: 6_000 })).rejects.toThrow(/more than/);
     await linkOwedPayback(a.id, { transactionId: received.id, amountMinor: 5_000 });
-    await expect(linkOwedPayback(b.id, { transactionId: received.id, amountMinor: 5_000 })).rejects.toThrow(/another expense/);
+    await expect(linkOwedPayback(b.id, { transactionId: received.id, amountMinor: 5_000 })).rejects.toThrow(/already pays back other things/);
     expect((await paybackCandidates(b.id)).map((x) => x.id)).not.toContain(received.id);
+  });
+});
+
+describe("Owed to me: one transfer that paid back several things", () => {
+  it("puts parts of one transfer on several expenses, never more than the transfer, and unlinks each", async () => {
+    const lunch = await createTransaction({ accountId: cash, direction: "out", amountMinor: 30_000, categoryId: eating, occurredAt: at(9, 1) });
+    const taxi = await createTransaction({ accountId: cash, direction: "out", amountMinor: 70_000, categoryId: eating, occurredAt: at(9, 2) });
+    const extra = await createTransaction({ accountId: cash, direction: "out", amountMinor: 50_000, categoryId: eating, occurredAt: at(9, 2) });
+    await setOwed(lunch.id, { owedBy: "Omar", amountMinor: 30_000 });
+    await setOwed(taxi.id, { owedBy: "Omar", amountMinor: 70_000 });
+    await setOwed(extra.id, { owedBy: "Omar", amountMinor: 50_000 });
+    const transfer = await createTransaction({ accountId: bank, direction: "in", amountMinor: 100_000, merchant: "InstaPay Omar", occurredAt: at(9, 5) });
+    const bankBefore = (await getAccount(bank)).balanceMinor;
+
+    expect((await linkOwedPayback(lunch.id, { transactionId: transfer.id, amountMinor: 30_000 })).status).toBe("paid");
+    const offered = (await paybackCandidates(taxi.id)).find((x) => x.id === transfer.id);
+    expect(offered?.linkFreeMinor).toBe(70_000);
+    await expect(linkOwedPayback(taxi.id, { transactionId: transfer.id, amountMinor: 80_000 })).rejects.toThrow(/free/);
+    const t2 = await linkOwedPayback(taxi.id, { transactionId: transfer.id, amountMinor: 70_000 });
+    expect(t2).toMatchObject({ paidBackMinor: 70_000, status: "paid" });
+    expect(t2.paybacks[0]).toMatchObject({ id: transfer.id, amountMinor: 70_000, totalMinor: 100_000 });
+    expect((await getAccount(bank)).balanceMinor).toBe(bankBefore);
+
+    // Nothing left of it: not offered for a third expense
+    expect((await paybackCandidates(extra.id)).map((x) => x.id)).not.toContain(transfer.id);
+    expect((await moneySummary("2026-09-01")).incomeMinor).toBe(0);
+
+    // Change the part on the second one, then unlink each
+    expect((await linkOwedPayback(taxi.id, { transactionId: transfer.id, amountMinor: 50_000 })).paidBackMinor).toBe(50_000);
+    expect((await paybackCandidates(extra.id)).find((x) => x.id === transfer.id)?.linkFreeMinor).toBe(20_000);
+    expect((await unlinkOwedPayback(taxi.id, transfer.id)).paidBackMinor).toBe(0);
+    expect((await getOwed(lunch.id)).paidBackMinor).toBe(30_000);
+    expect((await unlinkOwedPayback(lunch.id, transfer.id)).paidBackMinor).toBe(0);
+  });
+
+  it("deleting the transfer takes its parts with it, and restoring it brings them back", async () => {
+    const a = await createTransaction({ accountId: cash, direction: "out", amountMinor: 10_000, occurredAt: at(10, 1) });
+    const b = await createTransaction({ accountId: cash, direction: "out", amountMinor: 10_000, occurredAt: at(10, 1) });
+    await setOwed(a.id, { owedBy: "Sara", amountMinor: 10_000 });
+    await setOwed(b.id, { owedBy: "Sara", amountMinor: 10_000 });
+    const transfer = await createTransaction({ accountId: bank, direction: "in", amountMinor: 20_000, occurredAt: at(10, 2) });
+    await linkOwedPayback(a.id, { transactionId: transfer.id, amountMinor: 10_000 });
+    await linkOwedPayback(b.id, { transactionId: transfer.id, amountMinor: 10_000 });
+
+    await deleteTransaction(transfer.id, "dashboard");
+    expect((await getOwed(b.id)).paidBackMinor).toBe(0);
+    const [del] = await listTransactionHistory(transfer.id);
+    await undoTransactionChange(del!.id, "dashboard");
+    expect((await getOwed(a.id)).paidBackMinor).toBe(10_000);
+    expect((await getOwed(b.id)).paidBackMinor).toBe(10_000);
   });
 });

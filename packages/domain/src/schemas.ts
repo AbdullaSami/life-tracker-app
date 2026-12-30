@@ -178,6 +178,11 @@ export const transaction = z.object({
    * as it would without the link. Null or missing: all of it.
    */
   linkAmountMinor: positiveMinor.nullable().optional(),
+  /**
+   * Only in the list of money to link to an expense someone owes you for: how much of it is still free (one
+   * transfer can pay back several expenses). Missing: all of it.
+   */
+  linkFreeMinor: minor.nonnegative().optional(),
 });
 export const transactionInput = z
   .object({

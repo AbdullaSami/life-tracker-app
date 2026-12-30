@@ -4,6 +4,7 @@ import type { ChangeAction, ChangeSource, Transaction, TransactionChange, Transa
 import { getDb, schema } from "@/db";
 import type { TransactionLinks } from "@/db/schema";
 import { badRequest, notFound } from "@/lib/api";
+import { putBackAllocations } from "./allocations";
 
 /**
  * Transaction history: every add, edit, delete and restore, with the row before and after, and undo.
@@ -239,6 +240,7 @@ async function restore(id: string, s: TransactionSnapshot, links: TransactionLin
     const c = schema.collections;
     await db.update(c).set({ transactionId: id }).where(and(inArray(c.id, links.collectionIds), isNull(c.transactionId)));
   }
+  await putBackAllocations(links?.allocations);
   // Fees deleted with it (another bank's ATM fee) come back with it, unless they were already put back
   for (const feeId of links?.feeIds ?? []) {
     const [gone] = await db.select({ id: t.id }).from(t).where(eq(t.id, feeId));

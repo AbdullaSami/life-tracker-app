@@ -13,6 +13,7 @@ import { dismissDuplicates } from "./duplicates";
 import { bankFeesCategoryId } from "./categories";
 import { INSTAPAY_FEE_MERCHANT, instapaySentMessages } from "./instapay";
 import { linkedBase, linkPart } from "./links";
+import { allocatedBaseByExpense, allocatedBaseSql, dropAllocationsOf, takeAllocations } from "./allocations";
 
 const t = schema.transactions;
 type Row = typeof t.$inferSelect;
@@ -56,7 +57,7 @@ export async function withSettlements(rows: Row[]): Promise<Transaction[]> {
   const smsIds = rows.filter((r) => r.direction !== "in" && r.merchant !== INSTAPAY_FEE_MERCHANT).map((r) => r.smsMessageId);
   if (!expenseIds.length && !linkedIds.length && !transferIds.length && !smsIds.some(Boolean)) return out;
   const db = await getDb();
-  const [paid, linked, fees, instapay] = await Promise.all([
+  const [paid, allocated, linked, fees, instapay] = await Promise.all([
     expenseIds.length
       ? db
           .select({ id: t.settlesTransactionId, v: sql<string>`sum(${linkedBase(t)})::bigint` })
@@ -64,6 +65,7 @@ export async function withSettlements(rows: Row[]): Promise<Transaction[]> {
           .where(inArray(t.settlesTransactionId, expenseIds))
           .groupBy(t.settlesTransactionId)
       : [],
+    allocatedBaseByExpense(expenseIds),
     linkedIds.length
       ? db
           .select({ id: t.id, merchant: t.merchant, note: t.note, amountMinor: t.amountMinor, currency: t.currency, occurredAt: t.occurredAt })
@@ -80,7 +82,7 @@ export async function withSettlements(rows: Row[]): Promise<Transaction[]> {
   const expense = new Map(linked.map((e) => [e.id, { ...e, currency: e.currency as Transaction["currency"], occurredAt: e.occurredAt.toISOString() }]));
   return out.map((tx, i) => {
     const r = rows[i]!;
-    const base = paidBase.get(r.id) ?? 0;
+    const base = (paidBase.get(r.id) ?? 0) + (allocated.get(r.id) ?? 0);
     return {
       ...tx,
       settles: r.settlesTransactionId ? (expense.get(r.settlesTransactionId) ?? null) : null,
@@ -126,7 +128,7 @@ async function keepLink(direction: Row["direction"], categoryId: string | null, 
 export async function listSettleableExpenses({ include }: { include?: string } = {}): Promise<Transaction[]> {
   const db = await getDb();
   const i = alias(t, "settling");
-  const paid = sql`coalesce(sum(${linkedBase(i)}), 0)`;
+  const paid = sql`(coalesce(sum(${linkedBase(i)}), 0) + ${allocatedBaseSql(t.id)})`;
   const rows = await db
     .select({ tx: t })
     .from(t)
@@ -274,6 +276,8 @@ export async function updateTransaction(id: string, patch: TransactionPatch, by:
       : await keepLink(next.direction, categoryId, current.settlesTransactionId);
   // An expense that became something else can no longer be settled: incomes pointing at it let go.
   if (current.direction === "out" && next.direction !== "out") await unlinkSettlements(id);
+  // Money that is no longer money in pays nothing back
+  if (current.direction === "in" && next.direction !== "in") await dropAllocationsOf(id);
 
   const debtId = next.direction === "transfer" ? null : current.debtId;
   // The part a link covers stays with the same link, and is never more than the amount (then it is all of it)
@@ -333,6 +337,7 @@ export async function deleteTransaction(id: string, by: ChangeSource = "system",
   ]);
   const deleted = await db.delete(t).where(eq(t.id, id)).returning({ id: t.id });
   if (!deleted.length) throw notFound("Transaction");
+  const allocations = await takeAllocations(id);
   const ids = (rows: { id: string }[]) => (rows.length ? rows.map((r) => r.id) : undefined);
   await recordChange({
     transactionId: id,
@@ -341,7 +346,7 @@ export async function deleteTransaction(id: string, by: ChangeSource = "system",
     before: current,
     after: null,
     undoOf: opts.undoOf,
-    links: { settledBy: settledBy.length ? settledBy : undefined, feeIds: ids(fees), smsMessageIds: ids(sms), subscriptionPaymentIds: ids(payments), collectionIds: ids(collections) },
+    links: { settledBy: settledBy.length ? settledBy : undefined, feeIds: ids(fees), smsMessageIds: ids(sms), subscriptionPaymentIds: ids(payments), collectionIds: ids(collections), allocations: allocations.length ? allocations : undefined },
   });
 }
 

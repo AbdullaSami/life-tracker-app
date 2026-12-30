@@ -5,12 +5,16 @@ import { Button, Field, Input, Text } from '@/components/ui';
 /** "InstaPay Omar · 1,500 EGP · 3 Sep · from Bank · InstaPay" */
 export function recordedLabel(tx: Transaction, accounts: Account[]): string {
   const account = accounts.find((a) => a.id === tx.accountId)?.name;
-  return [expenseLabel(tx), account ? `${tx.direction === 'in' ? 'into' : 'from'} ${account}` : null, tx.instapay ? 'InstaPay' : null].filter(Boolean).join(' · ');
+  const free = tx.linkFreeMinor != null && tx.linkFreeMinor < tx.amountMinor ? `${formatMoney(tx.linkFreeMinor, tx.currency)} still free` : null;
+  return [expenseLabel(tx), account ? `${tx.direction === 'in' ? 'into' : 'from'} ${account}` : null, tx.instapay ? 'InstaPay' : null, free].filter(Boolean).join(' · ');
 }
 
 /** What a picked transaction should count for by default: all of it, or what is still left when that is less. */
 export const defaultPart = (tx: Transaction, leftMinor: number, sameCurrency: boolean) =>
-  String((sameCurrency && leftMinor > 0 ? Math.min(leftMinor, tx.amountMinor) : tx.amountMinor) / 100);
+  String((sameCurrency && leftMinor > 0 ? Math.min(leftMinor, freeMinor(tx)) : freeMinor(tx)) / 100);
+
+/** How much of a transaction can still be linked: what other expenses don't already take. */
+export const freeMinor = (tx: Transaction) => tx.linkFreeMinor ?? tx.amountMinor;
 
 /** Pick money already recorded (from a bank message or by hand) and how much of it counts. No new money is added. */
 export function RecordedMoneyFields({
@@ -65,6 +69,7 @@ export function RecordedMoneyFields({
           </Field>
           <Text variant="label" tone="muted">
             All of it is {formatMoney(picked.amountMinor, picked.currency)}
+            {freeMinor(picked) < picked.amountMinor ? `, ${formatMoney(freeMinor(picked), picked.currency)} of it is still free (the rest pays back other things)` : ''}
             {leftMinor ? `, and ${formatMoney(leftMinor, currency)} is still left` : ''}. {kind === 'out' ? 'The rest stays spending.' : 'The rest stays as it is.'}
           </Text>
         </>
